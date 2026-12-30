@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Reckless F1 - Ultimate Patina Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&display=swap" rel="stylesheet">
+    
+    <style>
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background-color: #15151e;
+            font-family: 'Titillium Web', sans-serif;
+            touch-action: none; color: #fff;
+            user-select: none; -webkit-user-select: none;
+        }
+        #gameCanvas {
+            display: none; width: 100%; height: 100%;
+            background-color: #3f4a36; 
+        }
+        #startMenu {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #2a2d34 0%, #111116 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100;
+        }
+        .f1-title {
+            font-size: 5rem; font-weight: 900; font-style: italic;
+            text-transform: uppercase; color: #fff;
+            text-shadow: 4px 4px 0px #e10600; margin-bottom: 0.5rem; letter-spacing: 2px;
+        }
+        .lap-selector { display: flex; gap: 15px; margin-bottom: 40px; align-items: center; }
+        .lap-btn {
+            background: #1f1f2e; border: 2px solid #4b5563; color: #ccc;
+            font-weight: 900; font-size: 1.2rem; padding: 5px 20px;
+            cursor: pointer; transform: skewX(-10deg); transition: all 0.2s ease;
+        }
+        .lap-btn.active {
+            background: #e10600; border-color: #e10600; color: #fff;
+            box-shadow: 0 0 15px rgba(225, 6, 0, 0.4);
+        }
+        .lap-btn-inner { transform: skewX(10deg); }
+        .track-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+        @media (min-width: 1024px) { .track-grid { grid-template-columns: repeat(3, 1fr); } }
+        .track-card {
+            background: #15151e; border: 1px solid #333; border-left: 6px solid #4b5563;
+            padding: 15px; cursor: pointer; transition: all 0.2s ease;
+            text-align: center; transform: skewX(-5deg);
+        }
+        .track-card:hover {
+            border-left-color: #e10600; background: #1f1f2e;
+            box-shadow: 0 10px 30px rgba(225, 6, 0, 0.2); transform: skewX(-5deg) translateY(-5px);
+        }
+        .track-card-inner { transform: skewX(5deg); }
+        .minimap {
+            width: 200px; height: 140px; background: #3f4a36;
+            margin-bottom: 12px; border: 2px solid #2a3322;
+        }
+        
+        #hud {
+            display: none; position: absolute; top: 30px; left: 30px;
+            pointer-events: none; flex-direction: row; gap: 20px; z-index: 10;
+        }
+        .f1-panel {
+            background: rgba(17, 17, 22, 0.9); border-left: 5px solid #e10600;
+            border-right: 1px solid rgba(255,255,255,0.1); border-top: 1px solid rgba(255,255,255,0.1); border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding: 10px 25px; transform: skewX(-10deg); box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+            backdrop-filter: blur(5px); display: flex; flex-direction: column; align-items: center; min-width: 120px;
+        }
+        .f1-panel-inner { transform: skewX(10deg); display: flex; flex-direction: column; align-items: center; }
+        .hud-label { font-size: 0.8rem; color: #94a3b8; font-weight: 700; letter-spacing: 2px; margin-bottom: -5px; }
+        .hud-value { font-size: 2.2rem; font-weight: 900; font-style: italic; color: #fff; }
+        
+        #gameOver {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(17, 17, 22, 0.95); display: none; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 50; backdrop-filter: blur(10px);
+        }
+        .results-container {
+            width: 100%; max-width: 600px; background: #15151e; border-top: 8px solid #e10600;
+            padding: 30px; box-shadow: 0 20px 50px rgba(0,0,0,0.8);
+        }
+        .results-header {
+            font-size: 2.5rem; font-weight: 900; font-style: italic; text-align: center;
+            margin-bottom: 20px; letter-spacing: 1px; border-bottom: 1px solid #333; padding-bottom: 10px;
+        }
+        .result-row {
+            display: flex; align-items: center; padding: 12px 20px; margin-bottom: 8px;
+            background: #1f1f2e; border-left: 4px solid #4b5563; font-size: 1.2rem; font-weight: 700; text-transform: uppercase;
+        }
+        .result-row.player { border-left-color: #e10600; background: #2a1616; }
+        .res-pos { width: 50px; font-weight: 900; font-style: italic; }
+        .res-color-box { width: 16px; height: 16px; margin-right: 15px; display: inline-block; transform: skewX(-10deg); }
+        .res-name { flex-grow: 1; }
+        .res-time { font-family: monospace; font-size: 1.1rem; }
+        .res-status { color: #94a3b8; font-size: 1rem; text-align: right; margin-left: 15px;}
+        .controls-hint {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(17, 17, 22, 0.9); border-top: 2px solid #e10600; padding: 10px 30px;
+            font-size: 1rem; font-weight: 700; color: #ccc; pointer-events: none; z-index: 10; display: none; letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+    <div id="startMenu">
+        <h1 class="f1-title">RECKLESS F1</h1>
+        <p class="text-gray-400 mb-6 font-bold uppercase tracking-[0.3em]">Select a circuit to race</p>
+        <div class="lap-selector">
+            <span class="text-gray-400 font-bold tracking-widest mr-2">RACE DISTANCE:</span>
+            <button class="lap-btn active" onclick="setLaps(3, this)"><div class="lap-btn-inner">3 LAPS</div></button>
+            <button class="lap-btn" onclick="setLaps(6, this)"><div class="lap-btn-inner">6 LAPS</div></button>
+            <button class="lap-btn" onclick="setLaps(10, this)"><div class="lap-btn-inner">10 LAPS</div></button>
+        </div>
+        <div class="track-grid" id="trackGrid"></div>
+    </div>
+    
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="hud">
+        <div class="f1-panel"><div class="f1-panel-inner"><span class="hud-label">POS</span><span class="hud-value" id="posCounter">8 / 8</span></div></div>
+        <div class="f1-panel"><div class="f1-panel-inner"><span class="hud-label">LAP</span><span class="hud-value" id="lapCounter">1 / 3</span></div></div>
+        <div class="f1-panel"><div class="f1-panel-inner"><span class="hud-label">TIME</span><span class="hud-value" id="timeCounter">0:00.0</span></div></div>
+    </div>
+    
+    <div id="controlsHint" class="controls-hint">WASD/Arrows: DRIVE &nbsp;&nbsp;|&nbsp;&nbsp; Q: QUIT TO MENU</div>
+    
+    <div id="gameOver">
+        <div class="results-container">
+            <h2 class="results-header">RACE CLASSIFICATION</h2>
+            <div id="finalStandings"></div>
+            <div style="text-align: center; margin-top: 25px;">
+                <button onclick="quitToMenu()" class="lap-btn active" style="padding: 15px 40px;"><div class="lap-btn-inner">CONTINUE</div></button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d', { alpha: false }); 
+        
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+
+        window.addEventListener('resize', () => {
+            width = window.innerWidth; height = window.innerHeight;
+            if(gameState !== 'MENU') { canvas.width = width; canvas.height = height; }
+        });
+
+        let MAX_LAPS = 3;
+        let aiLapBuff = 1.0; 
+        const TRACK_WIDTH = 280; 
+        
+        let gameState = 'MENU'; 
+        let animationFrameId, countdownIntervalId;
+        let countdownValue = 5; let raceStartTime = 0;
+        let camX = 0; let camY = 0;
+        
+        let trackPatinaPattern, grassMottledPattern, dirtGravelPattern;
+
+        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, w: false, s: false, a: false, d: false };
+
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+            if (keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = true;
+            if (e.key.toLowerCase() === 'q' && (gameState === 'PLAYING' || gameState === 'COUNTDOWN')) quitToMenu();
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+            if (keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = false;
+        });
+
+        function setLaps(num, btnElement) {
+            MAX_LAPS = num;
+            document.querySelectorAll('.lap-btn').forEach(b => b.classList.remove('active'));
+            btnElement.classList.add('active');
+            if (num === 6) aiLapBuff = 1.05;
+            else if (num === 10) aiLapBuff = 1.07;
+            else aiLapBuff = 1.0;
+        }
+
+        const trackDefinitions = [
+            { name: "Oval", isRandom: false, points: [ {x: 0, y: 0}, {x: 1000, y: 0}, {x: 2000, y: 0}, {x: 2500, y: 500}, {x: 2000, y: 1000}, {x: 1000, y: 1000}, {x: 0, y: 1000}, {x: -500, y: 500} ] },
+            { name: "Technical Fig-8", isRandom: false, points: [ {x: 1600, y: 0}, {x: 800, y: 800}, {x: 0, y: 0}, {x: -800, y: -800}, {x: -1600, y: 0}, {x: -800, y: 800}, {x: 0, y: 0}, {x: 800, y: -800} ] },
+            { name: "Forest Bend", isRandom: false, points: [ {x: 0, y: 0}, {x: 960, y: -480}, {x: 1680, y: 240}, {x: 2400, y: -720}, {x: 3360, y: -480}, {x: 4080, y: 480}, {x: 3840, y: 1680}, {x: 2880, y: 2160}, {x: 3600, y: 3120}, {x: 2400, y: 3600}, {x: 1200, y: 2640}, {x: 0, y: 3120}, {x: -1440, y: 3600}, {x: -2640, y: 2400}, {x: -1680, y: 1440}, {x: -2880, y: 240}, {x: -1440, y: -720}, {x: -720, y: -240} ] },
+            { name: "High Speed Ring", isRandom: false, points: [ {x: 0, y: 0}, {x: 2000, y: 0}, {x: 2800, y: 800}, {x: 2800, y: 1600}, {x: 2000, y: 2400}, {x: 0, y: 2400}, {x: -800, y: 1600}, {x: -800, y: 800} ] },
+            { name: "Urban Block", isRandom: false, points: [ {x: 0, y: 0}, {x: 1500, y: 0}, {x: 1500, y: -1200}, {x: 3000, y: -1200}, {x: 3000, y: 1000}, {x: 1200, y: 1000}, {x: 1200, y: 2000}, {x: -1000, y: 2000}, {x: -1000, y: -500}, {x: 0, y: -500} ] },
+            { name: "Procedural Random", isRandom: true, points: [] }
+        ];
+
+        function generateRandomTrackPoints() {
+            const numPoints = 8 + Math.floor(Math.random() * 6); const pts = [];
+            for (let i = 0; i < numPoints; i++) {
+                const angle = (i / numPoints) * Math.PI * 2; const radius = 1200 + Math.random() * 2000;
+                pts.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+            }
+            return pts;
+        }
+
+        let trackPath = []; let trackData = []; let totalTrackPoints = 0;
+        let props = []; 
+        let skids; let cars = []; let player;
+
+        function initTextures() {
+            const gc = document.createElement('canvas'); gc.width = 512; gc.height = 512; const gctx = gc.getContext('2d');
+            gctx.fillStyle = '#4c5c40'; gctx.fillRect(0,0,512,512);
+            for(let i=0; i<8000; i++) {
+                gctx.fillStyle = Math.random() > 0.6 ? 'rgba(40, 50, 30, 0.15)' : 'rgba(90, 100, 60, 0.1)';
+                let sz = 2 + Math.random() * 10;
+                gctx.beginPath(); gctx.arc(Math.random()*512, Math.random()*512, sz, 0, Math.PI*2); gctx.fill();
+            }
+            grassMottledPattern = ctx.createPattern(gc, 'repeat');
+
+            const tc = document.createElement('canvas'); tc.width = 256; tc.height = 256; const tctx = tc.getContext('2d');
+            tctx.fillStyle = '#6b7280'; tctx.fillRect(0,0,256,256);
+            for(let i=0; i<6000; i++) {
+                tctx.fillStyle = Math.random() > 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.05)'; 
+                tctx.fillRect(Math.random()*256, Math.random()*256, 1.5, 1.5);
+            }
+            trackPatinaPattern = ctx.createPattern(tc, 'repeat');
+
+            const dc = document.createElement('canvas'); dc.width = 256; dc.height = 256; const dctx = dc.getContext('2d');
+            dctx.fillStyle = '#9e7a46'; dctx.fillRect(0,0,256,256);
+            for(let i=0; i<4000; i++) {
+                dctx.fillStyle = Math.random() > 0.5 ? 'rgba(80, 50, 20, 0.25)' : 'rgba(220, 190, 120, 0.2)';
+                let sz = 1.5 + Math.random() * 2.5; dctx.fillRect(Math.random()*256, Math.random()*256, sz, sz);
+            }
+            dirtGravelPattern = ctx.createPattern(dc, 'repeat');
+        }
+        initTextures();
+
+        function getSplinePoint(t, p0, p1, p2, p3) {
+            const t2 = t * t; const t3 = t2 * t;
+            return {
+                x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+                y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3)
+            };
+        }
+
+        function generateTrackData(basePoints) {
+            let path = []; const SUBDIVISIONS = 80; // High subdivision resolution for dense AI waypoints
+            for (let i = 0; i < basePoints.length; i++) {
+                const p0 = basePoints[(i - 1 + basePoints.length) % basePoints.length];
+                const p1 = basePoints[i]; const p2 = basePoints[(i + 1) % basePoints.length]; const p3 = basePoints[(i + 2) % basePoints.length];
+                for (let t = 0; t < 1; t += 1/SUBDIVISIONS) path.push(getSplinePoint(t, p0, p1, p2, p3));
+            }
+
+            let data = []; let totalDist = 0;
+            for (let i = 0; i < path.length; i++) {
+                const pPrev = path[(i - 1 + path.length) % path.length]; const pNext = path[(i + 1) % path.length];
+                const tx = pNext.x - pPrev.x; const ty = pNext.y - pPrev.y; const len = Math.hypot(tx, ty);
+                const nx = -ty / len; const ny = tx / len; 
+                if (i > 0) totalDist += Math.hypot(path[i].x - path[i-1].x, path[i].y - path[i-1].y);
+                data.push({ x: path[i].x, y: path[i].y, tx: tx/len, ty: ty/len, nx, ny, dist: totalDist, cross: 0 });
+            }
+
+            for (let i = 0; i < data.length; i++) {
+                let nextIdx = (i + 1) % data.length;
+                data[i].cross = data[i].tx * data[nextIdx].ty - data[i].ty * data[nextIdx].tx;
+            }
+
+            for (let i = 0; i < data.length; i++) {
+                let sumCross = 0; let window = 15;
+                for (let w = -window; w <= window; w++) sumCross += data[(i + w + data.length) % data.length].cross;
+                
+                let intensity = sumCross * 120; let baseDirt = 80; 
+                let dirtWidthL = Math.max(10, Math.min(500, baseDirt + intensity)); 
+                let dirtWidthR = Math.max(10, Math.min(500, baseDirt - intensity));
+
+                data[i].dirtL = (TRACK_WIDTH/2) + dirtWidthL; 
+                data[i].dirtR = (TRACK_WIDTH/2) + dirtWidthR; 
+                data[i].curvSum = sumCross;
+                data[i].absCurv = Math.abs(sumCross);
+            }
+            return { path, data };
+        }
+
+        function drawTrackWear(ctx) {
+            const numLines = 24; 
+            const halfTrack = TRACK_WIDTH * 0.44; 
+            
+            for (let l = 0; l < numLines; l++) {
+                const offsetFrac = Math.sin(l * 99.123); 
+                const offset = offsetFrac * halfTrack; 
+                const lineWidth = 3 + Math.abs(Math.cos(l * 13.5)) * 10; 
+                
+                const colorType = Math.sin(l * 44.4) * 0.5 + 0.5; 
+                let baseOp = 0.025 + Math.random() * 0.025; // Darker stripes
+                if (colorType > 0.75) ctx.strokeStyle = `rgba(20, 20, 25, ${baseOp * 1.3})`; 
+                else if (colorType > 0.4) ctx.strokeStyle = `rgba(45, 45, 50, ${baseOp})`; 
+                else ctx.strokeStyle = `rgba(70, 70, 75, ${baseOp * 0.9})`; 
+                
+                ctx.lineWidth = lineWidth;
+                ctx.lineCap = 'butt';
+                ctx.lineJoin = 'round';
+                
+                ctx.beginPath();
+                let isDrawing = false;
+                
+                for (let i = 0; i < trackData.length; i++) {
+                    const td = trackData[i];
+                    const absCurv = td.absCurv;
+                    
+                    // 10% shorter streaks
+                    const noise = Math.sin(td.dist * 0.0033 + l * 21.3) + Math.cos(td.dist * 0.00165 + l * 7.7);
+                    
+                    let threshold = 1.0; 
+                    if (absCurv > 0.07) {
+                        threshold = -0.6; 
+                    } else if (absCurv > 0.03) {
+                        threshold = 0.2; 
+                    }
+                    
+                    if (noise > threshold) {
+                        const px = td.x + td.nx * offset;
+                        const py = td.y + td.ny * offset;
+                        if (!isDrawing) {
+                            ctx.moveTo(px, py);
+                            isDrawing = true;
+                        } else {
+                            ctx.lineTo(px, py);
+                        }
+                    } else {
+                        isDrawing = false;
+                    }
+                }
+                ctx.stroke();
+            }
+        }
+
+        class Prop {
+            constructor(type, x, y, r, color, extra) {
+                this.type = type; this.x = x; this.y = y; this.r = r; this.color = color; this.extra = extra;
+            }
+            draw(ctx) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.beginPath(); ctx.arc(this.x + 15, this.y + 15, this.r, 0, Math.PI*2); ctx.fill();
+
+                if (this.type === 'tree' || this.type === 'bush') {
+                    ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.1)'; 
+                    ctx.beginPath(); ctx.arc(this.x - this.r*0.2, this.y - this.r*0.2, this.r*0.6, 0, Math.PI*2); ctx.fill();
+                    if(this.type === 'tree') { 
+                        ctx.fillStyle = 'rgba(0, 0, 0, 0.15)'; 
+                        ctx.beginPath(); ctx.arc(this.x + this.r*0.1, this.y + this.r*0.1, this.r*0.7, 0, Math.PI*2); ctx.fill();
+                    }
+                } else if (this.type === 'barrel') {
+                    ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.r, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#ffffff'; 
+                    ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.extra.angle);
+                    ctx.fillRect(-this.r, -this.r*0.3, this.r*2, this.r*0.6);
+                    ctx.restore();
+                    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.arc(this.x, this.y, this.r*0.6, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(this.x, this.y, this.r*0.4, 0, Math.PI*2); ctx.fill();
+                }
+            }
+        }
+
+        function generateScenery() {
+            props = [];
+            let colorAlt = true;
+            
+            for (let i = 0; i < trackData.length; i += 6) {
+                const td = trackData[i];
+                const curv = td.curvSum;
+                
+                if (Math.abs(curv) > 0.06) {
+                    let isRightTurn = curv > 0;
+                    let sign = isRightTurn ? 1 : -1;
+                    
+                    let bColor = colorAlt ? '#e10600' : '#ffffff';
+                    colorAlt = !colorAlt;
+                    
+                    let numBarrelsInGroup = 5;
+                    for (let b = 0; b < numBarrelsInGroup; b++) {
+                        let idx = (i + b * 2) % trackData.length;
+                        let cTd = trackData[idx];
+                        
+                        // Offset by exactly 100 pixels from track edge
+                        let bx = cTd.x + cTd.nx * sign * ((TRACK_WIDTH / 2) + 100);
+                        let by = cTd.y + cTd.ny * sign * ((TRACK_WIDTH / 2) + 100);
+                        
+                        props.push(new Prop('barrel', bx, by, 12, bColor, { angle: Math.atan2(cTd.ty, cTd.tx) }));
+                    }
+                    i += numBarrelsInGroup * 2 + 10; 
+                } else if (i % 40 === 0) {
+                    let td = trackData[i];
+                    if (td.absCurv > 0.02) {
+                        let isRightTurn = td.curvSum > 0;
+                        let sign = isRightTurn ? -1 : 1;
+                        // Offset by exactly 100 pixels from dirt outer bound
+                        let outerDist = (TRACK_WIDTH / 2) + (isRightTurn ? td.dirtR : td.dirtL) + 100;
+                        props.push(new Prop('barrel', td.x + td.nx * sign * outerDist, td.y + td.ny * sign * outerDist, 14, colorAlt ? '#e10600' : '#0ea5e9', { angle: Math.atan2(td.ty, td.tx) }));
+                    }
+                }
+            }
+
+            // SAFETY FILTER: Ensure absolutely NO barrels spawn on the track or the curb
+            props = props.filter(p => {
+                if (p.type !== 'barrel') return true;
+                let minDist = Infinity;
+                let closestTd = null;
+                for (let i = 0; i < trackData.length; i++) {
+                    let d = Math.hypot(p.x - trackData[i].x, p.y - trackData[i].y);
+                    if (d < minDist) { minDist = d; closestTd = trackData[i]; }
+                }
+                if (closestTd) {
+                    let dx = p.x - closestTd.x;
+                    let dy = p.y - closestTd.y;
+                    let latDist = Math.abs(dx * closestTd.nx + dy * closestTd.ny);
+                    // Filter out any barrel located within the track or curb bounds
+                    if (latDist <= (TRACK_WIDTH / 2) + 25) {
+                        return false; 
+                    }
+                }
+                return true;
+            });
+
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            trackPath.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+            minX -= 1500; maxX += 1500; minY -= 1500; maxY += 1500;
+
+            const targetPlants = 600;
+            for(let i=0; i<targetPlants * 3; i++) {
+                if (props.filter(p => p.type === 'tree' || p.type === 'bush').length >= targetPlants) break;
+                
+                let tx = minX + Math.random() * (maxX - minX); let ty = minY + Math.random() * (maxY - minY);
+                let isTree = Math.random() > 0.4;
+                let tr = isTree ? (40 + Math.random() * 30) : (18 + Math.random() * 15); 
+                let closestDist = Infinity; let closestIdx = 0;
+                
+                for (let j=0; j<trackPath.length; j++) {
+                    let d = Math.hypot(trackPath[j].x - tx, trackPath[j].y - ty);
+                    if (d < closestDist) { closestDist = d; closestIdx = j; }
+                }
+
+                let localMaxDirt = Math.max(trackData[closestIdx].dirtL, trackData[closestIdx].dirtR);
+                if (closestDist > localMaxDirt + 50 + tr) {
+                    let baseColor = isTree ? `rgb(20, ${50 + Math.random() * 30}, 20)` : `rgb(40, ${70 + Math.random() * 40}, 30)`;
+                    props.push(new Prop(isTree ? 'tree' : 'bush', tx, ty, tr, baseColor));
+                }
+            }
+        }
+
+        function drawTrackGeometry(ctx) {
+            ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = grassMottledPattern;
+            ctx.translate(camX % 512, camY % 512); ctx.fillRect(-512, -512, width + 1024, height + 1024); ctx.restore();
+
+            ctx.fillStyle = dirtGravelPattern; ctx.beginPath();
+            for (let i = 0; i < trackData.length; i++) { const p = trackData[i]; ctx.lineTo(p.x + p.nx * p.dirtL, p.y + p.ny * p.dirtL); }
+            for (let i = trackData.length - 1; i >= 0; i--) { const p = trackData[i]; ctx.lineTo(p.x - p.nx * p.dirtR, p.y - p.ny * p.dirtR); }
+            ctx.closePath(); ctx.fill();
+
+            const drawPath = (w, colorOrPattern) => {
+                ctx.beginPath(); ctx.moveTo(trackPath[0].x, trackPath[0].y);
+                for (let i = 1; i < trackPath.length; i++) ctx.lineTo(trackPath[i].x, trackPath[i].y);
+                ctx.closePath(); ctx.lineWidth = w; ctx.strokeStyle = colorOrPattern; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+            };
+
+            drawPath(TRACK_WIDTH + 44, '#e5e7eb');
+            ctx.fillStyle = '#b91c1c'; ctx.beginPath();
+            const STRIPE_LEN = 50; const halfT = TRACK_WIDTH / 2;
+            const curbOuter = halfT + 22; const curbInner = halfT - 5;  
+            for (let i = 0; i < trackData.length; i++) {
+                const d1 = trackData[i]; const d2 = trackData[(i + 1) % trackData.length];
+                if (Math.floor(d1.dist / STRIPE_LEN) % 2 === 0) {
+                    ctx.moveTo(d1.x + d1.nx * curbInner, d1.y + d1.ny * curbInner);
+                    ctx.lineTo(d1.x + d1.nx * curbOuter, d1.y + d1.ny * curbOuter);
+                    ctx.lineTo(d2.x + d2.nx * curbOuter, d2.y + d2.ny * curbOuter);
+                    ctx.lineTo(d2.x + d2.nx * curbInner, d2.y + d2.ny * curbInner);
+
+                    ctx.moveTo(d1.x - d1.nx * curbInner, d1.y - d1.ny * curbInner);
+                    ctx.lineTo(d1.x - d1.nx * curbOuter, d1.y - d1.ny * curbOuter);
+                    ctx.lineTo(d2.x - d2.nx * curbOuter, d2.y - d2.ny * curbOuter);
+                    ctx.lineTo(d2.x - d2.nx * curbInner, d2.y - d2.ny * curbInner);
+                }
+            }
+            ctx.fill();
+
+            drawPath(TRACK_WIDTH, trackPatinaPattern); 
+            drawTrackWear(ctx);
+            
+            const p1 = trackPath[0]; const p2 = trackPath[1];
+            const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+            ctx.save(); ctx.translate(p1.x, p1.y); ctx.rotate(angle); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, -TRACK_WIDTH/2, 10, TRACK_WIDTH); ctx.restore();
+        }
+
+        class SkidMarks {
+            constructor() { this.marks = []; }
+            add(xl, yl, xr, yr) { this.marks.push({xl, yl, xr, yr}); }
+            draw(ctx) {
+                if (this.marks.length < 2) return;
+                ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(10, 10, 15, 0.6)';
+                const left = -camX - 50; const right = -camX + width + 50; const top = -camY - 50; const bottom = -camY + height + 50;
+
+                ctx.beginPath(); 
+                for (let i = 1; i < this.marks.length; i++) {
+                    const m1 = this.marks[i-1]; const m2 = this.marks[i];
+                    if (m1.xl < left || m1.xl > right || m1.yl < top || m1.yl > bottom) continue;
+                    if (Math.hypot(m1.xl - m2.xl, m1.yl - m2.yl) < 50) { ctx.moveTo(m1.xl, m1.yl); ctx.lineTo(m2.xl, m2.yl); }
+                }
+                ctx.stroke();
+                
+                ctx.beginPath(); 
+                for (let i = 1; i < this.marks.length; i++) {
+                    const m1 = this.marks[i-1]; const m2 = this.marks[i];
+                    if (m1.xr < left || m1.xr > right || m1.yr < top || m1.yr > bottom) continue;
+                    if (Math.hypot(m1.xr - m2.xr, m1.yr - m2.yr) < 50) { ctx.moveTo(m1.xr, m1.yr); ctx.lineTo(m2.xr, m2.yr); }
+                }
+                ctx.stroke();
+            }
+        }
+
+        class Car {
+            constructor(isPlayer, color, gridPositionIndex) {
+                this.isPlayer = isPlayer; this.color = color;
+                this.number = isPlayer ? 1 : gridPositionIndex + 2; 
+                this.radius = 32;
+                this.h = 44; 
+                this.w = 34;
+                
+                const row = Math.floor(gridPositionIndex / 2); const col = gridPositionIndex % 2;
+                // Grid Spacing: Reduced by 60% (from row * 40 down to row * 16)
+                let trackIdx = totalTrackPoints - 5 - (row * 16); if (trackIdx < 0) trackIdx += totalTrackPoints;
+                this.trackIndex = trackIdx;
+                const spawnNode = trackPath[this.trackIndex]; const nextNode = trackPath[(this.trackIndex + 1) % totalTrackPoints];
+                this.angle = Math.atan2(nextNode.y - spawnNode.y, nextNode.x - spawnNode.x);
+                
+                const lateralOffset = (col === 0 ? -1 : 1) * 60;
+                this.x = spawnNode.x + Math.cos(this.angle + Math.PI/2) * lateralOffset;
+                this.y = spawnNode.y + Math.sin(this.angle + Math.PI/2) * lateralOffset;
+                
+                this.vx = 0; this.vy = 0; this.steerAngle = 0;
+                this.aggro = isPlayer ? 1 : 0.1 + Math.random() * 0.9;
+                
+                let baseMax = isPlayer ? 27.6 : (23.575 + (this.aggro * 4.025)) * aiLapBuff;
+                let baseAcc = isPlayer ? 0.805 : (0.575 + (this.aggro * 0.23)) * aiLapBuff;
+                
+                this.maxSpeed = baseMax; this.acceleration = baseAcc;
+                this.turnSpeed = 0.1035; this.driftThreshold = 5.2; 
+                this.baseGrip = 0.92; this.driftGrip = 0.85; 
+                
+                this.lap = 1; this.raceProgress = -gridPositionIndex * 10; 
+                this.name = isPlayer ? "YOU" : "DRIVER " + this.number; this.finishTime = 0;
+            }
+
+            update() {
+                let throttle = 0; let brake = 0; let steerTarget = 0;
+                if (gameState === 'PLAYING') {
+                    if (this.isPlayer) {
+                        if (keys.ArrowUp || keys.w) throttle = 1; if (keys.ArrowDown || keys.s) brake = 1;
+                        if (keys.ArrowLeft || keys.a) steerTarget = -1; if (keys.ArrowRight || keys.d) steerTarget = 1;
+                    } else { this.doAILogic(); throttle = this.aiThrottle; brake = this.aiBrake; steerTarget = this.aiSteer; }
+                }
+
+                this.steerAngle += (steerTarget * this.turnSpeed - this.steerAngle) * 0.4;
+                const sn = Math.sin(this.angle); const cs = Math.cos(this.angle);
+                let localVx = cs * this.vx + sn * this.vy; let localVy = cs * this.vy - sn * this.vx; 
+
+                localVx += throttle * this.acceleration;
+                if (brake) localVx -= this.acceleration * 1.8; 
+
+                this.updateTrackPosition(); 
+
+                let targetMaxSpeed = this.maxSpeed; 
+                const trackRadius = TRACK_WIDTH / 2;
+                const td = trackData[this.trackIndex];
+                
+                const dx = this.x - td.x; const dy = this.y - td.y;
+                const lateralDist = dx * td.nx + dy * td.ny;
+                
+                const dirtBound = lateralDist > 0 ? td.dirtL : td.dirtR;
+                const curbBound = trackRadius + 22;
+
+                if (Math.abs(lateralDist) > dirtBound) targetMaxSpeed = this.maxSpeed * 0.30; 
+                else if (Math.abs(lateralDist) > curbBound) targetMaxSpeed = this.maxSpeed * 0.60; 
+                
+                if (Math.abs(localVx) > targetMaxSpeed) localVx *= 0.94; 
+
+                if (Math.abs(localVx) > 0.5) {
+                    const direction = localVx > 0 ? 1 : -1;
+                    this.angle += this.steerAngle * direction * (Math.abs(localVx) / this.maxSpeed);
+                }
+
+                let currentGrip = this.baseGrip;
+                if (Math.abs(localVy) > this.driftThreshold && Math.abs(localVx) > 5) {
+                    currentGrip = this.driftGrip; localVx *= 0.985; 
+                }
+                
+                if (Math.abs(localVy) > 2.0 && Math.abs(localVx) > 5) {
+                    const rearX = this.x - cs * 19; const rearY = this.y - sn * 19;
+                    const pX = Math.cos(this.angle + Math.PI/2); const pY = Math.sin(this.angle + Math.PI/2);
+                    skids.add(rearX + pX * 13, rearY + pY * 13, rearX - pX * 13, rearY - pY * 13);
+                }
+
+                localVx *= 0.95; localVy *= currentGrip; 
+                this.vx = cs * localVx - sn * localVy; this.vy = sn * localVx + cs * localVy;
+                this.x += this.vx; this.y += this.vy;
+
+                this.handleCollisions(td, lateralDist);
+
+                // STRICT MAXIMUM SPEED ENFORCEMENT: Guarantees rivals/players can never rubber-band or spike their speed.
+                let finalSpeed = Math.hypot(this.vx, this.vy);
+                if (finalSpeed > this.maxSpeed) {
+                    this.vx = (this.vx / finalSpeed) * this.maxSpeed;
+                    this.vy = (this.vy / finalSpeed) * this.maxSpeed;
+                }
+            }
+
+            doAILogic() {
+                const lookahead = Math.floor(Math.abs(this.vx + this.vy)) + 25 - Math.floor(this.aggro * 4); 
+                let lookIdx = (this.trackIndex + lookahead) % totalTrackPoints;
+                let target = { ...trackPath[lookIdx] }; let targetTd = trackData[lookIdx];
+
+                let dxTarget = target.x - targetTd.x; let dyTarget = target.y - targetTd.y;
+                let lateralOffset = dxTarget * targetTd.nx + dyTarget * targetTd.ny;
+                
+                let maxSafeLateral = (TRACK_WIDTH / 2) * 0.5;
+                if (targetTd.absCurv > 0.04) {
+                    maxSafeLateral = (TRACK_WIDTH / 2) * 0.25; 
+                }
+
+                if (lateralOffset > maxSafeLateral) lateralOffset = maxSafeLateral;
+                if (lateralOffset < -maxSafeLateral) lateralOffset = -maxSafeLateral;
+                
+                target.x = targetTd.x + targetTd.nx * lateralOffset;
+                target.y = targetTd.y + targetTd.ny * lateralOffset;
+
+                let angleDiff = Math.atan2(target.y - this.y, target.x - this.x) - this.angle;
+                while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+                while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+
+                if (angleDiff > 0.15) this.aiSteer = 1; else if (angleDiff < -0.15) this.aiSteer = -1; else this.aiSteer = angleDiff * 6; 
+
+                const speed = Math.hypot(this.vx, this.vy); const brakeThreshold = 0.5 - (this.aggro * 0.15); 
+                const lateralNow = Math.abs((this.x - trackData[this.trackIndex].x) * trackData[this.trackIndex].nx + (this.y - trackData[this.trackIndex].y) * trackData[this.trackIndex].ny);
+
+                if (Math.abs(angleDiff) > brakeThreshold && speed > 8) { this.aiThrottle = 0; this.aiBrake = 1; }
+                else if (lateralNow > (TRACK_WIDTH / 2) * 0.6 && speed > 10 && Math.abs(angleDiff) > 0.3) { this.aiThrottle = 0; this.aiBrake = 0.5; }
+                else { this.aiThrottle = 1; this.aiBrake = 0; }
+            }
+
+            updateTrackPosition() {
+                let minDist = Infinity; let bestIndex = this.trackIndex;
+                for (let i = -40; i <= 40; i++) {
+                    const idx = (this.trackIndex + i + totalTrackPoints) % totalTrackPoints;
+                    const dist = Math.hypot(trackPath[idx].x - this.x, trackPath[idx].y - this.y);
+                    if (dist < minDist) { minDist = dist; bestIndex = idx; }
+                }
+                if (this.trackIndex > totalTrackPoints * 0.9 && bestIndex < totalTrackPoints * 0.1) {
+                    if (this.lap <= MAX_LAPS) { this.lap++; if (this.lap > MAX_LAPS) this.finishTime = Date.now() - raceStartTime; }
+                }
+                this.trackIndex = bestIndex; this.raceProgress = (this.lap - 1) * totalTrackPoints + this.trackIndex; 
+            }
+
+            handleCollisions(td, lateralDist) {
+                cars.forEach(otherCar => {
+                    if (otherCar === this) return;
+                    const dx = this.x - otherCar.x; const dy = this.y - otherCar.y;
+                    const dist = Math.hypot(dx, dy); const minD = this.radius + otherCar.radius; 
+                    if (dist < minD && dist > 0) {
+                        const overlap = (minD - dist) / 2;
+                        const nx = dx / dist; const ny = dy / dist;
+                        this.x += nx * overlap; this.y += ny * overlap;
+                        otherCar.x -= nx * overlap; otherCar.y -= ny * overlap;
+                    }
+                });
+
+                for(let p of props) {
+                    const dx = this.x - p.x; const dy = this.y - p.y;
+                    const dist = Math.hypot(dx, dy); const minD = this.radius + p.r;
+                    if (dist < minD) {
+                        const nx = dx / dist; const ny = dy / dist;
+                        this.x += nx * (minD - dist); this.y += ny * (minD - dist);
+                        const dot = this.vx * nx + this.vy * ny;
+                        if (dot < 0) { this.vx = (this.vx - 1.5 * dot * nx) * 0.8; this.vy = (this.vy - 1.5 * dot * ny) * 0.8; }
+                    }
+                }
+
+                const maxOffRoadDist = TRACK_WIDTH * 2.5; 
+                if (Math.abs(lateralDist) > maxOffRoadDist) {
+                    const bounceNormalX = lateralDist > 0 ? -td.nx : td.nx;
+                    const bounceNormalY = lateralDist > 0 ? -td.ny : td.ny;
+                    
+                    const correctDist = maxOffRoadDist - 1;
+                    this.x = td.x + (lateralDist > 0 ? td.nx : -td.nx) * correctDist;
+                    this.y = td.y + (lateralDist > 0 ? td.ny : -td.ny) * correctDist;
+
+                    const dot = this.vx * bounceNormalX + this.vy * bounceNormalY;
+                    if (dot < 0) {
+                        this.vx = (this.vx - 2 * dot * bounceNormalX) * 0.5;
+                        this.vy = (this.vy - 2 * dot * bounceNormalY) * 0.5;
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.save(); ctx.translate(this.x + 15, this.y + 15); ctx.rotate(this.angle);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)'; this.drawCarPath(ctx); ctx.fill(); ctx.restore();
+
+                ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+                
+                ctx.fillStyle = '#0f172a'; ctx.fillRect(-26, -20, 14, 10); ctx.fillRect(-26, 10, 14, 10);  
+                
+                const frontTireOffset = 14; const visualSteer = this.steerAngle * 4; 
+                ctx.save(); ctx.translate(frontTireOffset, -18); ctx.rotate(visualSteer); ctx.fillRect(-7, -5, 14, 10); ctx.restore();
+                ctx.save(); ctx.translate(frontTireOffset, 18); ctx.rotate(visualSteer); ctx.fillRect(-7, -5, 14, 10); ctx.restore();
+
+                ctx.fillStyle = this.color; this.drawCarPath(ctx); ctx.fill();
+
+                ctx.fillStyle = '#ffffff'; ctx.beginPath();
+                ctx.moveTo(10, -5); ctx.lineTo(-24, -5); ctx.lineTo(-24, 5); ctx.lineTo(10, 5); ctx.fill();
+                
+                ctx.fillStyle = '#000000'; ctx.font = '900 14px "Titillium Web"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(this.number, 14, 0.5);
+
+                ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.moveTo(15, -2); ctx.lineTo(-25, -8); ctx.lineTo(-25, -2); ctx.fill();
+                ctx.fillStyle = '#111'; ctx.beginPath(); ctx.ellipse(-2, 0, 8, 5, 0, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = this.isPlayer ? '#00f0ff' : '#facc15'; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#000'; ctx.fillRect(2, -2, 3, 4);
+
+                ctx.fillStyle = '#111'; ctx.fillRect(-30, -16, 6, 32); ctx.fillStyle = this.color; ctx.fillRect(-28, -14, 4, 28);
+                ctx.fillStyle = '#111'; ctx.fillRect(26, -18, 5, 36); ctx.fillStyle = this.color; ctx.fillRect(27, -16, 3, 32);
+
+                ctx.restore(); 
+            }
+            drawCarPath(ctx) {
+                ctx.beginPath(); ctx.moveTo(30, -5); ctx.lineTo(12, -10); ctx.lineTo(-6, -15); ctx.lineTo(-20, -13);
+                ctx.lineTo(-28, -7); ctx.lineTo(-28, 7); ctx.lineTo(-20, 13); ctx.lineTo(-6, 15); ctx.lineTo(12, 10); ctx.lineTo(30, 5); ctx.closePath();
+            }
+        }
+
+        function drawMiniMap(canvasId, path) {
+            const mCanvas = document.getElementById(canvasId); if(!mCanvas) return;
+            const mCtx = mCanvas.getContext('2d');
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            path.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+            const padding = 300; const w = maxX - minX + padding * 2; const h = maxY - minY + padding * 2;
+            const scale = Math.min(mCanvas.width / w, mCanvas.height / h);
+            
+            mCtx.clearRect(0, 0, mCanvas.width, mCanvas.height); mCtx.fillStyle = '#3f4a36'; mCtx.fillRect(0, 0, mCanvas.width, mCanvas.height);
+            mCtx.save(); mCtx.translate(mCanvas.width/2, mCanvas.height/2); mCtx.scale(scale, scale); mCtx.translate(-(minX + maxX)/2, -(minY + maxY)/2);
+            mCtx.beginPath(); mCtx.moveTo(path[0].x, path[0].y); for(let i=1; i<path.length; i++) mCtx.lineTo(path[i].x, path[i].y); mCtx.closePath();
+            mCtx.lineWidth = TRACK_WIDTH + 100; mCtx.strokeStyle = '#9e7a46'; mCtx.lineJoin = 'round'; mCtx.stroke();
+            mCtx.lineWidth = TRACK_WIDTH; mCtx.strokeStyle = '#6b7280'; mCtx.stroke(); mCtx.restore();
+        }
+
+        function buildMenu() {
+            const grid = document.getElementById('trackGrid'); grid.innerHTML = '';
+            trackDefinitions.forEach((trackDef, index) => {
+                const card = document.createElement('div'); card.className = 'track-card'; card.onclick = () => startGame(index);
+                const canvasId = `minimap-${index}`;
+                card.innerHTML = `<div class="track-card-inner"><canvas id="${canvasId}" class="minimap" width="200" height="140"></canvas><h3 class="text-xl font-bold mt-2 text-white italic tracking-wide">${trackDef.name}</h3></div>`;
+                grid.appendChild(card);
+                
+                setTimeout(() => {
+                    let pts = trackDef.isRandom ? generateRandomTrackPoints() : trackDef.points;
+                    drawMiniMap(canvasId, generateTrackData(pts).path);
+                }, 50);
+            });
+        }
+
+        function startGame(trackIndex) {
+            canvas.width = window.innerWidth; canvas.height = window.innerHeight; width = canvas.width; height = canvas.height;
+            document.getElementById('startMenu').style.display = 'none'; document.getElementById('hud').style.display = 'flex';
+            document.getElementById('controlsHint').style.display = 'block'; document.getElementById('gameOver').style.display = 'none';
+            document.getElementById('gameCanvas').style.display = 'block';
+            
+            document.getElementById('lapCounter').innerText = `1 / ${MAX_LAPS}`; document.getElementById('timeCounter').innerText = "0:00.0";
+            raceStartTime = 0;
+
+            const def = trackDefinitions[trackIndex];
+            const generated = generateTrackData(def.isRandom ? generateRandomTrackPoints() : def.points);
+            trackPath = generated.path; trackData = generated.data; totalTrackPoints = trackPath.length;
+
+            generateScenery(); skids = new SkidMarks(); 
+            
+            const aiColors = ['#034694', '#ff8700', '#9ca3af', '#37bedd', '#ffd500', '#10b981', '#8b5cf6'];
+            cars = [];
+            for (let i = 0; i < 7; i++) cars.push(new Car(false, aiColors[i], i));
+            cars.push(new Car(true, '#e10600', 7)); // Player is index 7, Red #e10600
+            
+            player = cars[7];
+            camX = width / 2 - player.x; camY = height / 2 - player.y;
+
+            gameState = 'COUNTDOWN'; countdownValue = 5;
+            if (countdownIntervalId) clearInterval(countdownIntervalId);
+            countdownIntervalId = setInterval(() => {
+                if (gameState !== 'COUNTDOWN') return clearInterval(countdownIntervalId);
+                countdownValue--;
+                if (countdownValue <= 0) {
+                    gameState = 'PLAYING'; raceStartTime = Date.now(); clearInterval(countdownIntervalId);
+                    setTimeout(() => { countdownValue = -1; }, 1000); 
+                }
+            }, 1000);
+
+            if (animationFrameId) cancelAnimationFrame(animationFrameId);
+            gameLoop();
+        }
+
+        function quitToMenu() {
+            gameState = 'MENU'; cancelAnimationFrame(animationFrameId); if (countdownIntervalId) clearInterval(countdownIntervalId);
+            document.getElementById('startMenu').style.display = 'flex'; document.getElementById('hud').style.display = 'none';
+            document.getElementById('controlsHint').style.display = 'none'; document.getElementById('gameOver').style.display = 'none';
+            document.getElementById('gameCanvas').style.display = 'none';
+        }
+
+        function formatTime(ms) {
+            if (!ms) return "--:--.-";
+            const totalSec = Math.floor(ms / 1000); const m = Math.floor(totalSec / 60); const s = totalSec % 60;
+            return `${m}:${s.toString().padStart(2, '0')}.${Math.floor((ms % 1000) / 100)}`;
+        }
+
+        function showPostRaceResults(sortedCars) {
+            document.getElementById('hud').style.display = 'none'; document.getElementById('controlsHint').style.display = 'none';
+            const container = document.getElementById('finalStandings'); container.innerHTML = '';
+            const winnerTime = sortedCars[0].finishTime || (Date.now() - raceStartTime);
+
+            sortedCars.forEach((car, index) => {
+                const row = document.createElement('div'); row.className = `result-row ${car.isPlayer ? 'player' : ''}`;
+                let timeText = ""; let statusText = "";
+                
+                if (car.lap > MAX_LAPS) {
+                    timeText = index === 0 ? formatTime(car.finishTime) : "+" + formatTime(car.finishTime - winnerTime);
+                    statusText = "FINISHED";
+                } else statusText = `+${MAX_LAPS - car.lap + 1} LAP`;
+                
+                row.innerHTML = `<div class="res-pos">${index + 1}</div><div class="res-color-box" style="background-color: ${car.color};"></div>
+                                 <div class="res-name" style="${car.isPlayer ? 'color: #ffffff;' : ''}">${car.name}</div>
+                                 <div class="res-time">${timeText}</div><div class="res-status">${statusText}</div>`;
+                container.appendChild(row);
+            });
+            document.getElementById('gameOver').style.display = 'flex';
+        }
+
+        function gameLoop() {
+            if (gameState === 'MENU') return;
+
+            cars.forEach(car => car.update());
+            const sortedCars = [...cars].sort((a, b) => b.raceProgress - a.raceProgress);
+            document.getElementById('posCounter').innerText = `${sortedCars.indexOf(player) + 1} / 8`;
+            document.getElementById('lapCounter').innerText = `${Math.min(player.lap, MAX_LAPS)} / ${MAX_LAPS}`;
+            if (gameState === 'PLAYING' && raceStartTime > 0) document.getElementById('timeCounter').innerText = formatTime(Date.now() - raceStartTime);
+
+            if (player.lap > MAX_LAPS && gameState === 'PLAYING') {
+                gameState = 'END'; setTimeout(() => showPostRaceResults(sortedCars), 1500); 
+            }
+
+            ctx.clearRect(0, 0, width, height); ctx.save();
+            
+            camX += ((width / 2 - player.x - player.vx * 10) - camX) * 0.1;
+            camY += ((height / 2 - player.y - player.vy * 10) - camY) * 0.1;
+            ctx.translate(camX, camY);
+
+            drawTrackGeometry(ctx);
+            skids.draw(ctx);
+            
+            let renderables = [...props, ...cars];
+            renderables.sort((a, b) => a.y - b.y);
+            
+            const left = -camX - 100; const right = -camX + width + 100;
+            const top = -camY - 100; const bottom = -camY + height + 100;
+            
+            renderables.forEach(obj => {
+                if (obj.x > left && obj.x < right && obj.y > top && obj.y < bottom) obj.draw(ctx);
+            });
+            
+            ctx.restore();
+
+            if (gameState === 'COUNTDOWN' || countdownValue === 0) {
+                ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); 
+                ctx.fillStyle = countdownValue === 0 ? '#4ade80' : '#e10600';
+                ctx.font = 'italic 900 140px "Titillium Web"'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                const text = countdownValue === 0 ? "GO!" : countdownValue;
+                ctx.shadowColor = 'rgba(0,0,0,0.8)'; ctx.shadowBlur = 20; ctx.fillText(text, width / 2, height / 2);
+                ctx.shadowBlur = 0; ctx.lineWidth = 6; ctx.strokeStyle = 'white'; ctx.strokeText(text, width / 2, height / 2);
+                ctx.restore();
+            }
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        buildMenu();
+    </script>
+</body>
+</html>

@@ -1,0 +1,1751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Marbles - Apocalyptic</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #1a110a; 
+            font-family: 'Segoe UI Light', 'Helvetica Neue Light', 'Roboto Light', sans-serif; 
+            font-weight: 300;
+            user-select: none; 
+        }
+        
+        #loading {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #d35400; font-size: 20px; letter-spacing: 4px; background: rgba(10,5,0,0.9); 
+            padding: 20px; border: 1px solid #d35400; z-index: 100;
+            text-align: center;
+            transition: opacity 0.5s;
+        }
+
+        #start-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle at center, rgba(20,10,0,0.2) 0%, rgba(10,5,0,0.8) 100%); 
+            z-index: 80;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            color: #d35400;
+            transition: opacity 0.5s ease-in-out;
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Spherical distortion effect on the text */
+        .sphere-text {
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            transform: perspective(600px) rotateX(15deg) scale(1.05);
+            transform-style: preserve-3d;
+        }
+
+        /* 3D Extruded Checkerboard Text */
+        .checker-3d {
+            position: relative;
+            font-family: 'Impact', 'Arial Black', sans-serif;
+            font-weight: 900;
+            text-transform: uppercase;
+            color: transparent !important;
+            display: inline-block;
+            margin: 0;
+            padding: 0;
+            line-height: 1;
+        }
+        
+        .checker-3d::before {
+            content: attr(data-text);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            /* Weathered rust and white gradient for text */
+            background: repeating-conic-gradient(#b33c00 0% 25%, #dddddd 0% 50%) 0 0 / 60px 60px;
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            z-index: 2;
+            pointer-events: none;
+            filter: drop-shadow(0px 0px 2px rgba(0,0,0,0.8));
+        }
+        
+        .checker-3d::after {
+            content: attr(data-text);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            color: #552200;
+            -webkit-text-fill-color: #552200;
+            text-shadow: 
+                1px 1px 0 #441100, 2px 2px 0 #331100, 3px 3px 0 #220000, 4px 4px 0 #110000,
+                5px 5px 0 #110000, 6px 6px 0 #0a0000, 7px 7px 0 #050000, 8px 8px 0 #000000,
+                9px 9px 0 #000000, 10px 10px 0 #000000,
+                15px 15px 20px rgba(0,0,0,0.9);
+            pointer-events: none;
+        }
+
+        #start-screen h1.checker-3d {
+            color: #ffffff;
+            font-size: 100px; 
+            letter-spacing: 15px; 
+            margin-bottom: 30px; 
+        }
+
+        #start-screen h1.checker-3d::before {
+            background: #e0d0c0;
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .instructions {
+            font-size: 16px; letter-spacing: 3px; line-height: 2.5; text-align: center;
+            margin-bottom: 50px; color: #ccc;
+            background: rgba(0,0,0,0.5); padding: 20px; border-radius: 10px; border: 1px solid #4a2511;
+        }
+
+        .instructions span { color: #d35400; font-weight: bold; }
+
+        #ui {
+            position: absolute; top: 20px; width: 100%; text-align: center;
+            color: #e0d0c0; pointer-events: none; letter-spacing: 4px;
+            text-shadow: 0 0 5px #000; font-size: 18px;
+        }
+        
+        #hud-right {
+            position: absolute; top: 20px; right: 20px; text-align: right;
+            pointer-events: none;
+            font-family: inherit;
+        }
+
+        .hud-text {
+            color: #aaa; font-family: inherit; font-size: 16px; margin-bottom: 5px;
+            text-shadow: 1px 1px 2px #000; letter-spacing: 2px;
+        }
+
+        #level-display { color: #d35400; font-weight: bold; }
+        #timer { color: #f39c12; font-size: 24px; }
+
+        #reset-container {
+            position: absolute; left: 20px; top: 20px; right: auto; transform: none;
+            display: none; flex-direction: column; gap: 10px; z-index: 90;
+        }
+
+        #reset-btn {
+            padding: 0; background: transparent; color: #d35400; 
+            border: none; font-size: 12px; cursor: pointer; 
+            font-family: inherit; font-weight: bold; letter-spacing: 4px;
+            text-transform: uppercase; transition: color 0.3s;
+        }
+        #reset-btn:hover { color: #fff; text-shadow: 0 0 5px #d35400;}
+
+        #start-btn {
+            padding: 10px 20px; background: transparent; color: #d35400; 
+            border: none; font-size: 28px; cursor: pointer; 
+            font-family: inherit; font-weight: bold; letter-spacing: 6px;
+            text-transform: uppercase; transition: all 0.3s;
+            margin-top: 10px;
+            outline: none;
+        }
+
+        #start-btn.checker-3d {
+            font-size: 48px;
+            letter-spacing: 8px;
+        }
+
+        #start-btn.checker-3d::before {
+            background: repeating-conic-gradient(#b33c00 0% 25%, #aaaaaa 0% 50%) 0 0 / 24px 24px;
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        #start-btn.checker-3d::after {
+            text-shadow: 
+                1px 1px 0 #882200, 2px 2px 0 #771100, 3px 3px 0 #660000, 4px 4px 0 #550000,
+                5px 5px 0 #440000, 6px 6px 0 #330000,
+                10px 10px 15px rgba(0,0,0,0.9);
+        }
+
+        #start-btn:hover { 
+            transform: scale(1.1); 
+        }
+        
+        #start-btn:hover.checker-3d::after { 
+            text-shadow: 
+                1px 1px 0 #dd4400, 2px 2px 0 #cc3300, 3px 3px 0 #bb2200, 4px 4px 0 #aa1100,
+                5px 5px 0 #990000, 6px 6px 0 #880000,
+                15px 15px 25px rgba(211,84,0,0.6);
+        }
+
+        #continue-btn {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            display: none; padding: 10px 20px; background: transparent; color: #d35400; 
+            border: none; font-size: 40px; cursor: pointer; 
+            font-family: inherit; font-weight: bold; letter-spacing: 6px;
+            text-transform: uppercase; transition: transform 0.3s;
+            outline: none; z-index: 100;
+        }
+        #continue-btn.checker-3d::before {
+            background: repeating-conic-gradient(#b33c00 0% 25%, #aaaaaa 0% 50%) 0 0 / 24px 24px;
+            -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        #continue-btn.checker-3d::after {
+            text-shadow: 
+                1px 1px 0 #882200, 2px 2px 0 #771100, 3px 3px 0 #660000, 4px 4px 0 #550000,
+                5px 5px 0 #440000, 6px 6px 0 #330000,
+                10px 10px 15px rgba(0,0,0,0.9);
+        }
+        #continue-btn:hover { transform: translateX(-50%) scale(1.1); }
+        #continue-btn:hover.checker-3d::after { 
+            text-shadow: 
+                1px 1px 0 #dd4400, 2px 2px 0 #cc3300, 3px 3px 0 #bb2200, 4px 4px 0 #aa1100,
+                5px 5px 0 #990000, 6px 6px 0 #880000,
+                15px 15px 25px rgba(211,84,0,0.6);
+        }
+
+        #mouse-hint {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            color: #888; font-size: 12px; pointer-events: none;
+            letter-spacing: 2px;
+        }
+        
+        #fail-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(200, 30, 0, 0.4); opacity: 0; pointer-events: none; transition: opacity 0.5s;
+            z-index: 50;
+            display: flex; justify-content: center; align-items: center;
+            color: #ff3300; font-size: 40px; letter-spacing: 6px; text-shadow: 0 0 15px #000, 0 0 5px #fff;
+            font-weight: bold;
+        }
+    </style>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+                "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js"
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="fail-overlay">RIVAL REACHED BASE FIRST</div>
+    <div id="loading">SCAVENGING...</div>
+    <div id="ui"></div>
+    <button id="continue-btn" class="checker-3d" data-text="CONTINUE">CONTINUE</button>
+    
+    <div id="start-screen">
+        <div class="sphere-text">
+            <h1 class="checker-3d" data-text="MARBLES">MARBLES</h1>
+            <div class="instructions">
+                <div>ARROW KEYS OR <span>SWIPE</span> TO MOVE</div>
+                <div>AVOID <span>BLACK/YELLOW</span> HAZARDS</div>
+                <div>BEAT THE <span>GREEN</span> RIVAL TO THE EXHAUST PORT</div>
+                <div>PRESS <span>'P'</span> TO PAUSE</div>
+            </div>
+            <button id="start-btn" class="checker-3d" data-text="START">START</button>
+        </div>
+    </div>
+    
+    <div id="hud-right">
+        <div id="level-display" class="hud-text">ROUND: 1</div>
+        <div id="timer" class="hud-text">00:00</div>
+        <div id="debug" class="hud-text" style="display:none;">DIST: --</div>
+    </div>
+
+    <div id="reset-container">
+        <button id="reset-btn">RESTART</button>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import * as CANNON from 'cannon-es';
+
+        // --- CONFIGURATION ---
+        const WORLD_RADIUS = 15;
+        const MAZE_ROWS = 22; 
+        const MAZE_COLS = 44; 
+        const BALL_RADIUS = 0.7; 
+        
+        const VISUAL_THICKNESS = 0.5; 
+        const VISUAL_HEIGHT = 2.0; 
+        const PHYS_HEIGHT = 8.0; 
+        const PHYS_THICKNESS = 0.45; 
+
+        const PHI_START = 0.15 * Math.PI; 
+        const PHI_END = 0.85 * Math.PI;
+        
+        const ENEMY_SPEED = 6.0;
+        const RIVAL_SPEED = 5.5; 
+
+        const CG_DEFAULT = 1;
+        const CG_ENEMY = 2;
+        const CG_PLAYER = 4;
+
+        // --- GAME STATE ---
+        let currentRound = 1;
+        let enemies = []; 
+        let rival = null;
+        let winState = false;
+        let roundEnded = false;
+        let playerWon = false;
+        let gameStarted = false;
+        let isPaused = false;
+        let gameTime = 0;
+        let goalStaticPos = new CANNON.Vec3(0,0,0);
+        let startStaticPos = new CANNON.Vec3(0,0,0); 
+        let freeCamPos = new THREE.Vector3(0,1,0);
+        
+        let playerGlowTimer = 0;
+        
+        const entityMap = new Map(); 
+        let particles = [];
+        const particleGeo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
+        // Orange/Yellow Hot Sparks for particle explosions
+        const particleMat = new THREE.MeshStandardMaterial({ color: 0xffaa00, emissive: 0xff5500, emissiveIntensity: 2.0 });
+        
+        // --- TEXTURES ---
+        function createCheckerTexture(color1, color2) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 128; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            
+            // Draw Checkers
+            ctx.fillStyle = color1; ctx.fillRect(0,0,128,128);
+            ctx.fillStyle = color2;
+            const s = 32;
+            for(let y=0; y<4; y++) for(let x=0; x<4; x++) if((x+y)%2) ctx.fillRect(x*s, y*s, s, s);
+            
+            // Add Apocalyptic Patina (Dirt and scratches)
+            ctx.globalCompositeOperation = 'multiply';
+            ctx.fillStyle = 'rgba(120, 80, 50, 0.35)'; // Dirt wash
+            ctx.fillRect(0,0,128,128);
+            
+            ctx.globalCompositeOperation = 'source-over';
+            for(let i=0; i<800; i++) { // Specks of grime/scratches
+                ctx.fillStyle = 'rgba(30,20,10,0.7)';
+                ctx.fillRect(Math.random()*128, Math.random()*128, Math.random()*3, Math.random()*2);
+            }
+            
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createEnemyTexture() {
+            return createCheckerTexture('#111111', '#ddaa00');
+        }
+
+        function createDirtyGroundTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512; canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            
+            // Base dark dirt
+            ctx.fillStyle = '#3a3530'; ctx.fillRect(0,0,512,512);
+            
+            // Random noise texture
+            const imgData = ctx.getImageData(0,0,512,512);
+            const data = imgData.data;
+            for(let i=0; i<data.length; i+=4) {
+                const noise = (Math.random() - 0.5) * 40;
+                data[i] = Math.max(0, Math.min(255, data[i] + noise));
+                data[i+1] = Math.max(0, Math.min(255, data[i+1] + noise));
+                data[i+2] = Math.max(0, Math.min(255, data[i+2] + noise));
+            }
+            ctx.putImageData(imgData, 0, 0);
+
+            // Irregular oil stains with fading edges
+            for(let i=0; i<250; i++) {
+                const cx = Math.random()*512;
+                const cy = Math.random()*512;
+                const r = Math.random()*12 + 2; 
+                
+                const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+                grad.addColorStop(0, 'rgba(10,8,5,0.85)');
+                grad.addColorStop(0.4, 'rgba(10,8,5,0.6)');
+                grad.addColorStop(1, 'rgba(10,8,5,0)');
+                
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                for(let a=0; a<Math.PI*2; a+=0.4) {
+                    const radius = r * (0.5 + Math.random()*0.5);
+                    const x = cx + Math.cos(a)*radius;
+                    const y = cy + Math.sin(a)*radius;
+                    if(a===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+                }
+                ctx.closePath();
+                ctx.fill();
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        function createRustTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256; canvas.height = 256;
+            const ctx = canvas.getContext('2d');
+            
+            // Base rust brown
+            ctx.fillStyle = '#4a2c1d'; ctx.fillRect(0,0,256,256);
+            
+            // Add noise for gritty dirt
+            const imgData = ctx.getImageData(0,0,256,256);
+            const data = imgData.data;
+            for(let i=0; i<data.length; i+=4) {
+                const noise = (Math.random() - 0.5) * 50;
+                data[i] = Math.max(0, Math.min(255, data[i] + noise));
+                data[i+1] = Math.max(0, Math.min(255, data[i+1] + noise));
+                data[i+2] = Math.max(0, Math.min(255, data[i+2] + noise));
+            }
+            ctx.putImageData(imgData, 0, 0);
+
+            // Layers of uneven oxidation and dirt
+            for(let i=0; i<3000; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? 'rgba(160, 65, 25, 0.4)' : 'rgba(80, 35, 10, 0.5)';
+                ctx.fillRect(Math.random()*256, Math.random()*256, Math.random()*6 + 1, Math.random()*6 + 1);
+            }
+            
+            // Vertical dirt/rust streaks
+            for(let i=0; i<80; i++) {
+                const x = Math.random()*256;
+                const y = Math.random()*256;
+                const w = Math.random()*4 + 1;
+                const h = Math.random()*100 + 20;
+                const grad = ctx.createLinearGradient(x, y, x, y+h);
+                grad.addColorStop(0, 'rgba(50, 20, 5, 0.6)');
+                grad.addColorStop(1, 'rgba(50, 20, 5, 0)');
+                ctx.fillStyle = grad;
+                ctx.fillRect(x, y, w, h);
+            }
+            
+            // Pits/scratches
+            for(let i=0; i<1000; i++) {
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+                ctx.fillRect(Math.random()*256, Math.random()*256, Math.random()*2, Math.random()*4);
+            }
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // --- SCENE ---
+        const scene = new THREE.Scene();
+        // Murky brown/grey apocalyptic background
+        scene.background = new THREE.Color(0x1a110a); 
+        scene.fog = new THREE.FogExp2(0x1a110a, 0.016);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.autoClear = false; // Add this to allow rendering the minimap over the main scene
+        document.body.appendChild(renderer.domElement);
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, WORLD_RADIUS + 40);
+        camera.lookAt(0, 0, 0); 
+        scene.add(camera);
+
+        // --- LIGHTING ---
+        // Dimmer, warmer ambient
+        scene.add(new THREE.AmbientLight(0xffeebb, 0.9)); 
+        // Harsh setting sun through smog
+        const dirLight = new THREE.DirectionalLight(0xff8833, 6.0);
+        dirLight.position.set(-60, 40, 60); 
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.set(2048, 2048); 
+        dirLight.shadow.camera.left = -30; dirLight.shadow.camera.right = 30;
+        dirLight.shadow.camera.top = 30; dirLight.shadow.camera.bottom = -30;
+        dirLight.shadow.bias = -0.0001; 
+        scene.add(dirLight);
+        
+        // Sickly industrial cold rim light instead of bright cyan
+        const rimLight = new THREE.DirectionalLight(0x556677, 2.5);
+        rimLight.position.set(50, -20, -50);
+        scene.add(rimLight);
+
+        // --- MINIMAP SETUP ---
+        const GLOBE_RADIUS = 2.5;
+        const minimapScene = new THREE.Scene();
+        const minimapCamera = new THREE.OrthographicCamera(-GLOBE_RADIUS - 0.5, GLOBE_RADIUS + 0.5, GLOBE_RADIUS + 0.5, -GLOBE_RADIUS - 0.5, 0.1, 100);
+        minimapCamera.position.set(0, 0, 10);
+        minimapCamera.lookAt(0, 0, 0);
+        
+        minimapScene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const minimapLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        minimapLight.position.set(5, 5, 10);
+        minimapScene.add(minimapLight);
+
+        const globePivot = new THREE.Group();
+        minimapScene.add(globePivot);
+
+        const globeMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(GLOBE_RADIUS, 32, 32),
+            new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, opacity: 0.7, roughness: 0.5 })
+        );
+        globePivot.add(globeMesh);
+
+        const MAX_POINTS = 3000;
+        const pPathGeo = new THREE.BufferGeometry();
+        pPathGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_POINTS * 3), 3));
+        const pPathLine = new THREE.Line(pPathGeo, new THREE.LineBasicMaterial({ color: 0xff3300, linewidth: 2 }));
+        globePivot.add(pPathLine);
+        let pPathCount = 0;
+
+        const rPathGeo = new THREE.BufferGeometry();
+        rPathGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_POINTS * 3), 3));
+        const rPathLine = new THREE.Line(rPathGeo, new THREE.LineBasicMaterial({ color: 0x33ff33, linewidth: 2 }));
+        globePivot.add(rPathLine);
+        let rPathCount = 0;
+
+        const pGoalMeshMap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff3300 }));
+        globePivot.add(pGoalMeshMap);
+        const rGoalMeshMap = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshBasicMaterial({ color: 0x33ff33 }));
+        globePivot.add(rGoalMeshMap);
+
+        // --- PHYSICS ---
+        const world = new CANNON.World();
+        world.gravity.set(0, 0, 0);
+        world.solver.iterations = 5; 
+        
+        const matGround = new CANNON.Material();
+        const matBall = new CANNON.Material();
+        const matEnemy = new CANNON.Material();
+
+        const contactMat = new CANNON.ContactMaterial(matGround, matBall, { friction: 0.1, restitution: 0.1 });
+        world.addContactMaterial(contactMat);
+
+        const contactEnemyPlayer = new CANNON.ContactMaterial(matEnemy, matBall, { friction: 0.5, restitution: 0.4 });
+        world.addContactMaterial(contactEnemyPlayer);
+
+        // --- MAZE ---
+        let grid = [];
+        let pathNodes = [];
+        let startNode = null;
+        let goalNode = null; 
+        let wallsData = []; 
+        let wallCount = 0;
+        let wallsInstanced = null;
+        let postsInstanced = null;
+        let bodyToMeshMap = {};
+
+        function carve(r, c) {
+            grid[r][c] = 0;
+            const dirs = [[0,1], [0,-1], [1,0], [-1,0]].sort(() => Math.random() - 0.5);
+            for (let [dr, dc] of dirs) {
+                const nr = r + (dr * 2);
+                const nc = (c + (dc * 2) + MAZE_COLS) % MAZE_COLS;
+                if (nr >= 0 && nr < MAZE_ROWS && grid[nr][nc] === 1) {
+                    grid[r+dr][(c+dc+MAZE_COLS)%MAZE_COLS] = 0;
+                    carve(nr, nc);
+                }
+            }
+        }
+
+        function getPos(r, c) {
+            const rNorm = r / (MAZE_ROWS - 1);
+            const phi = PHI_START + (PHI_END - PHI_START) * rNorm;
+            const theta = 2 * Math.PI * (c / MAZE_COLS);
+            return new THREE.Vector3(
+                WORLD_RADIUS * Math.sin(phi) * Math.cos(theta),
+                WORLD_RADIUS * Math.cos(phi),
+                WORLD_RADIUS * Math.sin(phi) * Math.sin(theta)
+            );
+        }
+
+        // --- BFS PATHFINDING ---
+        function findNextMove(current, target) {
+            if(current.r === target.r && current.c === target.c) return null;
+            const q = [[current]];
+            const visited = new Set();
+            visited.add(current.r + "," + current.c);
+            let iter = 0;
+            while(q.length > 0 && iter < 2000) {
+                iter++;
+                const path = q.shift();
+                const node = path[path.length-1];
+                if(node.r === target.r && node.c === target.c) return path[1]; 
+                const dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+                for(let [dr, dc] of dirs) {
+                    const nr = node.r + dr;
+                    const nc = (node.c + dc + MAZE_COLS) % MAZE_COLS;
+                    if(nr >= 0 && nr < MAZE_ROWS && grid[nr][nc] === 0) {
+                        const key = nr + "," + nc;
+                        if(!visited.has(key)) {
+                            visited.add(key);
+                            const newPath = [...path, {r:nr, c:nc}];
+                            q.push(newPath);
+                        }
+                    }
+                }
+            }
+            return null;
+        }
+
+        // --- GEOMETRY ---
+        const worldPivot = new THREE.Group();
+        scene.add(worldPivot);
+
+        // Ground sphere with oily concrete texture
+        const sphereMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(WORLD_RADIUS, 48, 48),
+            new THREE.MeshStandardMaterial({ 
+                map: createDirtyGroundTexture(), 
+                roughness: 0.95, 
+                metalness: 0.2, 
+                color: 0x999999 
+            })
+        );
+        sphereMesh.receiveShadow = true; 
+        worldPivot.add(sphereMesh);
+        
+        const sphereBody = new CANNON.Body({ mass: 0, material: matGround });
+        sphereBody.addShape(new CANNON.Sphere(WORLD_RADIUS));
+        world.addBody(sphereBody);
+
+        function queueWall(p1, p2, isPost=false, thicknessScale=1.0) {
+            if(isPost) {
+                const dummy = new THREE.Object3D();
+                dummy.position.copy(p1); dummy.lookAt(new THREE.Vector3(0,0,0)); dummy.rotateX(-Math.PI/2); dummy.updateMatrix();
+                const shape = new CANNON.Box(new CANNON.Vec3((PHYS_THICKNESS*thicknessScale)/2, PHYS_HEIGHT/2, (PHYS_THICKNESS*thicknessScale)/2));
+                const physPos = p1.clone().normalize().multiplyScalar(WORLD_RADIUS + PHYS_HEIGHT/2);
+                const body = new CANNON.Body({ mass: 0, material: matGround });
+                body.addShape(shape); body.position.set(physPos.x, physPos.y, physPos.z); body.quaternion.copy(dummy.quaternion);
+                wallsData.push({ type: 'post', matrix: dummy.matrix.clone(), thickness: thicknessScale, body: body });
+                wallCount++;
+            } else {
+                const center = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5).normalize().multiplyScalar(WORLD_RADIUS);
+                const dist = p1.distanceTo(p2);
+                const up = center.clone().normalize(); 
+                const fwd = new THREE.Vector3().subVectors(p2, p1).normalize();
+                const right = new THREE.Vector3().crossVectors(up, fwd).normalize(); fwd.crossVectors(right, up).normalize();
+                const rotMat = new THREE.Matrix4().makeBasis(right, up, fwd);
+                const quat = new THREE.Quaternion().setFromRotationMatrix(rotMat);
+                const shape = new CANNON.Box(new CANNON.Vec3((PHYS_THICKNESS*thicknessScale)/2, PHYS_HEIGHT/2, dist/2));
+                const physCenter = center.clone().add(up.clone().multiplyScalar(PHYS_HEIGHT/2));
+                const cQuat = new CANNON.Quaternion(quat.x, quat.y, quat.z, quat.w);
+                const body = new CANNON.Body({ mass: 0, material: matGround });
+                body.addShape(shape); body.position.set(physCenter.x, physCenter.y, physCenter.z); body.quaternion.copy(cQuat);
+                const mat = new THREE.Matrix4().compose(center, quat, new THREE.Vector3(1,1,1));
+                wallsData.push({ type: 'wall', matrix: mat, length: dist, thickness: thicknessScale, body: body });
+                wallCount++;
+            }
+        }
+
+        function createPoleCaps() {
+            const thicknessScale = 2.0; 
+            const ringSpacing = (VISUAL_THICKNESS * thicknessScale) / WORLD_RADIUS; 
+            const targetBrickLength = (2 * Math.PI * WORLD_RADIUS) / MAZE_COLS;
+
+            // North Pole Cap
+            let ringIndex = 0;
+            for (let phi = PHI_START - ringSpacing; phi > 0; phi -= ringSpacing) {
+                const rLoop = WORLD_RADIUS * Math.sin(phi);
+                const yLoop = WORLD_RADIUS * Math.cos(phi);
+                const circumference = 2 * Math.PI * rLoop;
+                let segments = Math.floor(circumference / targetBrickLength);
+                if (segments < 3) segments = 3; 
+                
+                const offset = (ringIndex % 2 === 0) ? 0 : (Math.PI / segments);
+                for(let i=0; i<segments; i++) {
+                    const t1 = offset + (i/segments)*Math.PI*2; 
+                    const t2 = offset + ((i+1)/segments)*Math.PI*2;
+                    queueWall(
+                        new THREE.Vector3(rLoop*Math.cos(t1), yLoop, rLoop*Math.sin(t1)), 
+                        new THREE.Vector3(rLoop*Math.cos(t2), yLoop, rLoop*Math.sin(t2)), 
+                        false, thicknessScale
+                    );
+                }
+                ringIndex++;
+            }
+
+            // South Pole Cap
+            ringIndex = 0;
+            for (let phi = PHI_END + ringSpacing; phi < Math.PI; phi += ringSpacing) {
+                const rLoop = WORLD_RADIUS * Math.sin(phi);
+                const yLoop = WORLD_RADIUS * Math.cos(phi);
+                const circumference = 2 * Math.PI * rLoop;
+                let segments = Math.floor(circumference / targetBrickLength);
+                if (segments < 3) segments = 3;
+                
+                const offset = (ringIndex % 2 === 0) ? 0 : (Math.PI / segments);
+                for(let i=0; i<segments; i++) {
+                    const t1 = offset + (i/segments)*Math.PI*2; 
+                    const t2 = offset + ((i+1)/segments)*Math.PI*2;
+                    queueWall(
+                        new THREE.Vector3(rLoop*Math.cos(t1), yLoop, rLoop*Math.sin(t1)), 
+                        new THREE.Vector3(rLoop*Math.cos(t2), yLoop, rLoop*Math.sin(t2)), 
+                        false, thicknessScale
+                    );
+                }
+                ringIndex++;
+            }
+        }
+
+        const rustTex = createRustTexture();
+        rustTex.wrapS = rustTex.wrapT = THREE.RepeatWrapping;
+        // Apply rusty metal material instead of glass
+        const rustMat = new THREE.MeshStandardMaterial({
+            map: rustTex,
+            roughness: 0.85,
+            metalness: 0.7,
+            color: 0xffffff // White base so the rust texture shows perfectly
+        });
+
+        const wallGeo = new THREE.BoxGeometry(VISUAL_THICKNESS, VISUAL_HEIGHT, 1.0); 
+        wallGeo.translate(0, VISUAL_HEIGHT/2 - 0.5, 0); 
+        const postGeo = new THREE.CylinderGeometry(VISUAL_THICKNESS/2, VISUAL_THICKNESS/2, VISUAL_HEIGHT, 8); 
+        postGeo.translate(0, VISUAL_HEIGHT/2 - 0.5, 0);
+
+        // Base color leaves texture normal. Hit color flashes hot orange like heated steel.
+        const baseColor = new THREE.Color(0xffffff); 
+        const hitColor = new THREE.Color(0xff5500); 
+        const tempColor = new THREE.Color(); 
+        const dummyMat = new THREE.Matrix4();
+
+        // Cylindrical Marker Geometry
+        const markerGeo = new THREE.CylinderGeometry(1.0, 1.0, 0.6, 32);
+        markerGeo.translate(0, 0.3, 0);
+
+        // --- MARKERS ---
+        // Dimmed, dirty markers
+        const startMark = new THREE.Mesh(markerGeo, new THREE.MeshStandardMaterial({
+            color:0x33ff33, metalness:0.3, roughness:0.2, emissive:0x33ff33, emissiveIntensity:1.5
+        }));
+        
+        const startLight = new THREE.PointLight(0x33ff33, 20, 15);
+        startLight.position.set(0, 1.0, 0);
+        startMark.add(startLight);
+        worldPivot.add(startMark);
+
+        const endMark = new THREE.Mesh(markerGeo, new THREE.MeshStandardMaterial({
+            color:0xff3300, metalness:0.3, roughness:0.2, emissive:0xff3300, emissiveIntensity:2.0
+        }));
+        
+        const endLight = new THREE.PointLight(0xff3300, 30, 20);
+        endLight.position.set(0, 1.0, 0);
+        endMark.add(endLight);
+        
+        endMark.castShadow = true;
+        worldPivot.add(endMark);
+
+        function buildMaze() {
+            if (wallsInstanced) {
+                worldPivot.remove(wallsInstanced);
+                wallsInstanced.dispose();
+            }
+            if (postsInstanced) {
+                worldPivot.remove(postsInstanced);
+                postsInstanced.dispose();
+            }
+            wallsData.forEach(item => world.removeBody(item.body));
+            
+            wallsData = [];
+            wallCount = 0;
+            bodyToMeshMap = {};
+            pathNodes = [];
+            
+            grid = Array(MAZE_ROWS).fill().map(() => Array(MAZE_COLS).fill(1));
+            carve(Math.floor(MAZE_ROWS/2), Math.floor(MAZE_COLS/2));
+
+            for(let r=0; r<MAZE_ROWS; r++) {
+                for(let c=0; c<MAZE_COLS; c++) {
+                    if(grid[r][c] === 0) pathNodes.push({r, c});
+                    
+                    const pos = getPos(r, c);
+                    if (grid[r][c] === 1) {
+                        queueWall(pos, null, true); 
+                        const rc = (c + 1) % MAZE_COLS;
+                        if (grid[r][rc] === 1) queueWall(pos, getPos(r, rc), false);
+                        if (r < MAZE_ROWS - 1) { if (grid[r+1][c] === 1) queueWall(pos, getPos(r+1, c), false); }
+                    }
+                }
+            }
+            createPoleCaps();
+
+            wallsInstanced = new THREE.InstancedMesh(wallGeo, rustMat, wallCount);
+            wallsInstanced.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            wallsInstanced.castShadow = true;
+
+            postsInstanced = new THREE.InstancedMesh(postGeo, rustMat, wallCount);
+            postsInstanced.castShadow = true;
+
+            let wIdx = 0, pIdx = 0;
+            wallsData.forEach(item => {
+                if(item.type === 'wall') {
+                    dummyMat.copy(item.matrix); dummyMat.scale(new THREE.Vector3(item.thickness || 1.0, 1, item.length));
+                    wallsInstanced.setMatrixAt(wIdx, dummyMat); wallsInstanced.setColorAt(wIdx, baseColor);
+                    world.addBody(item.body);
+                    bodyToMeshMap[item.body.id] = { mesh: wallsInstanced, index: wIdx, glow: 0.0 };
+                    wIdx++;
+                } else {
+                    dummyMat.copy(item.matrix); dummyMat.scale(new THREE.Vector3(item.thickness || 1.0, 1, item.thickness || 1.0));
+                    postsInstanced.setMatrixAt(pIdx, dummyMat); postsInstanced.setColorAt(pIdx, baseColor);
+                    world.addBody(item.body);
+                    bodyToMeshMap[item.body.id] = { mesh: postsInstanced, index: pIdx, glow: 0.0 };
+                    pIdx++;
+                }
+            });
+            wallsInstanced.count = wIdx; postsInstanced.count = pIdx;
+            worldPivot.add(wallsInstanced); 
+            worldPivot.add(postsInstanced);
+
+            startNode = pathNodes[Math.floor(pathNodes.length/2)];
+            const startVec = getPos(startNode.r, startNode.c).normalize();
+            const goalCandidates = pathNodes.filter(n => {
+                const v = getPos(n.r, n.c).normalize();
+                return v.dot(startVec) < 0; 
+            });
+            goalNode = goalCandidates.length > 0 ? goalCandidates[Math.floor(Math.random() * goalCandidates.length)] : pathNodes[0];
+
+            const startPos = getPos(startNode.r, startNode.c);
+            startMark.position.copy(startPos).normalize().multiplyScalar(WORLD_RADIUS); 
+            startMark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), startPos.clone().normalize());
+            const finalStartPos = startPos.clone().normalize().multiplyScalar(WORLD_RADIUS);
+            startStaticPos.set(finalStartPos.x, finalStartPos.y, finalStartPos.z);
+
+            const goalPos = getPos(goalNode.r, goalNode.c);
+            endMark.position.copy(goalPos).normalize().multiplyScalar(WORLD_RADIUS);
+            endMark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), goalPos.clone().normalize());
+            const finalGoalPos = goalPos.clone().normalize().multiplyScalar(WORLD_RADIUS);
+            goalStaticPos.set(finalGoalPos.x, finalGoalPos.y, finalGoalPos.z);
+        }
+
+        // --- PLAYER ---
+        const ballMat = new THREE.MeshStandardMaterial({ map: createCheckerTexture('#e0e0e0', '#cc0000'), roughness: 0.4, metalness: 0.1, emissive: 0xff4444, emissiveIntensity: 0 });
+        const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 24, 24), ballMat);
+        ballMesh.castShadow = true;
+        
+        const playerLight = new THREE.PointLight(0xff4444, 15, 12);
+        ballMesh.add(playerLight);
+        
+        scene.add(ballMesh);
+        ballMesh.position.set(0, 0, WORLD_RADIUS + BALL_RADIUS);
+
+        const ballBody = new CANNON.Body({ 
+            mass: 20, 
+            shape: new CANNON.Sphere(BALL_RADIUS), 
+            material: matBall, 
+            linearDamping: 0.5, 
+            angularDamping: 0.5,
+            collisionFilterGroup: CG_PLAYER,
+            collisionFilterMask: CG_DEFAULT | CG_ENEMY
+        });
+        ballBody.name = "player"; 
+        world.addBody(ballBody);
+
+        function resetPlayer() {
+            if (!startNode) return;
+            const spawn = getPos(startNode.r, startNode.c).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS + 1.0);
+            ballBody.position.set(spawn.x, spawn.y, spawn.z);
+            ballBody.velocity.set(0,0,0); ballBody.angularVelocity.set(0,0,0);
+            ballBody.collisionFilterMask = CG_DEFAULT | CG_ENEMY;
+            playerGlowTimer = 0;
+            ballMat.emissiveIntensity = 0;
+            ballMesh.visible = true;
+        }
+
+        ballBody.addEventListener('collide', (e) => {
+            if (roundEnded) return;
+            const data = bodyToMeshMap[e.body.id];
+            if(data) data.glow = 3.0; 
+            const entity = entityMap.get(e.body.id);
+            if(entity) {
+                playerGlowTimer = 1.0;
+            }
+        });
+
+        // --- PARTICLES ---
+        function explode(pos) {
+            for(let i=0; i<80; i++) {
+                const mesh = new THREE.Mesh(particleGeo, particleMat);
+                mesh.position.copy(pos);
+                mesh.position.x += (Math.random()-0.5);
+                mesh.position.y += (Math.random()-0.5);
+                mesh.position.z += (Math.random()-0.5);
+                worldPivot.add(mesh);
+                const vel = new THREE.Vector3(Math.random()-0.5, Math.random()-0.5, Math.random()-0.5).normalize().multiplyScalar(8 + Math.random()*20);
+                particles.push({ mesh, vel, life: 1.0 + Math.random() });
+            }
+        }
+
+        // --- RIVAL CLASS ---
+        class Rival {
+            constructor(startNode, targetNode) {
+                this.mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 24, 24), new THREE.MeshStandardMaterial({ map: createCheckerTexture('#e0e0e0', '#225522'), roughness: 0.5 }));
+                this.mesh.castShadow = true;
+                
+                const rivalLight = new THREE.PointLight(0x44ff44, 15, 10);
+                this.mesh.add(rivalLight);
+                
+                worldPivot.add(this.mesh);
+
+                this.body = new CANNON.Body({ 
+                    mass: 0, 
+                    type: CANNON.Body.KINEMATIC, 
+                    material: matEnemy,
+                    collisionFilterGroup: CG_ENEMY,
+                    collisionFilterMask: CG_DEFAULT | CG_PLAYER 
+                });
+                this.body.addShape(new CANNON.Sphere(BALL_RADIUS));
+                world.addBody(this.body);
+                entityMap.set(this.body.id, this);
+
+                this.currentNode = startNode;
+                this.targetNode = targetNode;
+                this.nextNode = null;
+                this.previousNode = null; 
+                this.lerpTime = 0;
+                this.nodesVisited = 0;
+                this.isStunned = false; 
+                this.pusherEntity = null;
+                this.dodgeTimer = 0;
+                this.dodgeAmount = 0;
+                
+                this.body.addEventListener('collide', (e) => {
+                    if (roundEnded) return;
+                    const ent = entityMap.get(e.body.id);
+                    if(ent && ent !== this) {
+                        this.isStunned = true;
+                        this.pusherEntity = ent;
+                    }
+                });
+
+                this.pickNext();
+                const p = getPos(this.currentNode.r, this.currentNode.c).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                this.mesh.position.copy(p);
+                this.mesh.lookAt(new THREE.Vector3(0,0,0));
+            }
+
+            pickNext() {
+                this.justReachedNode = true;
+                if(this.pusherEntity && this.pusherEntity.justReachedNode) {
+                    this.isStunned = false; this.pusherEntity = null;
+                }
+
+                const dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+                const valid = [];
+                for(let [dr, dc] of dirs) {
+                    const nr = this.currentNode.r + dr;
+                    const nc = (this.currentNode.c + dc + MAZE_COLS) % MAZE_COLS;
+                    if(nr >= 0 && nr < MAZE_ROWS && grid[nr][nc] === 0) {
+                        if(!this.previousNode || (nr !== this.previousNode.r || nc !== this.previousNode.c)) {
+                            valid.push({r: nr, c: nc});
+                        }
+                    }
+                }
+                
+                this.nodesVisited++;
+                const confusionInterval = 4 + (currentRound - 1) * 4;
+                const isConfused = (this.nodesVisited % confusionInterval === 0);
+
+                if (valid.length === 0) {
+                    this.nextNode = this.previousNode || this.currentNode;
+                } else if (valid.length > 0) {
+                    if (isConfused) {
+                        this.nextNode = valid[Math.floor(Math.random() * valid.length)];
+                    } else {
+                        const best = findNextMove(this.currentNode, this.targetNode);
+                        this.nextNode = best ? best : valid[0];
+                    }
+                } else {
+                    this.nextNode = this.currentNode;
+                }
+                this.previousNode = this.currentNode;
+            }
+
+            update(dt) {
+                this.justReachedNode = false;
+                if(this.isStunned && this.pusherEntity) {
+                    if(this.pusherEntity.justReachedNode) {
+                        this.isStunned = false;
+                        this.pusherEntity = null;
+                    } else {
+                        const pushDir = new THREE.Vector3().subVectors(this.mesh.position, this.pusherEntity.mesh.position).normalize();
+                        const newPos = this.mesh.position.clone().add(pushDir.multiplyScalar(3.0 * dt)).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                        this.body.position.set(newPos.x, newPos.y, newPos.z);
+                        this.mesh.position.copy(newPos);
+                        return; 
+                    }
+                }
+
+                if(!this.nextNode) return;
+                const p1 = getPos(this.currentNode.r, this.currentNode.c);
+                const p2 = getPos(this.nextNode.r, this.nextNode.c);
+                const dist = p1.distanceTo(p2);
+                
+                if (dist < 0.001) {
+                    this.lerpTime = 1.0;
+                } else {
+                    // Calculate base intended position
+                    const moveDir = new THREE.Vector3().subVectors(p2, p1).normalize();
+                    const tempPos = new THREE.Vector3().lerpVectors(p1, p2, this.lerpTime).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    
+                    // Calculate lateral evasion offset
+                    const upVec = tempPos.clone().normalize();
+                    const sideDir = new THREE.Vector3().crossVectors(moveDir, upVec).normalize();
+                    const currentDodgeOffset = sideDir.clone().multiplyScalar(Math.sin(this.dodgeTimer) * this.dodgeAmount);
+                    const intendedPos = tempPos.clone().add(currentDodgeOffset).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+
+                    // Check if player is blocking the path
+                    const playerPos = new THREE.Vector3(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+                    let isBlocking = false;
+                    let isOverlapping = false;
+                    
+                    if (!roundEnded) {
+                        const distToPlayerIntended = intendedPos.distanceTo(playerPos);
+                        const actualDistToPlayer = this.mesh.position.distanceTo(playerPos);
+                        
+                        if (actualDistToPlayer < BALL_RADIUS * 2.8) {
+                            isOverlapping = true;
+                        }
+                        
+                        if (distToPlayerIntended < BALL_RADIUS * 2.5) {
+                            const toPlayerDir = new THREE.Vector3().subVectors(playerPos, intendedPos).normalize();
+                            if (moveDir.dot(toPlayerDir) > -0.2) { // Player is in front or slightly to the side
+                                isBlocking = true;
+                            }
+                        }
+                    }
+                    
+                    const duration = dist / RIVAL_SPEED;
+
+                    if (isBlocking) {
+                        // Roll side to side to bypass
+                        this.dodgeTimer += dt * 8.0;
+                        this.dodgeAmount = THREE.MathUtils.lerp(this.dodgeAmount, BALL_RADIUS * 1.8, dt * 5.0);
+                        
+                        if (this.dodgeTimer > 2.0) {
+                            // Ethereal Mode: Turn off physics with player to cleanly pass through
+                            this.body.collisionFilterMask = CG_DEFAULT;
+                            this.lerpTime += dt / duration; 
+                        } else {
+                            this.lerpTime += (dt / duration) * 0.1; // Creep forward very slowly
+                            
+                            // Push player gently before going ethereal
+                            let toPlayerDir = new THREE.Vector3().subVectors(playerPos, intendedPos).normalize();
+                            
+                            // Ensure bump force is STRICTLY horizontal to prevent popping into the air
+                            const pNormal = playerPos.clone().normalize();
+                            toPlayerDir.projectOnPlane(pNormal);
+                            if (toPlayerDir.lengthSq() > 0.001) toPlayerDir.normalize();
+                            
+                            const bumpForce = 400; 
+                            ballBody.applyForce(new CANNON.Vec3(toPlayerDir.x * bumpForce, toPlayerDir.y * bumpForce, toPlayerDir.z * bumpForce), ballBody.position);
+                            playerGlowTimer = 1.0;
+                        }
+                    } else {
+                        // Fade out dodge, resume normal path
+                        this.dodgeAmount = THREE.MathUtils.lerp(this.dodgeAmount, 0, dt * 6.0);
+                        if (this.dodgeAmount < 0.01) this.dodgeTimer = 0;
+                        this.lerpTime += dt / duration;
+                        
+                        // Safely restore collision only after we physically clear the player
+                        if (!isOverlapping) {
+                            this.body.collisionFilterMask = CG_DEFAULT | CG_PLAYER;
+                        }
+                    }
+                }
+
+                let pos;
+                if(this.lerpTime >= 1.0) {
+                    this.lerpTime -= 1.0;
+                    this.currentNode = this.nextNode;
+                    this.pickNext();
+                    const newP1 = getPos(this.currentNode.r, this.currentNode.c);
+                    const newP2 = getPos(this.nextNode.r, this.nextNode.c);
+                    pos = new THREE.Vector3().lerpVectors(newP1, newP2, this.lerpTime).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    this.dodgeAmount = 0;
+                    this.dodgeTimer = 0;
+                } else {
+                    const moveDir = new THREE.Vector3().subVectors(p2, p1).normalize();
+                    const updatedTempPos = new THREE.Vector3().lerpVectors(p1, p2, this.lerpTime).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    const updatedUpVec = updatedTempPos.clone().normalize();
+                    const updatedSideDir = new THREE.Vector3().crossVectors(moveDir, updatedUpVec).normalize();
+                    const finalDodgeOffset = updatedSideDir.multiplyScalar(Math.sin(this.dodgeTimer) * this.dodgeAmount);
+                    pos = updatedTempPos.add(finalDodgeOffset).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                }
+
+                const oldPos = this.mesh.position.clone();
+                const actualDelta = new THREE.Vector3().subVectors(pos, oldPos);
+                const vel = actualDelta.clone().multiplyScalar(dt > 0 ? 1/dt : 0);
+                
+                this.body.velocity.set(vel.x, vel.y, vel.z);
+                this.body.position.set(pos.x, pos.y, pos.z);
+                this.mesh.position.copy(pos);
+
+                // Calculate visual roll from actual spatial delta
+                const distMoved = actualDelta.length();
+                if (distMoved > 0.0001) {
+                    const pCurrent = this.mesh.position.clone();
+                    const up = pCurrent.clone().normalize();
+                    const moveDirActual = actualDelta.clone().normalize();
+                    const axis = new THREE.Vector3().crossVectors(up, moveDirActual).normalize();
+                    const rollAmount = distMoved / BALL_RADIUS;
+                    const q = new THREE.Quaternion().setFromAxisAngle(axis, rollAmount);
+                    this.mesh.quaternion.premultiply(q);
+                }
+            }
+
+            dispose() {
+                worldPivot.remove(this.mesh);
+                world.removeBody(this.body);
+                entityMap.delete(this.body.id);
+            }
+        }
+
+        // --- ENEMY SYSTEM ---
+        class Enemy {
+            constructor(startNode) {
+                this.mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_RADIUS, 24, 24), new THREE.MeshStandardMaterial({ map: createEnemyTexture(), roughness: 0.6 }));
+                this.mesh.castShadow = true;
+                
+                const enemyLight = new THREE.PointLight(0xffaa00, 12, 8);
+                this.mesh.add(enemyLight);
+                
+                worldPivot.add(this.mesh);
+                this.body = new CANNON.Body({ 
+                    mass: 0, 
+                    type: CANNON.Body.KINEMATIC, 
+                    material: matEnemy,
+                    collisionFilterGroup: CG_ENEMY,
+                    collisionFilterMask: CG_DEFAULT | CG_PLAYER 
+                });
+                this.body.addShape(new CANNON.Sphere(BALL_RADIUS));
+                world.addBody(this.body);
+                entityMap.set(this.body.id, this);
+
+                this.currentNode = startNode;
+                this.nextNode = null;
+                this.previousNode = null; 
+                this.lerpTime = 0;
+                this.justReachedNode = false; 
+                this.dodgeTimer = 0;
+                this.dodgeAmount = 0;
+                this.pickNext();
+                const p = getPos(this.currentNode.r, this.currentNode.c).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                this.mesh.position.copy(p);
+            }
+            pickNext() {
+                this.justReachedNode = true;
+
+                const dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+                const valid = [];
+                for(let [dr, dc] of dirs) {
+                    const nr = this.currentNode.r + dr;
+                    const nc = (this.currentNode.c + dc + MAZE_COLS) % MAZE_COLS;
+                    if(nr >= 0 && nr < MAZE_ROWS && grid[nr][nc] === 0) {
+                        if(!this.previousNode || (nr !== this.previousNode.r || nc !== this.previousNode.c)) {
+                            valid.push({r: nr, c: nc});
+                        }
+                    }
+                }
+                if(valid.length === 0) this.nextNode = this.previousNode || this.currentNode;
+                else this.nextNode = valid[Math.floor(Math.random() * valid.length)];
+                this.previousNode = this.currentNode;
+            }
+            update(dt) {
+                this.justReachedNode = false;
+                if(!this.nextNode) return;
+                const p1 = getPos(this.currentNode.r, this.currentNode.c);
+                const p2 = getPos(this.nextNode.r, this.nextNode.c);
+                const dist = p1.distanceTo(p2);
+                
+                if (dist < 0.001) {
+                    this.lerpTime = 1.0;
+                } else {
+                    const moveDir = new THREE.Vector3().subVectors(p2, p1).normalize();
+                    const tempPos = new THREE.Vector3().lerpVectors(p1, p2, this.lerpTime).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    
+                    const upVec = tempPos.clone().normalize();
+                    const sideDir = new THREE.Vector3().crossVectors(moveDir, upVec).normalize();
+                    const currentDodgeOffset = sideDir.clone().multiplyScalar(Math.sin(this.dodgeTimer) * this.dodgeAmount);
+                    const intendedPos = tempPos.clone().add(currentDodgeOffset).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+
+                    const playerPos = new THREE.Vector3(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+                    let isBlocking = false;
+                    let isOverlapping = false;
+                    
+                    if (!roundEnded) {
+                        const distToPlayerIntended = intendedPos.distanceTo(playerPos);
+                        const actualDistToPlayer = this.mesh.position.distanceTo(playerPos);
+                        
+                        if (actualDistToPlayer < BALL_RADIUS * 2.8) {
+                            isOverlapping = true;
+                        }
+                        
+                        if (distToPlayerIntended < BALL_RADIUS * 2.5) {
+                            const toPlayerDir = new THREE.Vector3().subVectors(playerPos, intendedPos).normalize();
+                            if (moveDir.dot(toPlayerDir) > -0.2) { 
+                                isBlocking = true;
+                            }
+                        }
+                    }
+                    
+                    const duration = dist / ENEMY_SPEED; 
+
+                    if (isBlocking) {
+                        this.dodgeTimer += dt * 8.0;
+                        this.dodgeAmount = THREE.MathUtils.lerp(this.dodgeAmount, BALL_RADIUS * 1.8, dt * 5.0);
+                        
+                        if (this.dodgeTimer > 2.0) {
+                            // Ethereal Mode
+                            this.body.collisionFilterMask = CG_DEFAULT;
+                            this.lerpTime += dt / duration; 
+                        } else {
+                            this.lerpTime += (dt / duration) * 0.1;
+                            
+                            let toPlayerDir = new THREE.Vector3().subVectors(playerPos, intendedPos).normalize();
+                            
+                            // Ensure bump force is STRICTLY horizontal to prevent popping into the air
+                            const pNormal = playerPos.clone().normalize();
+                            toPlayerDir.projectOnPlane(pNormal);
+                            if (toPlayerDir.lengthSq() > 0.001) toPlayerDir.normalize();
+                            
+                            const bumpForce = 400;
+                            ballBody.applyForce(new CANNON.Vec3(toPlayerDir.x * bumpForce, toPlayerDir.y * bumpForce, toPlayerDir.z * bumpForce), ballBody.position);
+                            playerGlowTimer = 1.0;
+                        }
+                    } else {
+                        this.dodgeAmount = THREE.MathUtils.lerp(this.dodgeAmount, 0, dt * 6.0);
+                        if (this.dodgeAmount < 0.01) this.dodgeTimer = 0;
+                        this.lerpTime += dt / duration;
+                        
+                        if (!isOverlapping) {
+                            this.body.collisionFilterMask = CG_DEFAULT | CG_PLAYER;
+                        }
+                    }
+                }
+
+                let pos;
+                if(this.lerpTime >= 1.0) {
+                    this.lerpTime -= 1.0;
+                    this.currentNode = this.nextNode;
+                    this.pickNext();
+                    const newP1 = getPos(this.currentNode.r, this.currentNode.c);
+                    const newP2 = getPos(this.nextNode.r, this.nextNode.c);
+                    pos = new THREE.Vector3().lerpVectors(newP1, newP2, this.lerpTime).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    this.dodgeAmount = 0;
+                    this.dodgeTimer = 0;
+                } else {
+                    const moveDir = new THREE.Vector3().subVectors(p2, p1).normalize();
+                    const updatedTempPos = new THREE.Vector3().lerpVectors(p1, p2, this.lerpTime).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    const updatedUpVec = updatedTempPos.clone().normalize();
+                    const updatedSideDir = new THREE.Vector3().crossVectors(moveDir, updatedUpVec).normalize();
+                    const finalDodgeOffset = updatedSideDir.multiplyScalar(Math.sin(this.dodgeTimer) * this.dodgeAmount);
+                    pos = updatedTempPos.add(finalDodgeOffset).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                }
+
+                const oldPos = this.mesh.position.clone();
+                const actualDelta = new THREE.Vector3().subVectors(pos, oldPos);
+                const vel = actualDelta.clone().multiplyScalar(dt > 0 ? 1/dt : 0);
+                
+                this.body.velocity.set(vel.x, vel.y, vel.z);
+                this.body.position.set(pos.x, pos.y, pos.z);
+                this.mesh.position.copy(pos);
+                
+                const distMoved = actualDelta.length();
+                if (distMoved > 0.0001) {
+                    const pCurrent = this.mesh.position.clone();
+                    const up = pCurrent.clone().normalize();
+                    const moveDirActual = actualDelta.clone().normalize();
+                    const axis = new THREE.Vector3().crossVectors(up, moveDirActual).normalize();
+                    const rollAmount = distMoved / BALL_RADIUS;
+                    const q = new THREE.Quaternion().setFromAxisAngle(axis, rollAmount);
+                    this.mesh.quaternion.premultiply(q);
+                }
+            }
+            dispose() {
+                worldPivot.remove(this.mesh);
+                world.removeBody(this.body);
+                entityMap.delete(this.body.id);
+            }
+        }
+
+        function showStartScreen() {
+            document.getElementById('start-screen').style.opacity = 1;
+            document.getElementById('start-screen').style.pointerEvents = 'auto';
+            document.getElementById('reset-container').style.display = 'none';
+            gameStarted = false;
+            isPaused = false;
+            document.getElementById('ui').innerText = "";
+        }
+
+        function setupRound(isNewMaze = false) {
+            if (isNewMaze) {
+                buildMaze();
+            }
+
+            enemies.forEach(e => e.dispose());
+            enemies = [];
+            if(rival) rival.dispose();
+            entityMap.clear();
+            
+            particles.forEach(p => worldPivot.remove(p.mesh));
+            particles = [];
+
+            const count = 4 + (currentRound - 1) * 2; 
+            for(let i=0; i<count; i++) {
+                const safeNodes = pathNodes.filter(n => {
+                    const pos = getPos(n.r, n.c).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                    return pos.distanceTo(startStaticPos) > 15;
+                });
+                if(safeNodes.length > 0) {
+                    const node = safeNodes[Math.floor(Math.random() * safeNodes.length)];
+                    enemies.push(new Enemy(node));
+                }
+            }
+            
+            endMark.visible = true;
+            startMark.visible = true;
+            rival = new Rival(goalNode, startNode);
+
+            // Setup Minimap variables for the round
+            pPathCount = 0;
+            pPathLine.geometry.setDrawRange(0, 0);
+            rPathCount = 0;
+            rPathLine.geometry.setDrawRange(0, 0);
+
+            const pGoalLocal = getPos(goalNode.r, goalNode.c).normalize().multiplyScalar(GLOBE_RADIUS * 1.02);
+            pGoalMeshMap.position.copy(pGoalLocal);
+
+            const rGoalLocal = getPos(startNode.r, startNode.c).normalize().multiplyScalar(GLOBE_RADIUS * 1.02);
+            rGoalMeshMap.position.copy(rGoalLocal);
+
+            document.getElementById('level-display').innerText = `ROUND: ${currentRound}`;
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('fail-overlay').style.opacity = 0;
+            document.getElementById('continue-btn').style.display = 'none';
+            
+            winState = false;
+            roundEnded = false;
+            playerWon = false;
+            
+            if(!gameStarted) {
+                document.getElementById('start-screen').style.opacity = 1;
+                document.getElementById('start-screen').style.pointerEvents = 'auto';
+            }
+        }
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('start-screen').style.opacity = 0;
+            document.getElementById('start-screen').style.pointerEvents = 'none';
+            document.getElementById('reset-container').style.display = 'flex';
+            gameStarted = true;
+            gameTime = 0;
+            winState = false;
+            isPaused = false;
+            resetPlayer();
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            currentRound = 1;
+            document.getElementById('fail-overlay').style.opacity = 0;
+            setupRound(true);
+            showStartScreen();
+            resetPlayer();
+        });
+
+        document.getElementById('continue-btn').addEventListener('click', () => {
+            document.getElementById('continue-btn').style.display = 'none';
+            if (playerWon) {
+                currentRound++;
+                setupRound(true);
+                resetPlayer();
+            } else {
+                currentRound = 1;
+                document.getElementById('fail-overlay').style.opacity = 0;
+                showStartScreen();
+                setupRound(false);
+                resetPlayer();
+            }
+        });
+
+        setTimeout(() => {
+            setupRound(true); 
+            resetPlayer();
+            document.getElementById('loading').style.opacity = 0;
+            setTimeout(() => document.getElementById('loading').style.display = 'none', 500);
+        }, 100);
+
+        const keys = { ArrowUp:false, ArrowDown:false, ArrowLeft:false, ArrowRight:false };
+        window.onkeydown = (e) => {
+            keys[e.code] = true;
+            if(e.key.toLowerCase() === 'p' && gameStarted && !winState) {
+                isPaused = !isPaused;
+                document.getElementById('ui').innerText = isPaused ? "PAUSED" : "";
+            }
+        };
+        window.onkeyup = (e) => keys[e.code] = false;
+        
+        let isMouseDown = false; let mouseX = 0, mouseY = 0; let mouseVelX = 0, mouseVelY = 0;
+        
+        const handleStart = (x, y) => { isMouseDown = true; mouseX = x; mouseY = y; mouseVelX = 0; mouseVelY = 0; };
+        const handleMove = (x, y) => {
+            if(isMouseDown) {
+                mouseVelX = x - mouseX;
+                mouseVelY = y - mouseY;
+                mouseX = x; mouseY = y;
+            }
+        };
+        const handleEnd = () => { isMouseDown = false; };
+
+        // Mouse events for desktop
+        window.addEventListener('mousedown', (e) => handleStart(e.clientX, e.clientY));
+        window.addEventListener('mousemove', (e) => handleMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', handleEnd);
+        
+        // Touch events for mobile swipe
+        window.addEventListener('touchstart', (e) => handleStart(e.touches[0].clientX, e.touches[0].clientY), {passive: false});
+        window.addEventListener('touchmove', (e) => {
+            // Prevent scrolling unless tapping a button
+            if (e.target.tagName !== 'BUTTON') e.preventDefault(); 
+            handleMove(e.touches[0].clientX, e.touches[0].clientY);
+        }, {passive: false});
+        window.addEventListener('touchend', handleEnd);
+
+        const clock = new THREE.Clock();
+        const vecNorth = new THREE.Vector3(0,1,0); 
+        const vecNormal = new THREE.Vector3();
+        const vecRight = new THREE.Vector3();
+        const vecForward = new THREE.Vector3();
+        const matBasis = new THREE.Matrix4();
+        const quatInv = new THREE.Quaternion();
+        let currentForceX = 0, currentForceY = 0;
+
+        function addPointToLine(line, count, pos, maxPoints) {
+            if (count >= maxPoints) return count;
+            if (count > 0) {
+                const lastX = line.geometry.attributes.position.getX(count - 1);
+                const lastY = line.geometry.attributes.position.getY(count - 1);
+                const lastZ = line.geometry.attributes.position.getZ(count - 1);
+                const distSq = (pos.x - lastX)**2 + (pos.y - lastY)**2 + (pos.z - lastZ)**2;
+                
+                // Ignore points that are too close
+                if (distSq < 0.005) return count;
+                // Ignore points that represent a massive impossible jump (prevents lines drawing through the globe)
+                if (distSq > GLOBE_RADIUS * GLOBE_RADIUS) return count;
+            }
+            line.geometry.attributes.position.setXYZ(count, pos.x, pos.y, pos.z);
+            count++;
+            line.geometry.setDrawRange(0, count);
+            line.geometry.attributes.position.needsUpdate = true;
+            return count;
+        }
+
+        function updateTimer() {
+            if(winState || !gameStarted || isPaused) return;
+            const mins = Math.floor(gameTime / 60);
+            const secs = Math.floor(gameTime % 60);
+            document.getElementById('timer').innerText = `${mins.toString().padStart(2,'0')}:${secs.toString().padStart(2,'0')}`;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.1);
+            
+            if (gameStarted && !isPaused) {
+                gameTime += dt;
+            }
+            updateTimer();
+
+            let targetX = 0, targetY = 0;
+
+            if (keys.ArrowRight) targetX += 1;
+            if (keys.ArrowLeft) targetX -= 1;
+            if (keys.ArrowUp) targetY += 1;
+            if (keys.ArrowDown) targetY -= 1;
+            
+            // Swipe control integration (applied continuously to allow gliding flicks)
+            targetX += mouseVelX * 0.15; 
+            targetY -= mouseVelY * 0.15; // Reversed Y so swiping UP moves FORWARD
+            
+            // Smooth decay for swipe momentum
+            mouseVelX *= 0.92; 
+            mouseVelY *= 0.92; 
+            
+            targetX = THREE.MathUtils.clamp(targetX, -1, 1);
+            targetY = THREE.MathUtils.clamp(targetY, -1, 1);
+
+            if (roundEnded) {
+                if (Math.abs(targetX) > 0.01 || Math.abs(targetY) > 0.01) {
+                    const rotY = new THREE.Quaternion().setFromAxisAngle(vecNorth, targetX * dt * 2.0);
+                    const rightAxis = new THREE.Vector3().crossVectors(vecNorth, freeCamPos).normalize();
+                    if (rightAxis.lengthSq() < 0.001) rightAxis.set(1,0,0);
+                    const rotX = new THREE.Quaternion().setFromAxisAngle(rightAxis, targetY * dt * -2.0);
+                    
+                    freeCamPos.applyQuaternion(rotY).applyQuaternion(rotX).normalize();
+                }
+                vecNormal.copy(freeCamPos);
+            } else {
+                vecNormal.set(ballBody.position.x, ballBody.position.y, ballBody.position.z).normalize();
+            }
+
+            vecRight.crossVectors(vecNorth, vecNormal).normalize();
+            if (vecRight.lengthSq() < 0.001) vecRight.set(1,0,0);
+            vecForward.crossVectors(vecNormal, vecRight).normalize();
+
+            if (gameStarted && !isPaused) {
+                if (!roundEnded) {
+                    const g = vecNormal.clone().multiplyScalar(-2000); 
+                    ballBody.applyForce(new CANNON.Vec3(g.x, g.y, g.z), ballBody.position);
+
+                    const accelSpeed = 5.0; const maxForce = 2200;
+                    currentForceX = THREE.MathUtils.lerp(currentForceX, targetX * maxForce, dt * accelSpeed);
+                    currentForceY = THREE.MathUtils.lerp(currentForceY, targetY * maxForce, dt * accelSpeed);
+                    if (Math.abs(currentForceX) > 10) ballBody.applyForce(new CANNON.Vec3(vecRight.x*currentForceX, vecRight.y*currentForceX, vecRight.z*currentForceX), ballBody.position);
+                    if (Math.abs(currentForceY) > 10) ballBody.applyForce(new CANNON.Vec3(vecForward.x*currentForceY, vecForward.y*currentForceY, vecForward.z*currentForceY), ballBody.position);
+                    
+                    // --- Auto-Centering (Subtle groove steering) ---
+                    const pPhi = Math.acos(vecNormal.y);
+                    let pTheta = Math.atan2(vecNormal.z, vecNormal.x);
+                    if (pTheta < 0) pTheta += 2 * Math.PI;
+                    
+                    const rFrac = (pPhi - PHI_START) / (PHI_END - PHI_START) * (MAZE_ROWS - 1);
+                    const cFrac = (pTheta / (2 * Math.PI)) * MAZE_COLS;
+                    
+                    let minDistSq = Infinity;
+                    let nearestNodePos = null;
+                    const playerThreePos = new THREE.Vector3(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+                    
+                    const rStart = Math.max(0, Math.floor(rFrac) - 1);
+                    const rEnd = Math.min(MAZE_ROWS - 1, Math.ceil(rFrac) + 1);
+                    const cStart = Math.floor(cFrac) - 1;
+                    const cEnd = Math.ceil(cFrac) + 1;
+                    
+                    for(let r = rStart; r <= rEnd; r++) {
+                        for(let cOffset = cStart; cOffset <= cEnd; cOffset++) {
+                            const c = (cOffset % MAZE_COLS + MAZE_COLS) % MAZE_COLS;
+                            if (grid[r][c] === 0) {
+                                const nodePos = getPos(r, c).normalize().multiplyScalar(WORLD_RADIUS + BALL_RADIUS);
+                                const distSq = playerThreePos.distanceToSquared(nodePos);
+                                if (distSq < minDistSq) {
+                                    minDistSq = distSq;
+                                    nearestNodePos = nodePos;
+                                }
+                            }
+                        }
+                    }
+                    
+                    if (nearestNodePos) {
+                        const toCenter = new THREE.Vector3().subVectors(nearestNodePos, playerThreePos);
+                        toCenter.projectOnPlane(vecNormal); // Keep it strictly horizontal
+                        
+                        // Remove forward/backward influence so it ONLY centers laterally
+                        const vel = new THREE.Vector3(ballBody.velocity.x, ballBody.velocity.y, ballBody.velocity.z);
+                        if (vel.lengthSq() > 1.0) {
+                            const velDir = vel.normalize();
+                            const fwdComp = toCenter.clone().projectOnVector(velDir);
+                            toCenter.sub(fwdComp); 
+                        }
+                        
+                        if (toCenter.lengthSq() > 0.01) {
+                            toCenter.normalize();
+                            const centerForce = 350; // Gentle nudge to keep the player in the groove
+                            ballBody.applyForce(new CANNON.Vec3(toCenter.x * centerForce, toCenter.y * centerForce, toCenter.z * centerForce), ballBody.position);
+                        }
+                    }
+                    // -----------------------------------------------
+                }
+
+                enemies.forEach(e => { e.update(dt); });
+                if(rival) {
+                    rival.update(dt);
+                    if(!winState) {
+                        const rDist = rival.body.position.distanceTo(startStaticPos);
+                        if(rDist < 1.5) {
+                            winState = true;
+                            roundEnded = true;
+                            playerWon = false;
+                            freeCamPos.copy(ballBody.position).normalize();
+                            document.getElementById('continue-btn').style.display = 'block';
+
+                            explode(startMark.position);
+                            startMark.visible = false;
+                            
+                            // Freeze player marble and disable enemy collision
+                            ballBody.velocity.set(0, 0, 0);
+                            ballBody.angularVelocity.set(0, 0, 0);
+                            ballBody.collisionFilterMask = CG_DEFAULT;
+
+                            document.getElementById('fail-overlay').style.opacity = 1;
+                        }
+                    }
+                }
+                
+                // Save coordinates before the physics step
+                const preStepPos = new CANNON.Vec3(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+                const preStepVel = new CANNON.Vec3(ballBody.velocity.x, ballBody.velocity.y, ballBody.velocity.z);
+
+                world.step(1/60, dt, 10);
+                
+                if (!roundEnded) {
+                    // Anti-tunneling / Physics Glitch Check
+                    if (ballBody.position.distanceTo(preStepPos) > 1.5) {
+                        ballBody.position.copy(preStepPos);
+                        ballBody.velocity.set(preStepVel.x * 0.1, preStepVel.y * 0.1, preStepVel.z * 0.1);
+                    }
+                    
+                    // Prevent vertical popping/flying
+                    const currentDist = ballBody.position.length();
+                    const idealDist = WORLD_RADIUS + BALL_RADIUS;
+                    if (currentDist > idealDist + 0.1) {
+                        // Snap back down to just above surface if popped out
+                        const scale = (idealDist + 0.05) / currentDist;
+                        ballBody.position.set(ballBody.position.x * scale, ballBody.position.y * scale, ballBody.position.z * scale);
+                    }
+                    
+                    // Kill any outward velocity
+                    const surfNormal = new CANNON.Vec3(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+                    surfNormal.normalize();
+                    const outVel = ballBody.velocity.dot(surfNormal);
+                    if (outVel > 0) {
+                        ballBody.velocity.x -= surfNormal.x * outVel;
+                        ballBody.velocity.y -= surfNormal.y * outVel;
+                        ballBody.velocity.z -= surfNormal.z * outVel;
+                    }
+                }
+
+                // Update Minimap paths and rotation
+                if (!winState) {
+                    // Physics position is ALREADY in the maze's local coordinate space
+                    const localPlayerPos = new THREE.Vector3(ballBody.position.x, ballBody.position.y, ballBody.position.z)
+                        .normalize()
+                        .multiplyScalar(GLOBE_RADIUS * 1.02);
+                    
+                    pPathCount = addPointToLine(pPathLine, pPathCount, localPlayerPos, MAX_POINTS);
+
+                    if (rival) {
+                        const localRivalPos = rival.mesh.position.clone()
+                            .normalize()
+                            .multiplyScalar(GLOBE_RADIUS * 1.02);
+                        
+                        rPathCount = addPointToLine(rPathLine, rPathCount, localRivalPos, MAX_POINTS);
+                        
+                        // Center green ball on minimap securely without gimbal flipping
+                        const fwd = localRivalPos.clone().normalize();
+                        const globalUp = new THREE.Vector3(0, 1, 0);
+                        
+                        // Prevent math failure if rival is exactly on the poles
+                        if (Math.abs(fwd.y) > 0.99) globalUp.set(1, 0, 0); 
+                        
+                        const right = new THREE.Vector3().crossVectors(globalUp, fwd).normalize();
+                        const up = new THREE.Vector3().crossVectors(fwd, right).normalize();
+                        
+                        // Creates a stable basis matrix, then applies inverse to bring rival to front
+                        const m = new THREE.Matrix4().makeBasis(right, up, fwd);
+                        globePivot.quaternion.setFromRotationMatrix(m).invert();
+                    }
+                } else {
+                    // Auto-rotate minimap globe when round is over to show the paths
+                    globePivot.rotateY(dt * 0.5);
+                }
+                
+                if(playerGlowTimer > 0) {
+                    playerGlowTimer -= dt;
+                    ballMesh.material.emissiveIntensity = Math.max(0, playerGlowTimer * 2.0);
+                } else {
+                    ballMesh.material.emissiveIntensity = 0;
+                }
+            }
+
+            for(let i=particles.length-1; i>=0; i--) {
+                const p = particles[i];
+                if (!isPaused || !gameStarted) {
+                    p.life -= dt;
+                    p.mesh.position.add(p.vel.clone().multiplyScalar(dt));
+                    p.mesh.scale.setScalar(p.life);
+                    p.mesh.rotation.x += dt * 5;
+                    p.mesh.rotation.y += dt * 5;
+                }
+                if(p.life <= 0) {
+                    worldPivot.remove(p.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            matBasis.makeBasis(vecRight, vecForward, vecNormal);
+            quatInv.setFromRotationMatrix(matBasis).invert();
+            worldPivot.quaternion.copy(quatInv);
+
+            // Dynamically position the player's mesh so it attaches to the rotating globe
+            const visualPlayerPos = new THREE.Vector3(ballBody.position.x, ballBody.position.y, ballBody.position.z);
+            visualPlayerPos.applyQuaternion(quatInv);
+            ballMesh.position.copy(visualPlayerPos);
+
+            const vel = new THREE.Vector3(ballBody.velocity.x, ballBody.velocity.y, ballBody.velocity.z);
+            vel.applyQuaternion(quatInv);
+            const axis = new THREE.Vector3().crossVectors(vel, new THREE.Vector3(0,0,1)).normalize();
+            const speedMag = vel.length();
+            const angle = - (speedMag * dt) / BALL_RADIUS; 
+            if (speedMag > 0.1 && gameStarted && !isPaused && ballMesh.visible) {
+                const spinQ = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+                ballMesh.quaternion.premultiply(spinQ);
+            }
+
+            let needsUpdateWall = false; let needsUpdatePost = false;
+            Object.values(bodyToMeshMap).forEach(data => {
+                if(data.glow > 0.01 && gameStarted && !isPaused) {
+                    data.glow *= 0.94; 
+                    const t = Math.min(data.glow, 1.0);
+                    tempColor.lerpColors(baseColor, hitColor, t);
+                    if(data.glow > 1.0) tempColor.multiplyScalar(data.glow);
+                    data.mesh.setColorAt(data.index, tempColor);
+                    if(data.mesh === wallsInstanced) needsUpdateWall = true; else needsUpdatePost = true;
+                } else if (data.glow > 0 && gameStarted && !isPaused) {
+                    data.glow = 0;
+                    data.mesh.setColorAt(data.index, baseColor);
+                    if(data.mesh === wallsInstanced) needsUpdateWall = true; else needsUpdatePost = true;
+                }
+            });
+            if(needsUpdateWall) wallsInstanced.instanceColor.needsUpdate = true;
+            if(needsUpdatePost) postsInstanced.instanceColor.needsUpdate = true;
+
+            if (!winState && gameStarted) {
+                const dist = ballBody.position.distanceTo(goalStaticPos);
+                if (dist < 1.5) {
+                    winState = true;
+                    roundEnded = true;
+                    playerWon = true;
+                    freeCamPos.copy(ballBody.position).normalize();
+                    document.getElementById('continue-btn').style.display = 'block';
+
+                    document.getElementById('ui').innerText = "ROUND CLEAR!";
+                    explode(endMark.position);
+                    endMark.visible = false;
+
+                    // Freeze player marble and disable enemy collision
+                    ballBody.velocity.set(0, 0, 0);
+                    ballBody.angularVelocity.set(0, 0, 0);
+                    ballBody.collisionFilterMask = CG_DEFAULT;
+                }
+            }
+
+            renderer.clear();
+            renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+            renderer.setScissorTest(false);
+            renderer.render(scene, camera);
+
+            // Render minimap over the main scene in the top left corner
+            if (gameStarted) {
+                const minimapSize = Math.max(120, Math.min(window.innerWidth, window.innerHeight) * 0.2);
+                const padding = 20;
+                renderer.setViewport(padding, window.innerHeight - minimapSize - padding, minimapSize, minimapSize);
+                renderer.setScissor(padding, window.innerHeight - minimapSize - padding, minimapSize, minimapSize);
+                renderer.setScissorTest(true);
+                renderer.clearDepth(); 
+                renderer.render(minimapScene, minimapCamera);
+            }
+        }
+        animate();
+
+        window.onresize = () => {
+            camera.aspect = window.innerWidth/window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        };
+    </script>
+</body>
+</html>

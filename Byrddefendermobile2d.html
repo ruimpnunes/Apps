@@ -1,0 +1,3186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BIRDZ 3D: Joust Defender</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #101824;
+            color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            height: 100vh;
+            width: 100vw;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        /* Mobile Font Overrides */
+        body.is-mobile {
+            font-family: Arial, sans-serif;
+        }
+        body.is-mobile .ui,
+        body.is-mobile #stats,
+        body.is-mobile #game-overlay,
+        body.is-mobile #start-screen,
+        body.is-mobile #round-display,
+        body.is-mobile #pause-display,
+        body.is-mobile .touch-btn {
+            font-family: Arial, sans-serif !important;
+            letter-spacing: normal;
+            font-weight: bold;
+        }
+        body.is-mobile #stats {
+            font-size: 16px;
+        }
+        body.is-mobile #game-overlay h2,
+        body.is-mobile #start-screen h1 {
+            font-family: Arial, sans-serif;
+            text-transform: uppercase;
+        }
+        body.is-mobile .controls {
+            display: none;
+        }
+
+        /* Top Arcade HUD Bar */
+        .ui {
+            padding: 8px 16px;
+            width: 100%;
+            flex-shrink: 0;
+            z-index: 25;
+            background: linear-gradient(180deg, #0d1420 0%, #162133 100%);
+            border-bottom: 2px solid #2b3e59;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+        }
+        .hud-row {
+            width: 100%;
+            max-width: 1200px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        #stats {
+            color: #ffd800;
+            font-size: 13px;
+            letter-spacing: 1px;
+            text-shadow: 2px 2px #aa2200;
+            white-space: nowrap;
+        }
+        .hud-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        #lives-container {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 20px;
+        }
+        .life-icon {
+            width: 22px;
+            height: 16px;
+            display: inline-block;
+            filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+        }
+        #mute-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #cfe0f5;
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-size: 11px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: background 0.15s ease;
+        }
+        #mute-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        .controls {
+            position: absolute;
+            top: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 22;
+            width: min(92%, 960px);
+            padding: 10px 20px;
+            font-size: clamp(13px, 1.55vw, 17px);
+            line-height: 1.6;
+            color: #eaf4ff;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            text-align: center;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 12px rgba(90, 170, 255, 0.45);
+            background: rgba(12, 22, 36, 0.52);
+            border: 1px solid rgba(140, 185, 235, 0.3);
+            border-radius: 12px;
+            backdrop-filter: blur(4px);
+            pointer-events: none;
+        }
+
+        /* 3D Viewport Container */
+        .game-container {
+            position: relative;
+            width: 100%;
+            flex-grow: 1;
+            min-height: 0;
+            overflow: hidden;
+            background: #141f2e;
+        }
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+
+        /* Overlays */
+        #game-overlay, #start-screen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            display: none;
+            z-index: 20;
+            pointer-events: none;
+            background: rgba(12, 20, 32, 0.72);
+            backdrop-filter: blur(6px);
+            border: 2px solid rgba(110, 155, 210, 0.35);
+            border-radius: 16px;
+            padding: 32px 44px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+        #start-screen {
+            display: block;
+        }
+        #start-screen h1 {
+            margin: 0 0 12px 0;
+            color: #ffd800;
+            font-size: clamp(36px, 7vw, 68px);
+            text-shadow: 4px 4px #000, 6px 6px #b37400, 0 0 24px rgba(255, 216, 0, 0.55);
+            letter-spacing: 3px;
+        }
+        #start-screen .subtitle {
+            font-size: 11px;
+            color: #9bb8dc;
+            margin-bottom: 18px;
+            letter-spacing: 2px;
+        }
+        #start-screen .high-score {
+            font-size: 15px;
+            color: #ffdd44;
+            margin-bottom: 26px;
+            text-shadow: 2px 2px #000;
+        }
+
+        #game-overlay h2 {
+            margin: 0 0 18px 0;
+            color: #ff3333;
+            font-size: clamp(28px, 5vw, 42px);
+            text-shadow: 3px 3px #000, 0 0 18px rgba(255, 40, 40, 0.6);
+            animation: blink 1s infinite;
+        }
+        #game-overlay p {
+            font-size: 16px;
+            color: #fff;
+            margin-bottom: 26px;
+        }
+
+        /* Arcade Buttons */
+        #game-overlay button, #start-screen button {
+            background: linear-gradient(180deg, #16c74a 0%, #0d8a32 100%);
+            color: #031508;
+            border: 2px solid #6bff95;
+            border-radius: 10px;
+            padding: 15px 30px;
+            cursor: pointer;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 15px;
+            pointer-events: auto;
+            text-transform: uppercase;
+            box-shadow: 0 6px 0 #07541e, 0 10px 22px rgba(0, 0, 0, 0.5);
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.15s ease;
+        }
+        #game-overlay button:hover, #start-screen button:hover {
+            filter: brightness(1.12);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #07541e, 0 14px 26px rgba(22, 255, 100, 0.3);
+        }
+        #game-overlay button:active, #start-screen button:active {
+            transform: translateY(3px);
+            box-shadow: 0 3px 0 #07541e;
+        }
+
+        #round-display {
+            position: absolute;
+            top: 26%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 90%;
+            text-align: center;
+            font-size: clamp(20px, 4vw, 32px);
+            line-height: 1.5;
+            color: #66eeff;
+            text-shadow: 3px 3px #002266, 0 0 16px rgba(80, 220, 255, 0.6);
+            display: none;
+            pointer-events: none;
+            z-index: 15;
+            white-space: pre-line;
+        }
+        #pause-display {
+            position: absolute;
+            top: 42%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            text-align: center;
+            font-size: 40px;
+            color: #ffd800;
+            text-shadow: 3px 3px #cc2200, 0 0 20px rgba(255, 216, 0, 0.5);
+            display: none;
+            pointer-events: none;
+            z-index: 18;
+            letter-spacing: 10px;
+        }
+        .popup-1up {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #44ff66;
+            font-size: 28px;
+            font-family: 'Press Start 2P', cursive;
+            z-index: 40;
+            text-shadow: 3px 3px #003311, 0 0 14px rgba(68, 255, 102, 0.8);
+            pointer-events: none;
+            animation: floatUp 1.1s ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
+            100% { opacity: 0; transform: translate(-50%, -60px) scale(1.25); }
+        }
+        @keyframes blink {
+            0% { opacity: 1; }
+            50% { opacity: 0.25; }
+            100% { opacity: 1; }
+        }
+
+        /* Minimal Mobile Touch Buttons (Quit & Pause only; movement is tilt & flap is tap) */
+        .mobile-ui {
+            display: none;
+            position: fixed;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+            z-index: 30;
+        }
+        .touch-btn {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.12);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: rgba(255, 255, 255, 0.85);
+            font-size: 14px;
+            user-select: none;
+            touch-action: manipulation;
+            border-radius: 10px;
+            width: 44px;
+            height: 44px;
+            backdrop-filter: blur(4px);
+        }
+        .touch-btn:active {
+            background: rgba(255, 255, 255, 0.35);
+            color: #fff;
+        }
+        .btn-quit {
+            top: 56px;
+            left: 12px;
+            background: rgba(255, 40, 40, 0.25);
+            border-color: rgba(255, 80, 80, 0.55);
+        }
+        .btn-pause {
+            top: 56px;
+            right: 12px;
+            background: rgba(255, 210, 0, 0.25);
+            border-color: rgba(255, 220, 60, 0.55);
+            color: #ffdd44;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top Arcade HUD -->
+    <div class="ui">
+        <div class="hud-row">
+            <div id="stats">SCORE: 0  WAVE: 1  EGGS: 0</div>
+            <div class="hud-right">
+                <div id="lives-container" aria-label="Lives"></div>
+                <button id="mute-btn" title="Toggle Sound">SFX: ON</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3D Game Viewport -->
+    <div class="game-container" id="game-container">
+        <div id="canvas-container"></div>
+
+        <!-- Directions Key Overlay (Sky, Start & Pause Screens Only) -->
+        <div class="controls" id="controls-hint">ARROWS / WASD / MOUSE: Move &nbsp;|&nbsp; UP / SPACE / SHIFT / CLICK: Flap &nbsp;|&nbsp; P: Pause &nbsp;|&nbsp; Q: Quit</div>
+
+        <!-- Start Screen -->
+        <div id="start-screen">
+            <h1>BIRDZ</h1>
+            <div class="subtitle">3D JOUST DEFENDER</div>
+            <div class="high-score">HIGH SCORE: <span id="high-score-display">0</span></div>
+            <button id="start-btn">START GAME</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-overlay">
+            <h2 id="overlay-title">GAME OVER</h2>
+            <p id="overlay-msg">SCORE: 0</p>
+            <button id="insert-coin-btn">INSERT COIN</button>
+        </div>
+
+        <div id="round-display">WAVE 1</div>
+        <div id="pause-display">PAUSED</div>
+    </div>
+
+    <!-- Mobile Utility Controls -->
+    <div class="mobile-ui" id="mobile-controls">
+        <div class="btn-quit touch-btn" id="m-quit">Q</div>
+        <div class="btn-pause touch-btn" id="m-pause">||</div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           BIRDZ 3D: JOUST DEFENDER
+           Complete single-file 3D arcade game using Three.js.
+           ========================================================================= */
+
+        // --- DOM REFERENCES ---
+        const canvasContainer = document.getElementById('canvas-container');
+        const statsEl = document.getElementById('stats');
+        const livesContainer = document.getElementById('lives-container');
+        const muteBtn = document.getElementById('mute-btn');
+        const startScreen = document.getElementById('start-screen');
+        const highScoreDisplay = document.getElementById('high-score-display');
+        const startBtn = document.getElementById('start-btn');
+        const overlay = document.getElementById('game-overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayMsg = document.getElementById('overlay-msg');
+        const btnInsertCoin = document.getElementById('insert-coin-btn');
+        const roundDisplay = document.getElementById('round-display');
+        const pauseDisplay = document.getElementById('pause-display');
+        const mobileControls = document.getElementById('mobile-controls');
+        const controlsHint = document.getElementById('controls-hint');
+
+        const isMobileDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
+        // --- LOGICAL WORLD CONSTANTS ---
+        const VIEW_WIDTH = isMobileDevice ? 1040 : 800;
+        const VIEW_HEIGHT = 500;
+        const WORLD_WIDTH = 1600;
+        const WATER_LEVEL = 490;
+
+        const GRAVITY = 0.16;
+        const FLAP_STRENGTH = -4.0;
+        const FRICTION = 0.97;
+        const ACCEL = 0.45;
+        const MAX_SPEED = 5.4;
+        const EGG_HATCH_TIME = 500;
+
+        // Deep, highly saturated golden-yellow for the player bird
+        const PLAYER_COLOR = "#ffd000";
+
+        // --- 3D SCALE & COORDINATE MAPPING ---
+        const SCALE = 0.1; // 10 logical px = 1 Three.js unit
+        function to3DY(y) { return (VIEW_HEIGHT * 0.5 - y) * SCALE; }
+        function to3DX(worldX, camCenterX) { return getWrappedDist(worldX, camCenterX) * SCALE; }
+
+        // Rhombus shear factor for platforms so the right end face is clearly visible from the front
+        const PLATFORM_RHOMBUS_SHEAR = -0.42;
+
+        // --- GAME STATE ---
+        let gameStarted = false;
+        let score = 0;
+        let highScore = 0;
+        let eggsSaved = 0;
+        let totalEggsCollected = 0;
+        let lives = 3;
+        let wave = 1;
+        let cameraCenterX = 400;
+        let deathCameraX = 400;
+        let gameOver = false;
+        let roundOver = false;
+        let isPaused = false;
+        let baselineTilt = null;
+        let screenShake = 0;
+        let clockTime = 0;
+
+        let player = null;
+        let enemies = [];
+        let eggs = [];
+        let particles = [];
+        let waterDroplets = [];
+        let waterRipples = [];
+        let fishes = [];
+        // Nest collision height (18px) matches the 3D twig bowl rim (~1.8 units)
+        let nest = { x: 0, y: 0, w: 60, h: 18, platform: null, mesh: null, eggMeshes: [] };
+        let platforms = [];
+        let clouds = [];
+        let horizonIslands = [];
+
+        let mouseMoveTimer = null;
+        let waveTimeout = null;
+        let respawnTimeout = null;
+
+        const keys = { left: false, right: false, space: false };
+
+        // Load saved high score safely
+        try {
+            const savedScore = localStorage.getItem('birdzHighScore');
+            if (savedScore) highScore = parseInt(savedScore, 10) || 0;
+        } catch (e) { /* Ignore storage restrictions */ }
+
+        // --- RETRO ARCADE SYNTH AUDIO (Web Audio API) ---
+        let audioCtx = null;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                if (AudioContext) audioCtx = new AudioContext();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSfx(type) {
+            if (isMuted || !audioCtx) return;
+            try {
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                if (type === 'flap') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(170, now);
+                    osc.frequency.exponentialRampToValueAtTime(340, now + 0.08);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } else if (type === 'kill') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.22);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+                    osc.start(now);
+                    osc.stop(now + 0.23);
+                } else if (type === 'egg') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(580, now);
+                    osc.frequency.setValueAtTime(860, now + 0.06);
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                    osc.start(now);
+                    osc.stop(now + 0.16);
+                } else if (type === 'nest') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523, now);
+                    osc.frequency.setValueAtTime(659, now + 0.07);
+                    osc.frequency.setValueAtTime(784, now + 0.14);
+                    osc.frequency.setValueAtTime(1046, now + 0.21);
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+                    osc.start(now);
+                    osc.stop(now + 0.34);
+                } else if (type === 'splash') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(65, now + 0.18);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                } else if (type === 'die') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.linearRampToValueAtTime(70, now + 0.4);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                    osc.start(now);
+                    osc.stop(now + 0.42);
+                } else if (type === 'bounce') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(240, now);
+                    osc.frequency.exponentialRampToValueAtTime(180, now + 0.07);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                }
+            } catch (e) { /* Ignore audio errors */ }
+        }
+
+        muteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            isMuted = !isMuted;
+            muteBtn.textContent = isMuted ? 'SFX: OFF' : 'SFX: ON';
+        });
+
+        // --- WRAPPING & COLOR HELPERS ---
+        function normalizeX(x) {
+            return (x % WORLD_WIDTH + WORLD_WIDTH) % WORLD_WIDTH;
+        }
+
+        function getWrappedDist(x1, x2) {
+            let dx = x1 - x2;
+            if (dx > WORLD_WIDTH / 2) dx -= WORLD_WIDTH;
+            if (dx < -WORLD_WIDTH / 2) dx += WORLD_WIDTH;
+            return dx;
+        }
+
+        function lightenHex(hex, amount = 80) {
+            hex = hex.replace(/^#/, '');
+            if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+            let r = Math.min(255, Math.max(0, parseInt(hex.substring(0, 2), 16) + amount));
+            let g = Math.min(255, Math.max(0, parseInt(hex.substring(2, 4), 16) + amount));
+            let b = Math.min(255, Math.max(0, parseInt(hex.substring(4, 6), 16) + amount));
+            return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
+        }
+
+        function darkenHex(hex, amount = 55) {
+            return lightenHex(hex, -amount);
+        }
+
+        // Helper to shear geometry in X-Z plane into a rhombus so one end face is visible from the front
+        function applyRhombusShear(geo, shear = PLATFORM_RHOMBUS_SHEAR) {
+            const pos = geo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const vx = pos.getX(i);
+                const vz = pos.getZ(i);
+                pos.setX(i, vx + vz * shear);
+            }
+            pos.needsUpdate = true;
+            geo.computeVertexNormals();
+            return geo;
+        }
+
+        // --- THREE.JS 3D SCENE, LIGHTING, SKY, CLOUDS, AND FLOWING WATER ---
+        let scene, camera, renderer;
+        let worldGroup, waterMesh, waterBasePositions, dynamicLight;
+        const ISO_CAM_Y = 20.5;
+        const ISO_CAM_Z = 95;
+        const ISO_LOOK_Y = -1.5;
+
+        function initThree() {
+            scene = new THREE.Scene();
+            // Dark desaturated blue background + atmospheric fog
+            scene.background = new THREE.Color(0x162233);
+            scene.fog = new THREE.FogExp2(0x182538, 0.0030);
+
+            const w = canvasContainer.clientWidth || window.innerWidth;
+            const h = canvasContainer.clientHeight || (window.innerHeight - 60);
+
+            // True isometric orthographic camera so every platform level is viewed from slightly above
+            camera = new THREE.OrthographicCamera(-40, 40, 28, -28, 0.5, 450);
+            updateCameraDistance(w / h);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.12;
+            canvasContainer.appendChild(renderer.domElement);
+
+            // --- LIGHTING ---
+            const hemiLight = new THREE.HemisphereLight(0x88b0dd, 0x163a5c, 0.88);
+            scene.add(hemiLight);
+
+            // Main directional moonlight/arcade key light casting crisp 3D shadows
+            const dirLight = new THREE.DirectionalLight(0xeef6ff, 1.18);
+            dirLight.position.set(30, 55, 42);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 1024;
+            dirLight.shadow.mapSize.height = 1024;
+            dirLight.shadow.camera.near = 10;
+            dirLight.shadow.camera.far = 160;
+            dirLight.shadow.camera.left = -65;
+            dirLight.shadow.camera.right = 65;
+            dirLight.shadow.camera.top = 45;
+            dirLight.shadow.camera.bottom = -45;
+            dirLight.shadow.bias = -0.001;
+            scene.add(dirLight);
+
+            // Subtle rim light from behind-left to pop voxel silhouettes
+            const rimLight = new THREE.DirectionalLight(0x6699cc, 0.55);
+            rimLight.position.set(-40, 22, -35);
+            scene.add(rimLight);
+
+            // Cool aqua upward bounce light from the flowing water
+            const waterBounce = new THREE.DirectionalLight(0x1c99cc, 0.45);
+            waterBounce.position.set(0, -35, 18);
+            scene.add(waterBounce);
+
+            // Low horizon specular sheen light to make the 3D waves sparkle
+            const waterSheenLight = new THREE.DirectionalLight(0xd8f4ff, 0.9);
+            waterSheenLight.position.set(-15, 24, -65);
+            scene.add(waterSheenLight);
+
+            // Dynamic flash light for kills & explosions
+            dynamicLight = new THREE.PointLight(0xffdd66, 0, 35);
+            scene.add(dynamicLight);
+
+            worldGroup = new THREE.Group();
+            scene.add(worldGroup);
+
+            createSkyBackdrop();
+            createHorizonIslands();
+            createWispyClouds();
+            createFlowingWater();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function updateCameraDistance(aspect) {
+            let frustumHeight = 56;
+            if (aspect < 1.35) {
+                frustumHeight = 56 + (1.35 - aspect) * 24;
+            }
+            const halfH = frustumHeight * 0.5;
+            const halfW = halfH * aspect;
+            camera.left = -halfW;
+            camera.right = halfW;
+            camera.top = halfH;
+            camera.bottom = -halfH;
+            camera.updateProjectionMatrix();
+
+            camera.position.set(0, ISO_CAM_Y, ISO_CAM_Z);
+            camera.lookAt(0, ISO_LOOK_Y, 0);
+        }
+
+        function onWindowResize() {
+            const w = canvasContainer.clientWidth || window.innerWidth;
+            const h = canvasContainer.clientHeight || (window.innerHeight - 60);
+            updateCameraDistance(w / h);
+            renderer.setSize(w, h);
+        }
+
+        // --- SKY BACKDROP (Dark Desaturated Blue Gradient + Subtle Stars) ---
+        function createSkyBackdrop() {
+            const skyCanvas = document.createElement('canvas');
+            skyCanvas.width = 512;
+            skyCanvas.height = 512;
+            const sctx = skyCanvas.getContext('2d');
+
+            const grad = sctx.createLinearGradient(0, 0, 0, 512);
+            grad.addColorStop(0.0, '#0e1726');
+            grad.addColorStop(0.45, '#19283c');
+            grad.addColorStop(0.82, '#24374f');
+            grad.addColorStop(1.0, '#132236');
+            sctx.fillStyle = grad;
+            sctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 110; i++) {
+                const sx = Math.random() * 512;
+                const sy = Math.random() * 260;
+                const alpha = 0.15 + Math.random() * 0.45;
+                const sz = Math.random() > 0.85 ? 2 : 1;
+                sctx.fillStyle = `rgba(210, 228, 250, ${alpha})`;
+                sctx.fillRect(sx, sy, sz, sz);
+            }
+
+            const skyTex = new THREE.CanvasTexture(skyCanvas);
+            const skyGeo = new THREE.PlaneGeometry(560, 320);
+            const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, depthWrite: false, fog: false });
+            const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+            skyMesh.position.set(0, -10, -135);
+            scene.add(skyMesh);
+        }
+
+        // --- WISPY DRIFTING CLOUDS (Including low-altitude clouds passing in front of the mountains) ---
+        function createWispyCloudTexture(seed) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 96;
+            const g = c.getContext('2d');
+            g.clearRect(0, 0, 256, 96);
+
+            const puffCount = 7 + (seed % 5);
+            for (let i = 0; i < puffCount; i++) {
+                const px = 45 + (i / (puffCount - 1)) * 166 + (Math.random() - 0.5) * 24;
+                const py = 48 + (Math.random() - 0.5) * 20;
+                const rx = 38 + Math.random() * 44;
+                const ry = 10 + Math.random() * 14;
+
+                g.save();
+                g.translate(px, py);
+                g.scale(1, ry / rx);
+                const rad = g.createRadialGradient(0, 0, 2, 0, 0, rx);
+                rad.addColorStop(0.0, 'rgba(198, 218, 242, 0.48)');
+                rad.addColorStop(0.45, 'rgba(155, 182, 214, 0.24)');
+                rad.addColorStop(1.0, 'rgba(110, 138, 172, 0.0)');
+                g.fillStyle = rad;
+                g.beginPath();
+                g.arc(0, 0, rx, 0, Math.PI * 2);
+                g.fill();
+                g.restore();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        function createWispyClouds() {
+            const textures = [
+                createWispyCloudTexture(1),
+                createWispyCloudTexture(2),
+                createWispyCloudTexture(3),
+                createWispyCloudTexture(4)
+            ];
+
+            // 20 high/mid-sky wispy clouds
+            for (let i = 0; i < 20; i++) {
+                const depthLayer = i % 3;
+                const z = -22 - depthLayer * 26 - Math.random() * 18;
+                const width = 34 + depthLayer * 14 + Math.random() * 24;
+                const height = width * (0.28 + Math.random() * 0.14);
+
+                const mat = new THREE.MeshBasicMaterial({
+                    map: textures[i % textures.length],
+                    transparent: true,
+                    opacity: 0.24 + (2 - depthLayer) * 0.09 + Math.random() * 0.08,
+                    depthWrite: false,
+                    blending: THREE.NormalBlending
+                });
+
+                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+                const spanX = 240 + depthLayer * 60;
+                const x = (Math.random() - 0.5) * spanX;
+                const y = -4 + Math.random() * 40;
+
+                mesh.position.set(x, y, z);
+                scene.add(mesh);
+
+                const baseSpeed = 0.018 + (2 - depthLayer) * 0.014 + Math.random() * 0.018;
+                clouds.push({
+                    mesh,
+                    baseX: x,
+                    y,
+                    z,
+                    spanX,
+                    speed: baseSpeed,
+                    parallax: 0.08 + (2 - depthLayer) * 0.06
+                });
+            }
+
+            // 10 lower misty wispy clouds passing directly in front of the mountain islands
+            for (let i = 0; i < 10; i++) {
+                const z = -38 - Math.random() * 16; // Strictly in front of mountains (z = -62 to -98)
+                const width = 30 + Math.random() * 26;
+                const height = width * (0.22 + Math.random() * 0.10);
+
+                const mat = new THREE.MeshBasicMaterial({
+                    map: textures[(i + 1) % textures.length],
+                    transparent: true,
+                    opacity: 0.36 + Math.random() * 0.16,
+                    depthWrite: false,
+                    blending: THREE.NormalBlending
+                });
+
+                const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), mat);
+                const spanX = 280;
+                const x = -spanX * 0.5 + (i / 10) * spanX + (Math.random() - 0.5) * 18;
+                const y = -19.5 + Math.random() * 11.5;
+
+                mesh.position.set(x, y, z);
+                mesh.renderOrder = 1;
+                scene.add(mesh);
+
+                clouds.push({
+                    mesh,
+                    baseX: x,
+                    y,
+                    z,
+                    spanX,
+                    speed: 0.024 + Math.random() * 0.022,
+                    parallax: 0.25
+                });
+            }
+        }
+
+        function updateClouds(camDeltaX) {
+            for (let c of clouds) {
+                c.baseX += c.speed - camDeltaX * SCALE * c.parallax;
+                const halfSpan = c.spanX * 0.5;
+                if (c.baseX > halfSpan) c.baseX -= c.spanX;
+                if (c.baseX < -halfSpan) c.baseX += c.spanX;
+                c.mesh.position.x = c.baseX;
+            }
+        }
+
+        // --- DISTANT MOUNTAINOUS ISLANDS (Scaled down 20%, Greenery Down Low, Snow on Peaks) ---
+        function createHorizonIslands() {
+            const waterY = to3DY(WATER_LEVEL);
+            const spanX = 320;
+            const islandCount = 12;
+
+            for (let i = 0; i < islandCount; i++) {
+                const islandGroup = new THREE.Group();
+                const depthLayer = i % 2;
+                const z = depthLayer === 0 ? (-62 - Math.random() * 12) : (-80 - Math.random() * 18);
+
+                const baseRadius = 11 + Math.random() * 13 + depthLayer * 5;
+                const peakCount = 2 + Math.floor(Math.random() * 3);
+
+                // Lush green coastal shelf sitting at the waterline
+                const shelfGeo = new THREE.CylinderGeometry(baseRadius * 0.80, baseRadius * 1.14, 2.2, 8 + (i % 3));
+                const shelfMat = new THREE.MeshPhongMaterial({
+                    color: depthLayer === 0 ? 0x2a5c32 : 0x224a2b,
+                    shininess: 10,
+                    flatShading: true
+                });
+                const shelf = new THREE.Mesh(shelfGeo, shelfMat);
+                shelf.position.y = 0.7;
+                islandGroup.add(shelf);
+
+                // Low coastal greenery / pine mounds clustered around the island base
+                const treeClusters = 4 + (i % 4);
+                for (let t = 0; t < treeClusters; t++) {
+                    const angle = (t / treeClusters) * Math.PI * 2 + i * 0.9;
+                    const dist = baseRadius * (0.45 + Math.random() * 0.35);
+                    const tr = 1.6 + Math.random() * 1.6;
+                    const th = 2.4 + Math.random() * 2.2;
+                    const treeGeo = new THREE.ConeGeometry(tr, th, 6);
+                    const treeMat = new THREE.MeshStandardMaterial({
+                        color: depthLayer === 0 ? (t % 2 === 0 ? 0x2f7036 : 0x3b803f) : 0x26592e,
+                        roughness: 0.92,
+                        flatShading: true
+                    });
+                    const treeMesh = new THREE.Mesh(treeGeo, treeMat);
+                    treeMesh.position.set(
+                        Math.cos(angle) * dist,
+                        1.5 + th * 0.45,
+                        Math.sin(angle) * dist * 0.72
+                    );
+                    islandGroup.add(treeMesh);
+                }
+
+                // Sculpted faceted mountain peaks with greenery down low, slate rock mid, snow on peaks
+                for (let p = 0; p < peakCount; p++) {
+                    const isMain = p === 0;
+                    const pRadius = isMain ? baseRadius * 0.75 : baseRadius * (0.42 + Math.random() * 0.25);
+                    const pHeight = isMain ? (13 + Math.random() * 14) : (7 + Math.random() * 9);
+                    const radialSegs = 6 + (p % 3);
+
+                    const peakGeo = new THREE.ConeGeometry(pRadius, pHeight, radialSegs, 5);
+                    const posAttr = peakGeo.attributes.position;
+                    const colors = [];
+                    const col = new THREE.Color();
+
+                    for (let v = 0; v < posAttr.count; v++) {
+                        let vx = posAttr.getX(v);
+                        let vy = posAttr.getY(v);
+                        let vz = posAttr.getZ(v);
+
+                        const hRatio = (vy + pHeight * 0.5) / pHeight;
+                        if (hRatio > 0.05 && hRatio < 0.96) {
+                            const jitter = (Math.sin(vx * 0.7 + i * 3.1) * Math.cos(vz * 0.7 + p * 2.3)) * 1.3;
+                            vx += jitter;
+                            vz += jitter * 0.7;
+                            posAttr.setXYZ(v, vx, vy, vz);
+                        }
+
+                        const snowLine = isMain ? 0.67 : 0.74;
+                        if (hRatio >= snowLine) {
+                            col.setHex(depthLayer === 0 ? 0xf0f7ff : 0xd6e6f7);
+                        } else if (hRatio > 0.36) {
+                            col.setHex(depthLayer === 0 ? 0x45566a : 0x364659);
+                        } else if (hRatio > 0.16) {
+                            col.setHex(depthLayer === 0 ? 0x2e6b38 : 0x255430);
+                        } else {
+                            col.setHex(depthLayer === 0 ? 0x3a8240 : 0x2c6334);
+                        }
+                        colors.push(col.r, col.g, col.b);
+                    }
+
+                    peakGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                    peakGeo.computeVertexNormals();
+
+                    const peakMat = new THREE.MeshStandardMaterial({
+                        vertexColors: true,
+                        roughness: 0.88,
+                        metalness: 0.04,
+                        flatShading: true
+                    });
+                    const peakMesh = new THREE.Mesh(peakGeo, peakMat);
+                    const offsetX = isMain ? 0 : (p % 2 === 0 ? 1 : -1) * (baseRadius * 0.36 + Math.random() * 3);
+                    const offsetZ = isMain ? 0 : (Math.random() - 0.5) * baseRadius * 0.35;
+                    peakMesh.position.set(offsetX, pHeight * 0.5 + 0.4, offsetZ);
+                    islandGroup.add(peakMesh);
+                }
+
+                islandGroup.scale.set(0.8, 0.8, 0.8);
+
+                const baseX = -spanX * 0.5 + (i / islandCount) * spanX + (Math.random() - 0.5) * 14;
+                islandGroup.position.set(baseX, waterY - 0.3, z);
+                scene.add(islandGroup);
+
+                horizonIslands.push({
+                    mesh: islandGroup,
+                    baseX,
+                    spanX,
+                    parallax: depthLayer === 0 ? 0.22 : 0.13
+                });
+            }
+        }
+
+        function updateHorizonIslands(camDeltaX) {
+            for (let isl of horizonIslands) {
+                isl.baseX -= camDeltaX * SCALE * isl.parallax;
+                const halfSpan = isl.spanX * 0.5;
+                if (isl.baseX > halfSpan) isl.baseX -= isl.spanX;
+                if (isl.baseX < -halfSpan) isl.baseX += isl.spanX;
+                isl.mesh.position.x = isl.baseX;
+            }
+        }
+
+        // --- FLOWING, TRANSPARENT, GLOSSY 3D OCEAN WATER ---
+        function createFlowingWater() {
+            const waterY = to3DY(WATER_LEVEL);
+            const waterGeo = new THREE.PlaneGeometry(260, 130, 88, 22);
+            waterGeo.rotateX(-Math.PI / 2);
+
+            const posAttr = waterGeo.attributes.position;
+            waterBasePositions = new Float32Array(posAttr.array.length);
+            waterBasePositions.set(posAttr.array);
+
+            const waterMat = new THREE.MeshPhongMaterial({
+                color: 0x1076c4,
+                emissive: 0x052442,
+                specular: 0xe6f9ff,
+                shininess: 185,
+                flatShading: true,
+                transparent: true,
+                opacity: 0.54,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+
+            waterMesh = new THREE.Mesh(waterGeo, waterMat);
+            waterMesh.position.set(0, waterY, -34);
+            waterMesh.receiveShadow = true;
+            waterMesh.renderOrder = 3;
+            scene.add(waterMesh);
+
+            // Translucent foreground water cross-section positioned in front of the fish lane
+            const frontWaterGeo = new THREE.PlaneGeometry(260, 14);
+            const frontWaterMat = new THREE.MeshPhongMaterial({
+                color: 0x0a4d8c,
+                emissive: 0x031b36,
+                specular: 0x66ccff,
+                shininess: 90,
+                transparent: true,
+                opacity: 0.34,
+                depthWrite: false
+            });
+            const frontWater = new THREE.Mesh(frontWaterGeo, frontWaterMat);
+            frontWater.position.set(0, waterY - 7.0, 5.8);
+            frontWater.renderOrder = 2;
+            scene.add(frontWater);
+
+            // Deep seabed floor well below the fish swim zone
+            const seabedGeo = new THREE.PlaneGeometry(280, 140);
+            seabedGeo.rotateX(-Math.PI / 2);
+            const seabedMat = new THREE.MeshLambertMaterial({
+                color: 0x041a33,
+                emissive: 0x020d1c
+            });
+            const seabed = new THREE.Mesh(seabedGeo, seabedMat);
+            seabed.position.set(0, waterY - 10.5, -36);
+            scene.add(seabed);
+        }
+
+        function updateWater(time) {
+            if (!waterMesh || !waterBasePositions) return;
+            const pos = waterMesh.geometry.attributes.position;
+            const camShift = cameraCenterX * SCALE;
+            for (let i = 0; i < pos.count; i++) {
+                const bx = waterBasePositions[i * 3];
+                const bz = waterBasePositions[i * 3 + 2];
+                const wx = bx + camShift;
+                const wave1 = Math.sin(wx * 0.22 + time * 2.4) * 0.42;
+                const wave2 = Math.cos(bz * 0.28 - time * 1.9 + wx * 0.1) * 0.28;
+                const wave3 = Math.sin((wx - bz) * 0.14 + time * 3.1) * 0.16;
+                pos.setY(i, wave1 + wave2 + wave3);
+            }
+            pos.needsUpdate = true;
+            waterMesh.geometry.computeVertexNormals();
+        }
+
+        // Procedural fine-grain pixel-noise rock texture for platforms (rich multi-shade browns)
+        function createPlatformRockTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 128;
+            const g = c.getContext('2d');
+
+            const bands = [
+                ['#d89a4a', '#c98838', '#e0a658', '#b8762c'],
+                ['#b56e28', '#a35e1f', '#c27b32', '#945218'],
+                ['#8c4c18', '#7d4112', '#99551e', '#6e370e'],
+                ['#66330d', '#592b0a', '#733b12', '#4c2308'],
+                ['#451f07', '#381705', '#52260a', '#2b1103']
+            ];
+
+            for (let y = 0; y < 128; y += 2) {
+                const ratio = y / 128;
+                const bandIdx = Math.min(bands.length - 1, Math.floor(ratio * bands.length));
+                const nextIdx = Math.min(bands.length - 1, bandIdx + 1);
+                const bandProgress = (ratio * bands.length) - bandIdx;
+
+                for (let x = 0; x < 256; x += 2) {
+                    const palette = (Math.random() < bandProgress * 0.65) ? bands[nextIdx] : bands[bandIdx];
+                    g.fillStyle = palette[Math.floor(Math.random() * palette.length)];
+                    g.fillRect(x, y, 2, 2);
+                }
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.ClampToEdgeWrapping;
+            tex.magFilter = THREE.NearestFilter;
+            tex.minFilter = THREE.NearestFilter;
+            return tex;
+        }
+
+        // Procedural pixel grass texture for platform top decks
+        function createGrassTexture() {
+            const c = document.createElement('canvas');
+            c.width = 64;
+            c.height = 64;
+            const g = c.getContext('2d');
+            g.fillStyle = '#18aa28';
+            g.fillRect(0, 0, 64, 64);
+            const greens = ['#22cc38', '#148f22', '#2ee044', '#0f751c'];
+            for (let y = 0; y < 64; y += 4) {
+                for (let x = 0; x < 64; x += 4) {
+                    if (Math.random() > 0.35) {
+                        g.fillStyle = greens[Math.floor(Math.random() * greens.length)];
+                        g.fillRect(x, y, 4, 4);
+                    }
+                }
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.magFilter = THREE.NearestFilter;
+            return tex;
+        }
+
+        let sharedRockTex = null;
+        let sharedGrassTex = null;
+
+        function makeBox(w, h, d, color, emissive = 0x000000, shininess = 40) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mat = new THREE.MeshPhongMaterial({
+                color,
+                emissive,
+                shininess,
+                flatShading: true
+            });
+            const m = new THREE.Mesh(geo, mat);
+            m.castShadow = true;
+            m.receiveShadow = true;
+            return m;
+        }
+
+        // --- DETAILED 3D BIRD MODEL (Joust + Robotron Voxel Arcade Style) ---
+        function createBird3D(hexColor, isAggressive = false, isPlayer = false) {
+            const root = new THREE.Group();
+
+            // Keep player yellow deeply saturated across body, wings, and shaded belly
+            const bodyCol = isPlayer ? new THREE.Color(0xffcc00) : new THREE.Color(hexColor);
+            const wingCol = isPlayer ? new THREE.Color(0xffe600) : new THREE.Color(lightenHex(hexColor, 85));
+            const darkCol = isPlayer ? new THREE.Color(0xe69f00) : new THREE.Color(darkenHex(hexColor, 48));
+            const beakCol = isPlayer ? 0xff7700 : 0xffaa00;
+            const legCol = isPlayer ? 0xff8000 : 0xff9900;
+
+            // Rich warm emissive keeps the yellow vividly saturated even in shadow
+            const bodyEmissive = isAggressive ? 0x220000 : (isPlayer ? 0x664800 : 0x000000);
+            const wingEmissive = isPlayer ? 0x5c4a00 : 0x000000;
+            const darkEmissive = isPlayer ? 0x452d00 : 0x000000;
+
+            const animGroup = new THREE.Group();
+            root.add(animGroup);
+
+            // 1. Sculpted Voxel Torso
+            const coreBody = makeBox(2.2, 1.45, 1.5, bodyCol, bodyEmissive, isPlayer ? 45 : 55);
+            animGroup.add(coreBody);
+
+            const upperBack = makeBox(1.85, 0.32, 1.25, wingCol, wingEmissive, 40);
+            upperBack.position.set(-0.05, 0.82, 0);
+            animGroup.add(upperBack);
+
+            const belly = makeBox(1.8, 0.3, 1.25, darkCol, darkEmissive, 35);
+            belly.position.set(0.05, -0.8, 0);
+            animGroup.add(belly);
+
+            const chest = makeBox(0.35, 1.1, 1.15, wingCol, wingEmissive, 40);
+            chest.position.set(1.12, -0.05, 0);
+            animGroup.add(chest);
+
+            // 2. Feathered Voxel Tail
+            const tailMain = makeBox(0.75, 0.45, 0.9, darkCol, darkEmissive, 35);
+            tailMain.position.set(-1.35, 0.12, 0);
+            tailMain.rotation.z = 0.2;
+            animGroup.add(tailMain);
+
+            const tailTipTop = makeBox(0.6, 0.25, 0.65, wingCol, wingEmissive, 40);
+            tailTipTop.position.set(-1.68, 0.32, 0);
+            tailTipTop.rotation.z = 0.35;
+            animGroup.add(tailTipTop);
+
+            const tailTipBot = makeBox(0.5, 0.22, 0.6, bodyCol, bodyEmissive, 40);
+            tailTipBot.position.set(-1.55, -0.15, 0);
+            tailTipBot.rotation.z = -0.15;
+            animGroup.add(tailTipBot);
+
+            // 3. Head & Aggressive Crest
+            const head = makeBox(1.05, 0.95, 1.28, bodyCol, isAggressive ? 0x2a0000 : bodyEmissive, isPlayer ? 45 : 50);
+            head.position.set(0.72, 0.58, 0);
+            animGroup.add(head);
+
+            if (isAggressive) {
+                const crest1 = makeBox(0.42, 0.42, 0.3, 0xff4400, 0x661100);
+                crest1.position.set(0.85, 1.2, 0);
+                crest1.rotation.z = -0.25;
+                animGroup.add(crest1);
+
+                const crest2 = makeBox(0.38, 0.36, 0.28, 0xff2200, 0x550000);
+                crest2.position.set(0.42, 1.16, 0);
+                crest2.rotation.z = 0.25;
+                animGroup.add(crest2);
+            } else {
+                const tuft = makeBox(0.45, 0.22, 0.45, wingCol, wingEmissive, 40);
+                tuft.position.set(0.62, 1.12, 0);
+                animGroup.add(tuft);
+            }
+
+            // 4. Round Pixelated 3D Eyes (Lifted slightly, larger pupil)
+            [-1, 1].forEach(side => {
+                const eyeGroup = new THREE.Group();
+                eyeGroup.position.set(0.78, 0.68, side * 0.66);
+
+                const eyeV = makeBox(0.52, 0.68, 0.14, 0xffffff, 0x222222, 80);
+                const eyeH = makeBox(0.68, 0.52, 0.14, 0xffffff, 0x222222, 80);
+                eyeGroup.add(eyeV, eyeH);
+
+                const pupil = makeBox(0.28, 0.28, 0.18, isAggressive ? 0x110000 : 0x050505, 0x000000, 100);
+                pupil.position.set(0.12, 0.04, side * 0.04);
+                eyeGroup.add(pupil);
+
+                const glint = makeBox(0.1, 0.1, 0.2, 0xffffff, 0xaaaaaa);
+                glint.position.set(0.05, 0.12, side * 0.05);
+                eyeGroup.add(glint);
+
+                animGroup.add(eyeGroup);
+            });
+
+            // 5. Articulated 3D Beak
+            const upperBeak = makeBox(0.95, 0.36, 0.62, beakCol, 0x2a1000, 70);
+            upperBeak.position.set(1.58, 0.36, 0);
+            animGroup.add(upperBeak);
+
+            const beakTip = makeBox(0.35, 0.26, 0.42, 0xe86000);
+            beakTip.position.set(2.05, 0.28, 0);
+            animGroup.add(beakTip);
+
+            const lowerBeak = makeBox(0.65, 0.22, 0.48, 0xd45a00);
+            lowerBeak.position.set(1.45, 0.04, 0);
+            animGroup.add(lowerBeak);
+
+            // 6. Articulated 3D Wings (Shifted back from eyes, lighter saturated body color)
+            const wingPivots = [];
+            [-1, 1].forEach(side => {
+                const pivot = new THREE.Group();
+                pivot.position.set(-0.35, 0.28, side * 0.78);
+
+                const w1 = makeBox(1.85, 0.34, 0.26, wingCol, wingEmissive, 45);
+                w1.position.set(-0.45, 0.05, side * 0.25);
+                pivot.add(w1);
+
+                const w2 = makeBox(1.5, 0.3, 0.24, wingCol, wingEmissive, 45);
+                w2.position.set(-0.35, -0.22, side * 0.45);
+                pivot.add(w2);
+
+                const w3 = makeBox(1.15, 0.26, 0.22, bodyCol, bodyEmissive, 45);
+                w3.position.set(-0.22, -0.46, side * 0.62);
+                pivot.add(w3);
+
+                const wEdge = makeBox(0.4, 0.36, 0.28, bodyCol, bodyEmissive, 45);
+                wEdge.position.set(-1.22, 0.05, side * 0.25);
+                pivot.add(wEdge);
+
+                animGroup.add(pivot);
+                wingPivots.push({ pivot, side });
+            });
+
+            // 7. Jointed Legs & Claws
+            const legPivots = [];
+            [-1, 1].forEach((side, idx) => {
+                const lPivot = new THREE.Group();
+                lPivot.position.set(idx === 0 ? -0.32 : 0.32, -0.78, side * 0.38);
+
+                const shin = makeBox(0.18, 0.75, 0.18, legCol);
+                shin.position.set(0, -0.35, 0);
+                lPivot.add(shin);
+
+                const foot = makeBox(0.55, 0.14, 0.26, legCol);
+                foot.position.set(0.16, -0.72, 0);
+                lPivot.add(foot);
+
+                animGroup.add(lPivot);
+                legPivots.push(lPivot);
+            });
+
+            // 8. Carried Eggs Container (attached to root so pitch doesn't dip eggs into platforms)
+            const carriedEggsGroup = new THREE.Group();
+            const carriedEggMeshes = [];
+            const eggGeo = new THREE.SphereGeometry(0.48, 10, 8);
+            eggGeo.scale(0.85, 1.25, 0.85);
+            const eggMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 90, flatShading: true });
+            for (let i = 0; i < 3; i++) {
+                const em = new THREE.Mesh(eggGeo, eggMat);
+                em.visible = false;
+                em.castShadow = true;
+                carriedEggsGroup.add(em);
+                carriedEggMeshes.push(em);
+            }
+            root.add(carriedEggsGroup);
+
+            return {
+                root,
+                animGroup,
+                wingPivots,
+                legPivots,
+                carriedEggMeshes
+            };
+        }
+
+        // --- DETAILED 3D PLATFORM MODEL (Slightly Rhombus-Shaped, Rounded Corners, Fine Multi-Brown Grain) ---
+        function createPlatform3D(p) {
+            if (!sharedRockTex) sharedRockTex = createPlatformRockTexture();
+            if (!sharedGrassTex) sharedGrassTex = createGrassTexture();
+
+            const group = new THREE.Group();
+            const pw = p.w * SCALE;
+            const ph = p.h * SCALE;
+            const depth = 5.4;
+
+            // 1. Rounded Vibrant Grass Top Deck (Sheared into a rhombus in X-Z so the right end is visible)
+            const grassTexClone = sharedGrassTex.clone();
+            grassTexClone.needsUpdate = true;
+            grassTexClone.repeat.set(Math.max(1, Math.round(pw / 4)), 1);
+
+            const gw = pw + 0.16;
+            const gd = depth + 0.3;
+            const gr = 0.85;
+            const grassShape = new THREE.Shape();
+            grassShape.moveTo(-gw / 2 + gr, -gd / 2);
+            grassShape.lineTo(gw / 2 - gr, -gd / 2);
+            grassShape.quadraticCurveTo(gw / 2, -gd / 2, gw / 2, -gd / 2 + gr);
+            grassShape.lineTo(gw / 2, gd / 2 - gr);
+            grassShape.quadraticCurveTo(gw / 2, gd / 2, gw / 2 - gr, gd / 2);
+            grassShape.lineTo(-gw / 2 + gr, gd / 2);
+            grassShape.quadraticCurveTo(-gw / 2, gd / 2, -gw / 2, gd / 2 - gr);
+            grassShape.lineTo(-gw / 2, -gd / 2 + gr);
+            grassShape.quadraticCurveTo(-gw / 2, -gd / 2, -gw / 2 + gr, -gd / 2);
+
+            const grassGeo = new THREE.ExtrudeGeometry(grassShape, {
+                depth: 0.24,
+                bevelEnabled: true,
+                bevelThickness: 0.12,
+                bevelSize: 0.12,
+                bevelSegments: 3
+            });
+            grassGeo.rotateX(-Math.PI / 2);
+            applyRhombusShear(grassGeo, PLATFORM_RHOMBUS_SHEAR);
+
+            const gUv = grassGeo.attributes.uv;
+            const gPos = grassGeo.attributes.position;
+            for (let i = 0; i < gUv.count; i++) {
+                gUv.setXY(i, gPos.getX(i) / 4, gPos.getZ(i) / 4);
+            }
+
+            const grassMat = new THREE.MeshPhongMaterial({
+                map: grassTexClone,
+                color: 0x22dd44,
+                shininess: 25,
+                flatShading: true,
+                transparent: true
+            });
+            const grassMesh = new THREE.Mesh(grassGeo, grassMat);
+            grassMesh.position.set(0, ph * 0.5 - 0.36, 0);
+            grassMesh.receiveShadow = true;
+            grassMesh.castShadow = true;
+            group.add(grassMesh);
+
+            // 2. Rounded Trapezoidal Tapered Rock Body (Sheared into matching rhombus footprint)
+            const inset = 1.8;
+            const shape = new THREE.Shape();
+            const topY = ph * 0.5 - 0.36;
+            const botY = -ph * 0.5;
+            const cr = 0.45;
+
+            shape.moveTo(-pw / 2 + cr, topY);
+            shape.lineTo(pw / 2 - cr, topY);
+            shape.quadraticCurveTo(pw / 2, topY, pw / 2 - cr * 0.55, topY - cr);
+            shape.lineTo(pw / 2 - inset + cr * 0.55, botY + cr);
+            shape.quadraticCurveTo(pw / 2 - inset, botY, pw / 2 - inset - cr, botY);
+            shape.lineTo(-pw / 2 + inset + cr, botY);
+            shape.quadraticCurveTo(-pw / 2 + inset, botY, -pw / 2 + inset - cr * 0.55, botY + cr);
+            shape.lineTo(-pw / 2 + cr * 0.55, topY - cr);
+            shape.quadraticCurveTo(-pw / 2, topY, -pw / 2 + cr, topY);
+
+            const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+                depth: depth - 0.6,
+                bevelEnabled: true,
+                bevelThickness: 0.34,
+                bevelSize: 0.3,
+                bevelSegments: 3
+            });
+            extrudeGeo.translate(0, 0, -(depth - 0.6) / 2);
+            applyRhombusShear(extrudeGeo, PLATFORM_RHOMBUS_SHEAR);
+
+            const uv = extrudeGeo.attributes.uv;
+            const pos = extrudeGeo.attributes.position;
+            for (let i = 0; i < uv.count; i++) {
+                const vx = pos.getX(i);
+                const vy = pos.getY(i);
+                const u = (vx + pw / 2) / 14;
+                const v = (vy - botY) / (topY - botY);
+                uv.setXY(i, u, v);
+            }
+
+            const rockMat = new THREE.MeshPhongMaterial({
+                map: sharedRockTex,
+                shininess: 18,
+                flatShading: true,
+                transparent: true
+            });
+            const rockMesh = new THREE.Mesh(extrudeGeo, rockMat);
+            rockMesh.castShadow = true;
+            rockMesh.receiveShadow = true;
+            group.add(rockMesh);
+
+            // 3. Finer-Grained Multi-Shade Brown Rocky Underside Blocks (Aligned to the rhombus shear)
+            const underPalette = [0x6e3a16, 0x5c2e0f, 0x4f240a, 0x7d451c, 0x3e1b07, 0x633312, 0x311404];
+            const underMats = underPalette.map(hex => new THREE.MeshPhongMaterial({
+                map: sharedRockTex,
+                color: hex,
+                shininess: 10,
+                flatShading: true,
+                transparent: true
+            }));
+
+            if (p.roughness) {
+                const startX = -pw / 2 + 2.0;
+                const usableW = Math.max(1, pw - 4.0);
+                const fineStep = 0.52;
+                const count = Math.floor(usableW / fineStep);
+
+                for (let i = 0; i < count; i++) {
+                    const rIdx = Math.min(p.roughness.length - 1, Math.floor((i / count) * p.roughness.length));
+                    const jitter = 0.72 + ((i * 37) % 10) * 0.055;
+                    const rh = p.roughness[rIdx] * SCALE * 1.1 * jitter;
+                    const blockW = fineStep + 0.04;
+                    const blockD = depth * (0.52 + ((i * 13) % 5) * 0.08);
+                    const bGeo = new THREE.BoxGeometry(blockW, rh, blockD);
+                    applyRhombusShear(bGeo, PLATFORM_RHOMBUS_SHEAR);
+
+                    const bz = (((i * 7) % 5) - 2) * 0.22;
+                    const bx = startX + i * fineStep + fineStep * 0.5 + bz * PLATFORM_RHOMBUS_SHEAR;
+                    const bMesh = new THREE.Mesh(bGeo, underMats[(i * 5 + rIdx) % underMats.length]);
+                    bMesh.position.set(bx, botY - rh * 0.48, bz);
+                    bMesh.castShadow = true;
+                    group.add(bMesh);
+                }
+            }
+
+            return { group, materials: [grassMat, rockMat, ...underMats] };
+        }
+
+        // --- DETAILED 3D NEST MODEL (Densely Packed Twigs & Sculpted Bowl Volume) ---
+        function createNest3D() {
+            const group = new THREE.Group();
+            const twigColors = [0x2e1b0e, 0x422714, 0x59361d, 0x704626, 0x875832, 0x382112, 0x633d20];
+
+            const bowlProfile = [
+                new THREE.Vector2(0.01, 0.0),
+                new THREE.Vector2(2.35, 0.0),
+                new THREE.Vector2(3.15, 0.55),
+                new THREE.Vector2(3.25, 1.35),
+                new THREE.Vector2(2.95, 1.78),
+                new THREE.Vector2(2.35, 1.75),
+                new THREE.Vector2(1.95, 0.95),
+                new THREE.Vector2(1.25, 0.58),
+                new THREE.Vector2(0.01, 0.52)
+            ];
+            const bowlGeo = new THREE.LatheGeometry(bowlProfile, 16);
+            bowlGeo.scale(1.0, 1.0, 0.78);
+            const bowlMat = new THREE.MeshLambertMaterial({
+                color: 0x3b2313,
+                flatShading: true
+            });
+            const bowlMesh = new THREE.Mesh(bowlGeo, bowlMat);
+            bowlMesh.castShadow = true;
+            bowlMesh.receiveShadow = true;
+            group.add(bowlMesh);
+
+            const layers = [
+                { count: 34, minR: 2.35, maxR: 2.95, minY: 0.14, maxY: 0.62, len: 2.0 },
+                { count: 44, minR: 2.75, maxR: 3.32, minY: 0.55, maxY: 1.35, len: 2.4 },
+                { count: 42, minR: 2.40, maxR: 3.12, minY: 1.25, maxY: 1.85, len: 2.1 }
+            ];
+
+            layers.forEach((layer, lIdx) => {
+                for (let i = 0; i < layer.count; i++) {
+                    const angle = (i / layer.count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+                    const radius = layer.minR + Math.random() * (layer.maxR - layer.minR);
+                    const y = layer.minY + Math.random() * (layer.maxY - layer.minY);
+                    const twigLen = layer.len * (0.75 + Math.random() * 0.55);
+                    const thick = 0.08 + Math.random() * 0.08;
+
+                    const twigGeo = new THREE.CylinderGeometry(thick * 0.78, thick, twigLen, 5);
+                    const twigMat = new THREE.MeshLambertMaterial({
+                        color: twigColors[(i * 3 + lIdx * 5) % twigColors.length]
+                    });
+                    const twig = new THREE.Mesh(twigGeo, twigMat);
+                    twig.position.set(
+                        Math.cos(angle) * radius,
+                        y,
+                        Math.sin(angle) * radius * 0.78
+                    );
+                    twig.rotation.z = Math.PI / 2 + (Math.random() - 0.5) * 0.48;
+                    twig.rotation.y = -angle + (Math.random() - 0.5) * 0.42;
+                    twig.rotation.x = (Math.random() - 0.5) * 0.25;
+                    twig.castShadow = true;
+                    group.add(twig);
+                }
+            });
+
+            for (let i = 0; i < 18; i++) {
+                const a = (i / 18) * Math.PI * 2;
+                const r = 1.4 + Math.random() * 0.7;
+                const innerGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.5, 4);
+                const innerMat = new THREE.MeshLambertMaterial({ color: 0x6b4628 });
+                const t = new THREE.Mesh(innerGeo, innerMat);
+                t.position.set(Math.cos(a) * r, 0.7 + Math.random() * 0.35, Math.sin(a) * r * 0.75);
+                t.rotation.z = Math.PI / 2 + (Math.random() - 0.5) * 0.2;
+                t.rotation.y = -a + 0.3;
+                group.add(t);
+            }
+
+            const eggMeshes = [];
+            const eggGeo = new THREE.SphereGeometry(0.52, 10, 8);
+            eggGeo.scale(0.85, 1.24, 0.85);
+            const eggMat = new THREE.MeshPhongMaterial({ color: 0xfffdf5, shininess: 90, flatShading: true });
+
+            for (let i = 0; i < 15; i++) {
+                const em = new THREE.Mesh(eggGeo, eggMat);
+                const ring = Math.floor(i / 5);
+                const slot = i % 5;
+                const a = (slot / 5) * Math.PI * 2 + ring * 0.6;
+                const r = ring === 0 ? 1.15 : (ring === 1 ? 0.65 : 0.28);
+                em.position.set(Math.cos(a) * r, 1.35 + ring * 0.52, Math.sin(a) * r * 0.72);
+                em.visible = false;
+                em.castShadow = true;
+                group.add(em);
+                eggMeshes.push(em);
+            }
+
+            worldGroup.add(group);
+            return { group, eggMeshes };
+        }
+
+        // --- DETAILED 3D FISH MODEL ---
+        function createFish3D() {
+            const root = new THREE.Group();
+
+            const midBody = makeBox(2.3, 1.45, 1.2, 0x00ee99, 0x003824, 95);
+            root.add(midBody);
+
+            const upperRidge = makeBox(1.85, 0.38, 0.92, 0x33ffbb, 0x004430, 95);
+            upperRidge.position.set(0.05, 0.84, 0);
+            root.add(upperRidge);
+
+            const belly = makeBox(1.85, 0.34, 0.94, 0x99ffe0, 0x002218, 80);
+            belly.position.set(0.08, -0.82, 0);
+            root.add(belly);
+
+            const head = makeBox(1.05, 1.12, 1.0, 0x00d988, 0x002b1b, 95);
+            head.position.set(1.42, 0.02, 0);
+            root.add(head);
+
+            const snout = makeBox(0.55, 0.72, 0.76, 0x00c278, 0x002216, 90);
+            snout.position.set(2.05, -0.02, 0);
+            root.add(snout);
+
+            const jaw = makeBox(0.45, 0.24, 0.64, 0x007755);
+            jaw.position.set(1.98, -0.42, 0);
+            root.add(jaw);
+
+            const tailBase = makeBox(0.85, 0.85, 0.74, 0x00c882, 0x002618, 90);
+            tailBase.position.set(-1.38, 0, 0);
+            root.add(tailBase);
+
+            const dorsal1 = makeBox(1.25, 0.65, 0.22, 0x00aa66, 0x002211);
+            dorsal1.position.set(-0.05, 1.15, 0);
+            dorsal1.rotation.z = 0.28;
+            root.add(dorsal1);
+
+            const dorsal2 = makeBox(0.65, 0.45, 0.18, 0x008855);
+            dorsal2.position.set(-0.78, 0.98, 0);
+            dorsal2.rotation.z = 0.4;
+            root.add(dorsal2);
+
+            const ventral = makeBox(0.75, 0.36, 0.18, 0x009966);
+            ventral.position.set(-0.55, -0.96, 0);
+            ventral.rotation.z = -0.35;
+            root.add(ventral);
+
+            const finPivots = [];
+            [-1, 1].forEach(side => {
+                const fp = new THREE.Group();
+                fp.position.set(0.42, -0.18, side * 0.62);
+                const fin = makeBox(0.85, 0.44, 0.16, 0x44ffcc, 0x003322);
+                fin.position.set(-0.22, -0.05, side * 0.24);
+                fin.rotation.y = side * -0.45;
+                fp.add(fin);
+                root.add(fp);
+                finPivots.push({ pivot: fp, side });
+            });
+
+            const tailPivot = new THREE.Group();
+            tailPivot.position.set(-1.72, 0, 0);
+            const tailTop = makeBox(1.05, 0.72, 0.18, 0x22ffbb, 0x003824);
+            tailTop.position.set(-0.48, 0.42, 0);
+            tailTop.rotation.z = -0.35;
+            tailPivot.add(tailTop);
+
+            const tailBot = makeBox(1.05, 0.72, 0.18, 0x22ffbb, 0x003824);
+            tailBot.position.set(-0.48, -0.42, 0);
+            tailBot.rotation.z = 0.35;
+            tailPivot.add(tailBot);
+            root.add(tailPivot);
+
+            [-1, 1].forEach(side => {
+                const eye = makeBox(0.42, 0.42, 0.2, 0xffff55, 0x777700, 100);
+                eye.position.set(1.42, 0.26, side * 0.52);
+                root.add(eye);
+                const pupil = makeBox(0.22, 0.22, 0.24, 0x000000);
+                pupil.position.set(1.52, 0.26, side * 0.55);
+                root.add(pupil);
+            });
+
+            worldGroup.add(root);
+            return { root, tailPivot, finPivots };
+        }
+
+        // --- 3D EGG MODEL ---
+        function createEgg3D() {
+            const geo = new THREE.SphereGeometry(0.62, 10, 8);
+            geo.scale(0.84, 1.22, 0.84);
+            const mat = new THREE.MeshPhongMaterial({
+                color: 0xffffff,
+                emissive: 0x111111,
+                shininess: 100,
+                flatShading: true
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            worldGroup.add(mesh);
+            return mesh;
+        }
+
+        // =========================================================================
+        // GAMEPLAY ENTITIES & WATER SPLASH / PARTICLE EFFECTS
+        // =========================================================================
+
+        function spawnWaterSplash(worldX, intensity = 1.0, zPos = 0) {
+            playSfx('splash');
+            const count = Math.floor(14 * intensity);
+            const dropletGeo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+
+            for (let i = 0; i < count; i++) {
+                const mat = new THREE.MeshPhongMaterial({
+                    color: Math.random() > 0.35 ? 0x88eeff : 0xffffff,
+                    emissive: 0x114466,
+                    transparent: true,
+                    opacity: 0.92,
+                    shininess: 100
+                });
+                const mesh = new THREE.Mesh(dropletGeo, mat);
+                worldGroup.add(mesh);
+                waterDroplets.push({
+                    x: normalizeX(worldX + (Math.random() - 0.5) * 18),
+                    y: WATER_LEVEL - 2,
+                    z: zPos + (Math.random() - 0.5) * 2.2,
+                    vx: (Math.random() - 0.5) * 5.2 * intensity,
+                    vy: (-2.8 - Math.random() * 4.2) * intensity,
+                    vz: (Math.random() - 0.5) * 0.25,
+                    life: 1.0,
+                    mesh
+                });
+            }
+
+            // Expanding surface ripple rings
+            for (let r = 0; r < 2; r++) {
+                const ringGeo = new THREE.RingGeometry(0.6, 1.0, 20);
+                ringGeo.rotateX(-Math.PI / 2);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: 0xaaeeff,
+                    transparent: true,
+                    opacity: 0.85,
+                    side: THREE.DoubleSide
+                });
+                const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+                worldGroup.add(ringMesh);
+                waterRipples.push({
+                    x: normalizeX(worldX),
+                    z: zPos,
+                    scale: 0.6 + r * 0.5,
+                    life: 1.0 - r * 0.2,
+                    mesh: ringMesh
+                });
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = normalizeX(x);
+                this.y = y;
+                this.z = (Math.random() - 0.5) * 2.5;
+                this.vx = (Math.random() - 0.5) * 8.5;
+                this.vy = (Math.random() - 0.5) * 8.5;
+                this.vz = (Math.random() - 0.5) * 0.6;
+                this.life = 1.0;
+                this.size = Math.random() * 0.45 + 0.25;
+                this.rotSpeedX = (Math.random() - 0.5) * 0.25;
+                this.rotSpeedY = (Math.random() - 0.5) * 0.25;
+
+                const geo = new THREE.BoxGeometry(this.size, this.size, this.size);
+                const mat = new THREE.MeshPhongMaterial({
+                    color: new THREE.Color(color),
+                    emissive: new THREE.Color(color).multiplyScalar(0.35),
+                    transparent: true,
+                    opacity: 1.0,
+                    flatShading: true
+                });
+                this.mesh = new THREE.Mesh(geo, mat);
+                worldGroup.add(this.mesh);
+            }
+            update() {
+                this.x = normalizeX(this.x + this.vx);
+                this.y += this.vy;
+                this.z += this.vz;
+                this.vy += GRAVITY * 0.4;
+                this.life -= 0.032;
+                this.mesh.rotation.x += this.rotSpeedX;
+                this.mesh.rotation.y += this.rotSpeedY;
+                const s = Math.max(0.01, this.life);
+                this.mesh.scale.set(s, s, s);
+                this.mesh.material.opacity = Math.max(0, this.life);
+                this.mesh.position.set(to3DX(this.x, cameraCenterX), to3DY(this.y), this.z);
+            }
+            destroy() {
+                worldGroup.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
+            }
+        }
+
+        class Fish {
+            constructor(x) {
+                this.x = normalizeX(x);
+                this.y = WATER_LEVEL + 34;
+                // Swim & land in front of the lower platforms
+                this.frontZ = 4.1;
+                this.z = this.frontZ;
+                this.baseSwimY = WATER_LEVEL + 26 + Math.random() * 12;
+                this.swimDir = Math.random() > 0.5 ? 1 : -1;
+                this.vx = this.swimDir * (1.2 + Math.random() * 1.1);
+                this.vy = 0;
+                this.state = 'swimming';
+                this.swimTimer = 70 + Math.floor(Math.random() * 65);
+                this.active = true;
+                this.reEntered = false;
+                this.model = createFish3D();
+            }
+            update() {
+                if (this.state === 'swimming') {
+                    this.swimTimer--;
+                    this.x = normalizeX(this.x + this.vx);
+                    const targetY = this.baseSwimY + Math.sin(clockTime * 5 + this.x * 0.05) * 4;
+                    this.y += (targetY - this.y) * 0.12;
+                    this.z += (this.frontZ - this.z) * 0.12;
+
+                    if (this.swimTimer <= 0) {
+                        let blocked = false;
+                        for (let p of platforms) {
+                            if (this.x >= p.x - 10 && this.x <= p.x + p.w + 10) {
+                                blocked = true;
+                                break;
+                            }
+                        }
+                        if (!blocked && (!player || (!player.onGround && !player.invulnerable))) {
+                            this.state = 'jumping';
+                            this.y = WATER_LEVEL + 2;
+                            this.vx = this.swimDir * (1.5 + Math.random() * 1.6);
+                            this.vy = (-5.7 - Math.random() * 1.4) * 0.72;
+                            spawnWaterSplash(this.x, 1.05, this.z);
+                        } else {
+                            this.swimTimer = 25;
+                        }
+                    }
+                } else if (this.state === 'jumping') {
+                    this.vy += GRAVITY * 0.8;
+                    this.x = normalizeX(this.x + this.vx);
+                    this.y += this.vy;
+
+                    const targetZ = this.vy < 0 ? 1.8 : this.frontZ;
+                    this.z += (targetZ - this.z) * 0.12;
+
+                    if (!this.reEntered && this.vy > 0 && this.y >= WATER_LEVEL) {
+                        this.reEntered = true;
+                        this.z = this.frontZ;
+                        this.state = 'diving';
+                        spawnWaterSplash(this.x, 1.25, this.z);
+                    }
+                } else if (this.state === 'diving') {
+                    this.vy *= 0.92;
+                    this.vy += 0.08;
+                    this.vx *= 0.96;
+                    this.x = normalizeX(this.x + this.vx);
+                    this.y += this.vy;
+                    this.z += (this.frontZ - this.z) * 0.15;
+                    if (this.y > WATER_LEVEL + 65) {
+                        this.active = false;
+                        return;
+                    }
+                }
+
+                this.model.root.position.set(to3DX(this.x, cameraCenterX), to3DY(this.y), this.z);
+                const facing = this.vx >= 0 ? 1 : -1;
+                const targetYaw = facing === 1 ? 0 : Math.PI;
+                this.model.root.rotation.y = targetYaw;
+
+                const pitch = this.state === 'swimming'
+                    ? Math.cos(clockTime * 5) * 0.08
+                    : -Math.atan2(this.vy, Math.abs(this.vx) + 1.6);
+                this.model.root.rotation.z = pitch;
+
+                const wagSpeed = this.state === 'jumping' ? 22 : 12;
+                this.model.tailPivot.rotation.y = Math.sin(clockTime * wagSpeed) * 0.5;
+                this.model.finPivots.forEach(({ pivot, side }) => {
+                    pivot.rotation.y = side * Math.sin(clockTime * wagSpeed) * 0.35;
+                });
+            }
+            destroy() {
+                worldGroup.remove(this.model.root);
+            }
+        }
+
+        class Egg {
+            constructor(x, y, isAggro = false) {
+                this.x = normalizeX(x);
+                this.y = y;
+                this.vy = 0;
+                this.hatchTimer = 0;
+                this.isHatching = false;
+                this.onGround = false;
+                this.isAggro = isAggro;
+                this.restingPlatform = null;
+                this.mesh = createEgg3D();
+            }
+            update(platforms) {
+                if (this.restingPlatform) {
+                    this.x = normalizeX(this.x + this.restingPlatform.dx);
+                    this.y += (this.restingPlatform.dy || 0);
+                }
+
+                if (!this.onGround) {
+                    this.vy += GRAVITY;
+                    this.y += this.vy;
+                }
+
+                this.onGround = false;
+                this.restingPlatform = null;
+
+                for (let p of platforms) {
+                    let pNearX = p.x;
+                    let diff = this.x - (p.x + p.w / 2);
+                    if (Math.abs(diff) > WORLD_WIDTH / 2) {
+                        pNearX += (diff > 0) ? WORLD_WIDTH : -WORLD_WIDTH;
+                    }
+                    if (p.alpha > 0.2 &&
+                        this.x > pNearX && this.x < pNearX + p.w &&
+                        this.y + 8 >= p.y - 3 && this.y < p.y + p.h && this.vy >= 0) {
+                        this.y = p.y - 8;
+                        this.vy = 0;
+                        this.onGround = true;
+                        this.restingPlatform = p;
+                    }
+                }
+
+                if (this.y > WATER_LEVEL) {
+                    spawnWaterSplash(this.x, 0.65, 0);
+                    this.isHatching = true;
+                }
+
+                if (this.onGround) {
+                    this.hatchTimer++;
+                    if (this.hatchTimer > EGG_HATCH_TIME) this.isHatching = true;
+                }
+
+                const wobble = this.hatchTimer > EGG_HATCH_TIME * 0.7 ? Math.sin(clockTime * 32) * 0.25 : 0;
+                this.mesh.position.set(to3DX(this.x, cameraCenterX), to3DY(this.y), 0);
+                this.mesh.rotation.z = wobble;
+                this.mesh.rotation.y += 0.02;
+
+                if (this.hatchTimer > EGG_HATCH_TIME * 0.7 && Math.floor(Date.now() / 100) % 2 === 0) {
+                    this.mesh.material.color.setHex(0xff2222);
+                    this.mesh.material.emissive.setHex(0x880000);
+                } else {
+                    this.mesh.material.color.setHex(0xffffff);
+                    this.mesh.material.emissive.setHex(0x111111);
+                }
+            }
+            destroy() {
+                worldGroup.remove(this.mesh);
+                this.mesh.geometry.dispose();
+                this.mesh.material.dispose();
+            }
+        }
+
+        class Bird {
+            constructor(x, y, color, isPlayer = false, isAggressive = false) {
+                this.x = normalizeX(x);
+                this.y = y;
+                this.vx = 0;
+                this.vy = 0;
+                this.color = color;
+                this.isPlayer = isPlayer;
+                this.isAggressive = isAggressive;
+                this.width = 28;
+                this.height = 20;
+                this.facing = 1;
+                this.wingAngle = 0;
+                this.flapPhase = 0;
+                this.dead = false;
+                this.eggsCarried = 0;
+                this.onGround = false;
+                this.onNest = false;
+                this.walkFrame = 0;
+                this.invulnerable = false;
+                this.invulnerableTimer = 0;
+                this.lastY = y;
+                this.restingPlatform = null;
+                this.distracted = false;
+                this.distractionTimer = 0;
+
+                this.model = createBird3D(color, isAggressive, isPlayer);
+                worldGroup.add(this.model.root);
+            }
+
+            // Effective bottom clearance so carried eggs sit cleanly on top of platforms without penetrating
+            getLandingHalfHeight() {
+                return this.eggsCarried > 0 ? (this.height / 2 + 12) : (this.height / 2);
+            }
+
+            flap() {
+                if (this.dead) return;
+                this.vy = FLAP_STRENGTH + (this.eggsCarried * 0.3);
+                this.flapPhase = 10;
+                this.onGround = false;
+                this.onNest = false;
+                this.restingPlatform = null;
+                if (this.isPlayer) playSfx('flap');
+            }
+
+            update(platforms) {
+                if (this.dead) return;
+
+                this.lastY = this.y;
+
+                if (this.invulnerable) {
+                    this.invulnerableTimer--;
+                    if (this.invulnerableTimer <= 0) {
+                        this.invulnerable = false;
+                    }
+                }
+
+                if (this.onGround && this.restingPlatform) {
+                    this.x = normalizeX(this.x + this.restingPlatform.dx);
+                    this.y += (this.restingPlatform.dy || 0);
+                }
+
+                let prevX = this.x;
+                let prevY = this.y;
+                const wasOnPlatform = this.onGround ? this.restingPlatform : null;
+                const wasOnNest = this.onNest;
+
+                this.vy += GRAVITY;
+                this.vx *= FRICTION;
+                this.x = normalizeX(this.x + this.vx);
+                this.y += this.vy;
+
+                if (this.flapPhase > 0) {
+                    this.wingAngle = Math.sin(this.flapPhase * 0.65) * 0.95;
+                    this.flapPhase--;
+                } else {
+                    this.wingAngle = 0.15 + Math.sin(clockTime * 4) * 0.05;
+                }
+
+                if (this.onGround && Math.abs(this.vx) > 0.1) {
+                    this.walkFrame += 0.35;
+                }
+
+                this.onGround = false;
+                this.onNest = false;
+                this.restingPlatform = null;
+
+                const bottomHalf = this.getLandingHalfHeight();
+
+                // Platform Collision
+                for (let p of platforms) {
+                    if (p.alpha < 0.3) continue;
+                    let pNearX = p.x;
+                    let diff = this.x - (p.x + p.w / 2);
+                    if (Math.abs(diff) > WORLD_WIDTH / 2) {
+                        pNearX += (diff > 0) ? WORLD_WIDTH : -WORLD_WIDTH;
+                    }
+
+                    if (this.x + this.width / 2 > pNearX && this.x - this.width / 2 < pNearX + p.w &&
+                        this.y + bottomHalf > p.y - 2 && this.y - this.height / 2 < p.y + p.h) {
+
+                        const pPrevY = (p.prevY !== undefined) ? p.prevY : p.y;
+                        // Top landing (uses bottomHalf so carried eggs never sink into the platform)
+                        if ((wasOnPlatform === p || prevY + bottomHalf <= pPrevY + 9) && this.vy >= (p.dy || 0) - 0.8) {
+                            this.y = p.y - bottomHalf;
+                            this.vy = 0;
+                            this.onGround = true;
+                            this.restingPlatform = p;
+                        }
+                        // Bottom collision (head bump)
+                        else if (prevY - this.height / 2 >= p.y + p.h - 5) {
+                            this.y = p.y + p.h + this.height / 2;
+                            this.vy = 2;
+                        }
+                        // Side collision
+                        else {
+                            if (prevX < pNearX) {
+                                this.x = normalizeX(pNearX - this.width / 2);
+                                this.vx = -this.vx * 0.5;
+                            } else {
+                                this.x = normalizeX(pNearX + p.w + this.width / 2);
+                                this.vx = -this.vx * 0.5;
+                            }
+                        }
+                    }
+                }
+
+                // Nest Collision:
+                // - Approached from above: bird can land and walk on top of the nest (and drop eggs in it)
+                // - Approached from the sides: solid wall collision bounces the bird off
+                if (nest.platform && nest.platform.alpha > 0.3) {
+                    const nestCenterX = normalizeX(nest.x + nest.w * 0.5);
+                    const nestTop = nest.y;
+                    const nestPrevTop = (nest.platform.prevY !== undefined ? nest.platform.prevY : nest.platform.y) - nest.h;
+                    const nestBottom = nest.platform.y;
+                    const halfCombinedW = nest.w * 0.5 + this.width * 0.5;
+
+                    const dxNest = getWrappedDist(this.x, nestCenterX);
+                    const prevDxNest = getWrappedDist(prevX, nestCenterX);
+
+                    const overNestTop = Math.abs(dxNest) < (nest.w * 0.5 + this.width * 0.35);
+                    const horizOverlap = Math.abs(dxNest) < halfCombinedW;
+
+                    if (overNestTop &&
+                        (wasOnNest || prevY + bottomHalf <= nestPrevTop + 9) &&
+                        this.vy >= (nest.platform.dy || 0) - 0.8 &&
+                        this.y + bottomHalf >= nestTop - 2 &&
+                        this.y - this.height / 2 < nestBottom) {
+                        // Land and walk on top of the nest rim
+                        this.y = nestTop - bottomHalf;
+                        this.vy = 0;
+                        this.onGround = true;
+                        this.onNest = true;
+                        this.restingPlatform = nest.platform;
+                    } else if (horizOverlap &&
+                        (this.y + bottomHalf > nestTop + 5) &&
+                        (this.y - this.height / 2 < nestBottom)) {
+                        // Solid side collision against the nest bowl walls
+                        const sideSign = (prevDxNest < 0 || (prevDxNest === 0 && dxNest < 0)) ? -1 : 1;
+                        this.x = normalizeX(nestCenterX + sideSign * halfCombinedW);
+                        const prevSpeed = Math.abs(this.vx);
+                        this.vx = sideSign * Math.max(0.8, prevSpeed * 0.55);
+                        if (this.isPlayer && prevSpeed > 0.7) {
+                            playSfx('bounce');
+                        }
+                    }
+                }
+
+                // Enemy AI
+                if (!this.isPlayer) {
+                    if (this.distracted) {
+                        this.distractionTimer--;
+                        if (this.distractionTimer <= 0) this.distracted = false;
+                    } else {
+                        if (Math.random() < 0.005) {
+                            this.distracted = true;
+                            this.distractionTimer = 60 + Math.random() * 60;
+                            this.vx = (Math.random() - 0.5) * 6;
+                        }
+                    }
+
+                    if (this.y > WATER_LEVEL - 20) this.flap();
+
+                    enemies.forEach(other => {
+                        if (other !== this && !other.dead) {
+                            let dx = getWrappedDist(this.x, other.x);
+                            let dy = this.y - other.y;
+                            let dist = Math.sqrt(dx * dx + dy * dy);
+                            if (dist < 50 && dist > 0) {
+                                this.vx += (dx / dist) * 0.3;
+                                this.vy += (dy / dist) * 0.1;
+                            }
+                        }
+                    });
+
+                    if (player && !player.dead) {
+                        let dx = getWrappedDist(player.x, this.x);
+                        let targetVx = (dx > 0 ? 0.1 : -0.1);
+
+                        if (this.isAggressive) {
+                            let blockedByPlatform = false;
+                            let blockingP = null;
+                            let minY = Math.min(this.y, player.y);
+                            let maxY = Math.max(this.y, player.y);
+
+                            for (let p of platforms) {
+                                if (p.y > minY && p.y < maxY) {
+                                    let pDist = getWrappedDist(this.x, p.x + p.w / 2);
+                                    if (Math.abs(pDist) < p.w / 2 + 20) {
+                                        blockedByPlatform = true;
+                                        blockingP = p;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (blockedByPlatform && blockingP) {
+                                let distToLeft = Math.abs(getWrappedDist(this.x, blockingP.x));
+                                let distToRight = Math.abs(getWrappedDist(this.x, blockingP.x + blockingP.w));
+                                targetVx = (distToLeft < distToRight) ? -0.3 : 0.3;
+                                if (Math.random() < 0.1) this.flap();
+                            }
+                        }
+
+                        if (this.distracted) {
+                            if (Math.random() < 0.02) this.flap();
+                            this.facing = this.vx > 0 ? 1 : -1;
+                        } else if (Math.abs(dx) < 600 || this.isAggressive) {
+                            let flapChance = this.isAggressive ? 0.05 : 0.025;
+                            if (this.y > player.y - 20 && Math.random() < flapChance) this.flap();
+
+                            this.vx += targetVx;
+                            if (Math.random() < 0.02) this.vx += (Math.random() - 0.5) * 4;
+
+                            this.facing = this.vx > 0 ? 1 : -1;
+                            if (this.isAggressive && Math.random() < 0.02) this.flap();
+                        } else {
+                            if (Math.random() < 0.01) this.flap();
+                            this.vx += (Math.random() - 0.5) * 0.2;
+                        }
+                    } else {
+                        if (Math.random() < 0.01) this.flap();
+                        this.vx += (Math.random() - 0.5) * 0.2;
+                        this.facing = this.vx > 0 ? 1 : -1;
+                    }
+                }
+
+                if (this.y < 0) {
+                    this.y = 0;
+                    this.vy = 2;
+                }
+
+                if (this.y > WATER_LEVEL) {
+                    spawnWaterSplash(this.x, 1.35, 0);
+                    this.die();
+                    return;
+                }
+
+                this.sync3D();
+            }
+
+            sync3D() {
+                if (this.dead) return;
+                // When standing with eggs, the elevated landing clearance already keeps the eggs flush above the deck
+                const standLift = this.onGround ? (this.eggsCarried > 0 ? 0 : 5) : 0;
+                const drawY = this.y - standLift;
+                const rootY3D = to3DY(drawY);
+                this.model.root.position.set(to3DX(this.x, cameraCenterX), rootY3D, 0);
+
+                // Smoothly turn facing direction in 3D at 50% slower speed, arcing toward camera
+                const targetYaw = this.facing === 1 ? 0 : -Math.PI;
+                let diffYaw = targetYaw - this.model.root.rotation.y;
+                this.model.root.rotation.y += diffYaw * 0.175;
+
+                // Subtle flight pitch based on vertical velocity
+                this.model.animGroup.rotation.z = this.onGround ? 0 : Math.max(-0.32, Math.min(0.32, -this.vy * 0.065));
+
+                if (this.invulnerable) {
+                    this.model.root.visible = (Math.floor(this.invulnerableTimer / 6) % 2 === 0);
+                } else {
+                    this.model.root.visible = true;
+                }
+
+                // 3D Wing Flapping
+                this.model.wingPivots.forEach(({ pivot, side }) => {
+                    pivot.rotation.x = side * (this.wingAngle * 0.85);
+                    pivot.rotation.z = this.wingAngle * 0.35;
+                });
+
+                // Walking / flying leg animation
+                if (this.onGround && Math.abs(this.vx) > 0.1) {
+                    this.model.legPivots[0].rotation.z = Math.sin(this.walkFrame) * 0.55;
+                    this.model.legPivots[1].rotation.z = Math.sin(this.walkFrame + Math.PI) * 0.55;
+                } else if (!this.onGround) {
+                    this.model.legPivots[0].rotation.z = -0.35;
+                    this.model.legPivots[1].rotation.z = -0.25;
+                } else {
+                    this.model.legPivots[0].rotation.z = 0;
+                    this.model.legPivots[1].rotation.z = 0;
+                }
+
+                // Carried Eggs underneath claws — clamped strictly above any platform top surface
+                const eggHalfH = 0.60;
+                let eggLocalY = -1.55;
+
+                if (this.eggsCarried > 0) {
+                    for (let p of platforms) {
+                        if (p.alpha < 0.3) continue;
+                        let pNearX = p.x;
+                        let diff = this.x - (p.x + p.w / 2);
+                        if (Math.abs(diff) > WORLD_WIDTH / 2) {
+                            pNearX += (diff > 0) ? WORLD_WIDTH : -WORLD_WIDTH;
+                        }
+                        if (this.x + this.width * 0.5 > pNearX && this.x - this.width * 0.5 < pNearX + p.w) {
+                            const platTopY3D = to3DY(p.y);
+                            if (rootY3D >= platTopY3D - 0.5) {
+                                const minLocalY = (platTopY3D + eggHalfH) - rootY3D;
+                                if (eggLocalY < minLocalY) {
+                                    eggLocalY = Math.min(-0.85, minLocalY);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (let i = 0; i < 3; i++) {
+                    const em = this.model.carriedEggMeshes[i];
+                    if (i < this.eggsCarried) {
+                        em.visible = true;
+                        const ex = (i - (this.eggsCarried - 1) / 2) * 0.85;
+                        em.position.set(ex, eggLocalY, 0);
+                    } else {
+                        em.visible = false;
+                    }
+                }
+            }
+
+            die() {
+                if (this.dead || this.invulnerable) return;
+                this.dead = true;
+                this.model.root.visible = false;
+                worldGroup.remove(this.model.root);
+
+                screenShake = Math.max(screenShake, this.isPlayer ? 0.9 : 0.45);
+                dynamicLight.color.set(this.color);
+                dynamicLight.position.set(to3DX(this.x, cameraCenterX), to3DY(this.y), 4);
+                dynamicLight.intensity = 4.5;
+
+                if (this.isPlayer) {
+                    deathCameraX = cameraCenterX;
+                    playSfx('die');
+                } else {
+                    playSfx('kill');
+                }
+
+                for (let i = 0; i < 24; i++) {
+                    particles.push(new Particle(this.x, this.y, i % 3 === 0 ? '#ffffff' : this.color));
+                }
+
+                if (this.isPlayer) playerDie();
+            }
+
+            destroy() {
+                worldGroup.remove(this.model.root);
+            }
+        }
+
+        // =========================================================================
+        // LEVEL GENERATION & WAVE MANAGEMENT
+        // =========================================================================
+
+        function clearWorldEntities() {
+            platforms.forEach(p => {
+                if (p.mesh3D) worldGroup.remove(p.mesh3D.group);
+                if (p.wrapClone) worldGroup.remove(p.wrapClone.group);
+            });
+            platforms = [];
+
+            enemies.forEach(e => e.destroy());
+            enemies = [];
+
+            eggs.forEach(e => e.destroy());
+            eggs = [];
+
+            fishes.forEach(f => f.destroy());
+            fishes = [];
+
+            particles.forEach(p => p.destroy());
+            particles = [];
+
+            waterDroplets.forEach(d => {
+                worldGroup.remove(d.mesh);
+                d.mesh.geometry.dispose();
+                d.mesh.material.dispose();
+            });
+            waterDroplets = [];
+
+            waterRipples.forEach(r => {
+                worldGroup.remove(r.mesh);
+                r.mesh.geometry.dispose();
+                r.mesh.material.dispose();
+            });
+            waterRipples = [];
+
+            if (player) {
+                player.destroy();
+                player = null;
+            }
+            if (nest.mesh) {
+                worldGroup.remove(nest.mesh);
+                nest.mesh = null;
+            }
+        }
+
+        function generateLevel() {
+            platforms.forEach(p => {
+                if (p.mesh3D) worldGroup.remove(p.mesh3D.group);
+                if (p.wrapClone) worldGroup.remove(p.wrapClone.group);
+            });
+            platforms = [];
+
+            const createPlat = (x, y, w, h = 20, isFloating = false) => {
+                let roughness = [];
+                let roughWidth = w - 36;
+                let steps = Math.ceil(roughWidth / 10);
+                for (let i = 0; i < steps; i++) {
+                    roughness.push(Math.random() * 8 + 4);
+                }
+                const p = { x, y, baseY: y, prevY: y, dy: 0, tiltZ: 0, w, h, alpha: 1, fading: false, roughness, dx: 0, isFloating };
+                p.mesh3D = createPlatform3D(p);
+                worldGroup.add(p.mesh3D.group);
+
+                if (w >= 500) {
+                    p.wrapClone = createPlatform3D(p);
+                    p.wrapClone.group.visible = false;
+                    worldGroup.add(p.wrapClone.group);
+                }
+                return p;
+            };
+
+            // Classic staggered Joust-Defender layout (bottom two platforms float and bob on the waves)
+            platforms.push(createPlat(200, 120, 250));            // 0
+            platforms.push(createPlat(1000, 120, 250));           // 1
+            platforms.push(createPlat(600, 240, 250));            // 2
+            platforms.push(createPlat(1400, 240, 250));           // 3
+            platforms.push(createPlat(200, 360, 250));            // 4
+            platforms.push(createPlat(1000, 360, 250));           // 5
+            platforms.push(createPlat(100, 475, 600, 15, true));  // 6 (bobbing)
+            platforms.push(createPlat(900, 475, 600, 15, true));  // 7 (bobbing)
+
+            if (!nest.mesh) {
+                const nestObj = createNest3D();
+                nest.mesh = nestObj.group;
+                nest.eggMeshes = nestObj.eggMeshes;
+            }
+            placeNest();
+        }
+
+        function placeNest() {
+            let validPlatforms = platforms.filter(p => !p.fading);
+            if (validPlatforms.length === 0) validPlatforms = platforms;
+            if (validPlatforms.length === 0) return;
+            const p = validPlatforms[Math.floor(Math.random() * validPlatforms.length)];
+            nest.x = normalizeX(p.x + p.w / 2 - nest.w / 2);
+            nest.y = p.y - nest.h;
+            nest.platform = p;
+        }
+
+        function saveHighScore() {
+            if (score > highScore) {
+                highScore = score;
+                try {
+                    localStorage.setItem('birdzHighScore', highScore);
+                } catch (e) { }
+            }
+        }
+
+        function renderLivesHUD() {
+            livesContainer.innerHTML = '';
+            const count = Math.max(0, Math.min(lives, 8));
+            for (let i = 0; i < count; i++) {
+                const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                svg.setAttribute('viewBox', '0 0 22 16');
+                svg.classList.add('life-icon');
+                svg.innerHTML = `
+                    <rect x="2" y="4" width="12" height="9" fill="#ffd000"/>
+                    <rect x="0" y="6" width="8" height="4" fill="#ffe600"/>
+                    <rect x="14" y="6" width="6" height="3" fill="#ff7700"/>
+                    <rect x="8" y="2" width="5" height="5" fill="#ffffff"/>
+                    <rect x="11" y="3" width="2" height="2" fill="#000000"/>
+                `;
+                livesContainer.appendChild(svg);
+            }
+        }
+
+        function updateStats() {
+            saveHighScore();
+            statsEl.textContent = `SCORE: ${score}  WAVE: ${wave}  EGGS: ${eggsSaved}`;
+            renderLivesHUD();
+        }
+
+        function updateControlsHintVisibility() {
+            if (!controlsHint) return;
+            const shouldShow = (!gameStarted || isPaused) && !gameOver;
+            controlsHint.style.display = shouldShow ? 'block' : 'none';
+        }
+
+        function spawnEnemy(x, y, aggressive = false) {
+            const color = aggressive ? "#ff0000" : "#aa00ff";
+            const e = new Bird(x, y, color, false, aggressive);
+            enemies.push(e);
+        }
+
+        function boot() {
+            gameStarted = false;
+            if (waveTimeout) clearTimeout(waveTimeout);
+            if (respawnTimeout) clearTimeout(respawnTimeout);
+
+            if (isMobileDevice) {
+                document.body.classList.add('is-mobile');
+                mobileControls.style.display = 'none';
+            }
+
+            highScoreDisplay.textContent = highScore;
+            startScreen.style.display = 'block';
+            overlay.style.display = 'none';
+            roundDisplay.style.display = 'none';
+            pauseDisplay.style.display = 'none';
+            gameOver = false;
+            isPaused = false;
+            updateControlsHintVisibility();
+
+            clearWorldEntities();
+            generateLevel();
+
+            for (let i = 0; i < 4; i++) {
+                spawnEnemy(Math.random() * WORLD_WIDTH, 160 + Math.random() * 140, i === 0);
+            }
+            updateStats();
+        }
+
+        function startGame() {
+            initAudio();
+            startScreen.style.display = 'none';
+            if (isMobileDevice) {
+                mobileControls.style.display = 'block';
+            }
+            gameStarted = true;
+            init();
+        }
+
+        function init() {
+            if (waveTimeout) clearTimeout(waveTimeout);
+            if (respawnTimeout) clearTimeout(respawnTimeout);
+
+            score = 0;
+            eggsSaved = 0;
+            totalEggsCollected = 0;
+            lives = 3;
+            wave = 1;
+            cameraCenterX = 100;
+            deathCameraX = 100;
+            gameOver = false;
+            roundOver = false;
+            isPaused = false;
+            baselineTilt = null;
+
+            pauseDisplay.style.display = 'none';
+            overlay.style.display = 'none';
+            roundDisplay.style.display = 'none';
+            updateControlsHintVisibility();
+
+            clearWorldEntities();
+            generateLevel();
+
+            player = new Bird(100, 300, PLAYER_COLOR, true, false);
+            player.invulnerable = true;
+            player.invulnerableTimer = 126;
+
+            startWave(wave);
+            updateStats();
+        }
+
+        function nextWave() {
+            wave++;
+            eggsSaved = 0;
+            placeNest();
+            if (wave > 12 && platforms.length > 0) {
+                let visiblePlats = platforms.filter(p => !p.fading);
+                if (visiblePlats.length > 0) {
+                    let idx = Math.floor(Math.random() * visiblePlats.length);
+                    visiblePlats[idx].fading = true;
+                }
+            }
+            startWave(wave);
+            updateStats();
+        }
+
+        function startWave(w) {
+            roundOver = true;
+            enemies.forEach(e => e.destroy());
+            enemies = [];
+            eggs.forEach(e => e.destroy());
+            eggs = [];
+
+            if (w >= 3 && platforms[2]) platforms[2].dx = 1.5;
+            if (w >= 10 && platforms[3]) platforms[3].dx = -1.5;
+
+            const isEggRound = (w % 5 === 0);
+            roundDisplay.textContent = isEggRound ? `EGG WAVE ${w}\nWATCH OUT!` : `WAVE ${w}`;
+            roundDisplay.style.display = 'block';
+
+            if (waveTimeout) clearTimeout(waveTimeout);
+            waveTimeout = setTimeout(() => {
+                if (gameOver || !gameStarted) return;
+                roundDisplay.style.display = 'none';
+
+                if (isEggRound) {
+                    platforms.forEach(p => {
+                        if (p.alpha > 0.5 && !p.fading) {
+                            let egg = new Egg(p.x + p.w / 2, p.y - 10, true);
+                            egg.hatchTimer = Math.random() * 200;
+                            egg.onGround = true;
+                            egg.restingPlatform = p;
+                            eggs.push(egg);
+                        }
+                    });
+                } else {
+                    let totalEnemies = Math.min(4 + (w - 1), 6);
+                    let aggroCount = 0;
+                    if (totalEnemies === 6 && w > 3) {
+                        aggroCount = Math.min(w - 3, 6);
+                    }
+
+                    let segmentWidth = WORLD_WIDTH / totalEnemies;
+                    let spawnIndices = Array.from({ length: totalEnemies }, (_, i) => i);
+                    for (let i = spawnIndices.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [spawnIndices[i], spawnIndices[j]] = [spawnIndices[j], spawnIndices[i]];
+                    }
+
+                    for (let i = 0; i < totalEnemies; i++) {
+                        let isAggro = i < aggroCount;
+                        let posIndex = spawnIndices[i];
+                        let safe = false;
+                        let ex = 400, ey = 150;
+                        let attempts = 0;
+
+                        while (!safe && attempts < 50) {
+                            attempts++;
+                            ex = normalizeX((posIndex * segmentWidth) + 25 + Math.random() * (segmentWidth - 50));
+                            ey = Math.random() * 200 + 50;
+                            safe = true;
+                            for (let p of platforms) {
+                                if (ex < p.x + p.w && ex + 30 > p.x && ey < p.y + p.h && ey + 30 > p.y) {
+                                    safe = false;
+                                    break;
+                                }
+                            }
+                        }
+                        spawnEnemy(ex, ey, isAggro);
+                    }
+                }
+                roundOver = false;
+            }, 2000);
+        }
+
+        function playerDie() {
+            lives--;
+            updateStats();
+            if (lives <= 0) {
+                triggerGameOver();
+            } else {
+                if (respawnTimeout) clearTimeout(respawnTimeout);
+                respawnTimeout = setTimeout(() => {
+                    if (!gameOver && gameStarted) respawnPlayer();
+                }, 1500);
+            }
+        }
+
+        function respawnPlayer() {
+            let visiblePlatforms = platforms.filter(p => p.alpha > 0.5 && p.y < WATER_LEVEL - 50);
+            visiblePlatforms.sort((a, b) => {
+                let da = Math.abs(getWrappedDist(a.x + a.w / 2, deathCameraX));
+                let db = Math.abs(getWrappedDist(b.x + b.w / 2, deathCameraX));
+                return da - db;
+            });
+
+            let spawnP = visiblePlatforms.length > 0 ? visiblePlatforms[0] : { x: 100, y: 360, w: 200, dx: 0 };
+            let respawnX = spawnP.x + spawnP.w / 2;
+            let respawnY = spawnP.y - 20;
+
+            // Avoid spawning directly inside the nest if the nest is on this platform
+            if (nest.platform === spawnP) {
+                respawnX = normalizeX(spawnP.x + spawnP.w * 0.2);
+            }
+
+            player = new Bird(respawnX, respawnY, PLAYER_COLOR, true, false);
+            player.onGround = true;
+            player.restingPlatform = spawnP;
+            player.invulnerable = true;
+            player.invulnerableTimer = 126;
+
+            cameraCenterX = normalizeX(player.x);
+            for (let i = 0; i < 20; i++) particles.push(new Particle(respawnX, respawnY, "#ffffff"));
+        }
+
+        function addEggScore() {
+            eggsSaved++;
+            totalEggsCollected++;
+            score += 500;
+            playSfx('nest');
+
+            if (totalEggsCollected > 0 && totalEggsCollected % 10 === 0) {
+                lives++;
+                const popup = document.createElement('div');
+                popup.className = 'popup-1up';
+                popup.textContent = '1UP!';
+                document.getElementById('game-container').appendChild(popup);
+                setTimeout(() => popup.remove(), 1100);
+            }
+            updateStats();
+        }
+
+        function checkRoundEnd() {
+            if (!roundOver && enemies.length === 0 && eggs.length === 0 && (!player || player.eggsCarried === 0)) {
+                roundOver = true;
+                let bonus = eggsSaved * 100;
+                score += bonus;
+                updateStats();
+                roundDisplay.textContent = `WAVE CLEAR!\nBONUS: ${bonus}`;
+                roundDisplay.style.display = 'block';
+                waveTimeout = setTimeout(() => {
+                    if (!gameOver && gameStarted) nextWave();
+                }, 2000);
+            }
+        }
+
+        // =========================================================================
+        // MAIN UPDATE & 3D RENDER LOOP
+        // =========================================================================
+
+        function syncNestLogicalPosition() {
+            if (nest.platform) {
+                nest.x = normalizeX(nest.platform.x + nest.platform.w / 2 - nest.w / 2);
+                nest.y = nest.platform.y - nest.h;
+            }
+        }
+
+        function syncPlatformsAndNest3D() {
+            platforms.forEach(p => {
+                const centerWorldX = normalizeX(p.x + p.w * 0.5);
+                const relX = getWrappedDist(centerWorldX, cameraCenterX);
+                const py = to3DY(p.y + p.h * 0.5);
+
+                p.mesh3D.group.position.set(relX * SCALE, py, 0);
+                p.mesh3D.group.rotation.z = p.tiltZ || 0;
+                p.mesh3D.materials.forEach(m => { m.opacity = p.alpha; });
+
+                if (p.wrapClone) {
+                    const altX = relX > 0 ? relX - WORLD_WIDTH : relX + WORLD_WIDTH;
+                    if (Math.abs(altX) < 1100) {
+                        p.wrapClone.group.visible = true;
+                        p.wrapClone.group.position.set(altX * SCALE, py, 0);
+                        p.wrapClone.group.rotation.z = p.tiltZ || 0;
+                        p.wrapClone.materials.forEach(m => { m.opacity = p.alpha; });
+                    } else {
+                        p.wrapClone.group.visible = false;
+                    }
+                }
+            });
+
+            if (nest.platform && nest.mesh) {
+                syncNestLogicalPosition();
+                const nestCenterX = normalizeX(nest.x + nest.w * 0.5);
+                nest.mesh.position.set(to3DX(nestCenterX, cameraCenterX), to3DY(nest.platform.y), 0);
+                nest.mesh.rotation.z = nest.platform.tiltZ || 0;
+
+                for (let i = 0; i < nest.eggMeshes.length; i++) {
+                    nest.eggMeshes[i].visible = (i < eggsSaved);
+                }
+            }
+        }
+
+        function updateFloatingPlatforms() {
+            platforms.forEach(p => {
+                p.prevY = p.y;
+                if (p.isFloating) {
+                    const sampleX = (p.x + p.w * 0.5) * SCALE;
+                    const waveBob = Math.sin(sampleX * 0.22 + clockTime * 2.4) * 3.4
+                                  + Math.sin(sampleX * 0.14 + clockTime * 3.1) * 1.4;
+                    p.y = p.baseY + waveBob;
+                    p.tiltZ = Math.cos(sampleX * 0.22 + clockTime * 2.4) * 0.008;
+                }
+                p.dy = p.y - p.prevY;
+            });
+        }
+
+        function updateEffects() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                particles[i].update();
+                if (particles[i].life <= 0) {
+                    particles[i].destroy();
+                    particles.splice(i, 1);
+                }
+            }
+
+            for (let i = waterDroplets.length - 1; i >= 0; i--) {
+                const d = waterDroplets[i];
+                d.vy += GRAVITY * 1.1;
+                d.x = normalizeX(d.x + d.vx);
+                d.y += d.vy;
+                d.z += d.vz;
+                d.life -= 0.03;
+                d.mesh.position.set(to3DX(d.x, cameraCenterX), to3DY(d.y), d.z);
+                d.mesh.material.opacity = Math.max(0, d.life);
+                d.mesh.rotation.x += 0.15;
+                d.mesh.rotation.y += 0.12;
+                if (d.life <= 0 || d.y > WATER_LEVEL + 18) {
+                    worldGroup.remove(d.mesh);
+                    d.mesh.geometry.dispose();
+                    d.mesh.material.dispose();
+                    waterDroplets.splice(i, 1);
+                }
+            }
+
+            for (let i = waterRipples.length - 1; i >= 0; i--) {
+                const r = waterRipples[i];
+                r.scale += 0.18;
+                r.life -= 0.025;
+                r.mesh.position.set(to3DX(r.x, cameraCenterX), to3DY(WATER_LEVEL) + 0.18, r.z || 0);
+                r.mesh.scale.set(r.scale, r.scale, 1);
+                r.mesh.material.opacity = Math.max(0, r.life * 0.85);
+                if (r.life <= 0) {
+                    worldGroup.remove(r.mesh);
+                    r.mesh.geometry.dispose();
+                    r.mesh.material.dispose();
+                    waterRipples.splice(i, 1);
+                }
+            }
+
+            if (dynamicLight.intensity > 0) {
+                dynamicLight.intensity *= 0.88;
+                if (dynamicLight.intensity < 0.05) dynamicLight.intensity = 0;
+            }
+        }
+
+        function update() {
+            if (gameOver || isPaused) return;
+
+            clockTime += 0.016;
+            const prevCamX = cameraCenterX;
+
+            if (!gameStarted) {
+                cameraCenterX = normalizeX(cameraCenterX + 1.0);
+                updateFloatingPlatforms();
+                syncNestLogicalPosition();
+                enemies.forEach((enemy, index) => {
+                    if (enemy.dead) {
+                        enemies.splice(index, 1);
+                        return;
+                    }
+                    enemy.update(platforms);
+                });
+                syncPlatformsAndNest3D();
+                updateEffects();
+                updateClouds(getWrappedDist(cameraCenterX, prevCamX));
+                updateHorizonIslands(getWrappedDist(cameraCenterX, prevCamX));
+                updateWater(clockTime);
+                return;
+            }
+
+            updateFloatingPlatforms();
+
+            for (let i = platforms.length - 1; i >= 0; i--) {
+                const p = platforms[i];
+                if (p.fading) {
+                    p.alpha -= 0.005;
+                    if (p.alpha <= 0) {
+                        worldGroup.remove(p.mesh3D.group);
+                        if (p.wrapClone) worldGroup.remove(p.wrapClone.group);
+                        platforms.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                if (p.dx !== 0) {
+                    p.x = normalizeX(p.x + p.dx);
+                    platforms.forEach(other => {
+                        if (p !== other && other.alpha > 0.5) {
+                            if (p.y < other.y + other.h && p.y + p.h > other.y) {
+                                let centerP = p.x + p.w / 2;
+                                let centerO = other.x + other.w / 2;
+                                let dist = getWrappedDist(centerP, centerO);
+                                let minSep = (p.w + other.w) / 2;
+                                if (Math.abs(dist) < minSep) {
+                                    p.dx *= -1;
+                                    let overlap = minSep - Math.abs(dist);
+                                    let sign = dist > 0 ? 1 : -1;
+                                    p.x = normalizeX(p.x + sign * overlap);
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+
+            // Keep nest logical position synced before bird collision checks
+            syncNestLogicalPosition();
+
+            // Random Underwater Fish Spawn
+            if (fishes.length < 3 && Math.random() < 0.008 && player && !player.dead && !player.invulnerable) {
+                let spawnX = normalizeX(player.x + (Math.random() - 0.5) * 650);
+                fishes.push(new Fish(spawnX));
+            }
+
+            if (!player || player.dead) {
+                for (let i = fishes.length - 1; i >= 0; i--) {
+                    fishes[i].update();
+                    if (!fishes[i].active) {
+                        fishes[i].destroy();
+                        fishes.splice(i, 1);
+                    }
+                }
+                eggs.forEach(e => e.update(platforms));
+                syncPlatformsAndNest3D();
+                updateEffects();
+                updateClouds(0);
+                updateHorizonIslands(0);
+                updateWater(clockTime);
+                return;
+            }
+
+            let currentAccel = ACCEL - (player.eggsCarried * 0.07);
+            let currentMaxSpeed = MAX_SPEED - (player.eggsCarried * 0.7);
+
+            if (keys.left) {
+                player.vx -= currentAccel;
+                player.facing = -1;
+            }
+            if (keys.right) {
+                player.vx += currentAccel;
+                player.facing = 1;
+            }
+            if (player.vx > currentMaxSpeed) player.vx = currentMaxSpeed;
+            if (player.vx < -currentMaxSpeed) player.vx = -currentMaxSpeed;
+
+            player.update(platforms);
+
+            let camDist = getWrappedDist(player.x, cameraCenterX);
+            cameraCenterX = normalizeX(cameraCenterX + camDist * 0.1);
+
+            syncPlatformsAndNest3D();
+
+            // Deposit carried eggs into Nest when landing/walking on top of it or flying over it from above
+            if (player.eggsCarried > 0 && nest.platform) {
+                const nestCenterX = normalizeX(nest.x + nest.w * 0.5);
+                const ndx = getWrappedDist(player.x, nestCenterX);
+                const playerBottom = player.y + player.getLandingHalfHeight();
+                const prevBottom = player.lastY + player.getLandingHalfHeight();
+
+                const overNestOpening = Math.abs(ndx) < nest.w * 0.52;
+                const approachingFromAbove = (prevBottom <= nest.y + 8) && (player.vy >= -0.6);
+                const reachedRim = (playerBottom >= nest.y - 4) && (player.y <= nest.y + 8);
+
+                if (player.onNest || (overNestOpening && approachingFromAbove && reachedRim)) {
+                    let eggsDeposited = player.eggsCarried;
+                    player.eggsCarried = 0;
+                    // Settle feet smoothly onto the nest rim if standing/walking on top of it
+                    if (player.onNest) {
+                        player.y = nest.y - player.height / 2;
+                        player.sync3D();
+                    }
+                    for (let i = 0; i < eggsDeposited; i++) {
+                        addEggScore();
+                    }
+                    for (let i = 0; i < 16; i++) {
+                        particles.push(new Particle(nestCenterX, nest.y, '#ffd800'));
+                    }
+                }
+            }
+
+            // Update Jumping Fish & Collisions
+            for (let i = fishes.length - 1; i >= 0; i--) {
+                const f = fishes[i];
+                f.update();
+                if (!f.active) {
+                    f.destroy();
+                    fishes.splice(i, 1);
+                } else if (f.state === 'jumping') {
+                    let dx = getWrappedDist(f.x, player.x);
+                    let dy = f.y - player.y;
+                    if (!player.invulnerable && Math.sqrt(dx * dx + dy * dy) < 24) {
+                        player.die();
+                    }
+                    enemies.forEach(e => {
+                        if (!e.dead) {
+                            let edx = getWrappedDist(f.x, e.x);
+                            let edy = f.y - e.y;
+                            if (Math.sqrt(edx * edx + edy * edy) < 24) {
+                                e.die();
+                                score += 50;
+                                updateStats();
+                            }
+                        }
+                    });
+                }
+            }
+
+            // Update Enemies & Joust Height-Based Combat
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const enemy = enemies[i];
+                if (enemy.dead) {
+                    enemies.splice(i, 1);
+                    continue;
+                }
+                enemy.update(platforms);
+
+                let dx = getWrappedDist(player.x, enemy.x);
+                let dy = player.y - enemy.y;
+                let dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist < 28 && !player.invulnerable && !player.dead && !enemy.dead) {
+                    let pY = player.lastY;
+                    let eY = enemy.lastY;
+
+                    if (pY < eY - 5) {
+                        enemy.die();
+                        eggs.push(new Egg(enemy.x, enemy.y + 10, true));
+                        score += 100;
+                        updateStats();
+                    } else if (eY < pY - 5) {
+                        player.die();
+                    } else {
+                        let bounce = 5;
+                        let dir = dx > 0 ? 1 : -1;
+                        player.vx = dir * bounce;
+                        enemy.vx = -dir * bounce;
+                        playSfx('bounce');
+                    }
+                }
+            }
+
+            // Update Eggs (Hatching & Pickup)
+            for (let i = eggs.length - 1; i >= 0; i--) {
+                const egg = eggs[i];
+                egg.update(platforms);
+
+                if (egg.isHatching) {
+                    spawnEnemy(egg.x, egg.y, true);
+                    egg.destroy();
+                    eggs.splice(i, 1);
+                    continue;
+                }
+
+                let dx = getWrappedDist(player.x, egg.x);
+                let dy = player.y - egg.y;
+                if (Math.sqrt(dx * dx + dy * dy) < 30 && player.eggsCarried < 3) {
+                    const hadNoEggs = player.eggsCarried === 0;
+                    player.eggsCarried++;
+                    // If standing on a platform or nest when picking up the first egg, lift slightly so it sits cleanly on top
+                    if (hadNoEggs && player.onGround) {
+                        const supportY = player.onNest ? nest.y : (player.restingPlatform ? player.restingPlatform.y : player.y);
+                        player.y = supportY - player.getLandingHalfHeight();
+                        player.sync3D();
+                    }
+                    egg.destroy();
+                    eggs.splice(i, 1);
+                    score += 50;
+                    playSfx('egg');
+                    updateStats();
+                }
+            }
+
+            updateEffects();
+            updateClouds(getWrappedDist(cameraCenterX, prevCamX));
+            updateHorizonIslands(getWrappedDist(cameraCenterX, prevCamX));
+            updateWater(clockTime);
+            checkRoundEnd();
+        }
+
+        function render3D() {
+            let shakeX = 0, shakeY = 0;
+            if (screenShake > 0.01) {
+                shakeX = (Math.random() - 0.5) * screenShake * 2.2;
+                shakeY = (Math.random() - 0.5) * screenShake * 2.2;
+                screenShake *= 0.86;
+            } else {
+                screenShake = 0;
+            }
+
+            const swayY = player && !player.dead ? to3DY(player.y) * 0.04 : 0;
+            const targetCamY = ISO_CAM_Y + swayY;
+            camera.position.x = shakeX;
+            camera.position.y += (targetCamY - camera.position.y) * 0.08 + shakeY * 0.25;
+            const currentSway = camera.position.y - ISO_CAM_Y;
+            camera.lookAt(shakeX * 0.4, ISO_LOOK_Y + currentSway + shakeY * 0.25, 0);
+
+            renderer.render(scene, camera);
+        }
+
+        function gameLoop() {
+            update();
+            render3D();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // =========================================================================
+        // CONTROLS (KEYBOARD, MOUSE, MOBILE TAP & RELATIVE TILT)
+        // =========================================================================
+
+        function quitToStart() {
+            gameOver = true;
+            saveHighScore();
+            boot();
+        }
+
+        function triggerGameOver() {
+            gameOver = true;
+            lives = 0;
+            saveHighScore();
+            renderLivesHUD();
+            overlay.style.display = 'block';
+            overlayTitle.textContent = "GAME OVER";
+            overlayTitle.style.color = "#ff3333";
+
+            if (score >= highScore && score > 0) {
+                overlayMsg.textContent = `NEW HIGH SCORE: ${score}`;
+            } else {
+                overlayMsg.textContent = `SCORE: ${score}`;
+            }
+
+            if (isMobileDevice) {
+                mobileControls.style.display = 'none';
+            }
+            updateControlsHintVisibility();
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            pauseDisplay.style.display = isPaused ? 'block' : 'none';
+            updateControlsHintVisibility();
+        }
+
+        window.addEventListener('keydown', e => {
+            const code = e.code;
+            const key = e.key.toLowerCase();
+
+            if (code === 'ArrowLeft' || key === 'a') keys.left = true;
+            if (code === 'ArrowRight' || key === 'd') keys.right = true;
+
+            if ((code === 'Space' || key === ' ' || code === 'ArrowUp' || key === 'w' || e.shiftKey) && !keys.space) {
+                e.preventDefault();
+                if (gameStarted && player && !isPaused && !gameOver) player.flap();
+                keys.space = true;
+            }
+
+            if (key === 'q') quitToStart();
+            if (key === 'p' && gameStarted && !gameOver) togglePause();
+        });
+
+        window.addEventListener('keyup', e => {
+            const code = e.code;
+            const key = e.key.toLowerCase();
+            if (code === 'ArrowLeft' || key === 'a') keys.left = false;
+            if (code === 'ArrowRight' || key === 'd') keys.right = false;
+            if (code === 'Space' || key === ' ' || code === 'ArrowUp' || key === 'w' || !e.shiftKey) keys.space = false;
+        });
+
+        canvasContainer.addEventListener('mousedown', () => {
+            if (gameStarted && player && !isPaused && !gameOver) player.flap();
+        });
+
+        canvasContainer.addEventListener('touchstart', (e) => {
+            if (!gameStarted || isPaused || gameOver) return;
+            e.preventDefault();
+            if (player) player.flap();
+        }, { passive: false });
+
+        canvasContainer.addEventListener('mousemove', (e) => {
+            if (!gameStarted || isPaused || gameOver) return;
+            if (Math.abs(e.movementX) > 2) {
+                if (e.movementX < 0) {
+                    keys.left = true;
+                    keys.right = false;
+                } else {
+                    keys.right = true;
+                    keys.left = false;
+                }
+                if (mouseMoveTimer) clearTimeout(mouseMoveTimer);
+                mouseMoveTimer = setTimeout(() => {
+                    keys.left = false;
+                    keys.right = false;
+                }, 100);
+            }
+        });
+
+        function handleOrientation(event) {
+            if (!gameStarted || isPaused || gameOver) return;
+            if (event.gamma === null || event.beta === null) return;
+
+            let rawTilt = 0;
+            let orientation = (window.screen && window.screen.orientation && window.screen.orientation.type) || window.orientation || 0;
+
+            if (orientation === 90 || orientation === 'landscape-primary') {
+                rawTilt = event.beta;
+            } else if (orientation === -90 || orientation === 'landscape-secondary') {
+                rawTilt = -event.beta;
+            } else {
+                rawTilt = event.gamma;
+            }
+
+            if (baselineTilt === null) {
+                baselineTilt = rawTilt;
+            }
+
+            let relativeTilt = rawTilt - baselineTilt;
+            if (relativeTilt > 180) relativeTilt -= 360;
+            if (relativeTilt < -180) relativeTilt += 360;
+
+            if (relativeTilt > 1) {
+                keys.right = true;
+                keys.left = false;
+            } else if (relativeTilt < -1) {
+                keys.left = true;
+                keys.right = false;
+            } else {
+                keys.left = false;
+                keys.right = false;
+            }
+        }
+
+        const btnQuit = document.getElementById('m-quit');
+        const btnPause = document.getElementById('m-pause');
+        const addTouch = (elem, startFn) => {
+            elem.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); startFn(); }, { passive: false });
+        };
+        addTouch(btnQuit, () => quitToStart());
+        addTouch(btnPause, () => { if (gameStarted && !gameOver) togglePause(); });
+
+        const initGameWithSensors = () => {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission()
+                    .then(response => {
+                        if (response === 'granted') {
+                            window.addEventListener('deviceorientation', handleOrientation);
+                        }
+                        startGame();
+                    })
+                    .catch(() => startGame());
+            } else {
+                window.addEventListener('deviceorientation', handleOrientation);
+                startGame();
+            }
+        };
+
+        startBtn.addEventListener('click', () => initGameWithSensors());
+        startBtn.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            initGameWithSensors();
+        }, { passive: false });
+
+        const startOver = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            startGame();
+        };
+        btnInsertCoin.addEventListener('click', startOver);
+        btnInsertCoin.addEventListener('touchstart', startOver, { passive: false });
+
+        // Initialize Three.js and start loop on window load
+        window.onload = function () {
+            initThree();
+            boot();
+            gameLoop();
+        };
+    </script>
+</body>
+</html>

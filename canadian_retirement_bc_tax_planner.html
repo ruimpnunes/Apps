@@ -1,0 +1,2512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Canadian Retirement &amp; BC Tax Planner</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Custom slim scrollbars for dense workspace */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Print / PDF Export Styles */
+    #printReport { display: none; }
+    @media print {
+      body { background: #ffffff !important; margin: 0; padding: 0; }
+      #appShell, #pdfModal, #variationsModal, #toastBox { display: none !important; }
+      #printReport { display: block !important; width: 100%; }
+      .print-section { break-inside: avoid; page-break-inside: avoid; margin-bottom: 14px; }
+      .print-table-wrap { break-inside: auto; }
+      .print-table-wrap tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="antialiased text-slate-800 selection:bg-emerald-100 selection:text-emerald-900">
+
+  <!-- MAIN APPLICATION SHELL -->
+  <div id="appShell" class="min-h-screen flex flex-col">
+
+    <!-- STICKY COMPACT HEADER & KPI BAR -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2 shadow-sm">
+      <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-2">
+        <!-- Brand & Status Badges -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs shadow-sm">CA</span>
+            <div>
+              <h1 class="text-sm font-bold text-slate-900 leading-tight">BC Retirement Lab</h1>
+              <p class="text-[10px] text-slate-500 leading-none">2026 Canadian &amp; BC Tax Engine</p>
+            </div>
+          </div>
+          <span id="saveStatus" class="hidden sm:inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+            ● Saved locally
+          </span>
+          <span id="activeVarHeaderBadge" class="hidden inline-flex items-center gap-1 text-[10.5px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full max-w-[200px] truncate" title="Currently active plan variation">
+            ★ <span id="activeVarHeaderName" class="truncate"></span>
+          </span>
+        </div>
+
+        <!-- Compact At-A-Glance KPIs -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[115px]">
+            <div class="text-[9.5px] uppercase tracking-wider text-slate-500 font-semibold">Portfolio @ <span id="kpiRetAgeLbl">65</span></div>
+            <div id="kpiRetTotal" class="text-xs sm:text-sm font-bold text-slate-900">$0</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[115px]">
+            <div class="text-[9.5px] uppercase tracking-wider text-slate-500 font-semibold">MC Success (1k)</div>
+            <div id="kpiMcSuccess" class="text-xs sm:text-sm font-bold text-emerald-600">--%</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[115px]">
+            <div class="text-[9.5px] uppercase tracking-wider text-slate-500 font-semibold">Median @ <span id="kpiEndAgeLbl">90</span></div>
+            <div id="kpiMedEnd" class="text-xs sm:text-sm font-bold text-slate-900">$0</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 min-w-[130px]">
+            <div class="text-[9.5px] uppercase tracking-wider text-slate-500 font-semibold">Avg Tax / Clawback</div>
+            <div id="kpiTaxInfo" class="text-xs sm:text-sm font-bold text-slate-900">0% / $0</div>
+          </div>
+        </div>
+
+        <!-- Action Toolbar -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="btnOpenVariations" class="inline-flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+            ★ Variations <span id="varCountBadge" class="bg-indigo-600 text-white text-[9.5px] px-1.5 py-0.2 rounded-full">0</span>
+          </button>
+          <button type="button" id="btnOpenPdf" class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg shadow-sm transition cursor-pointer">
+            ⎙ PDF
+          </button>
+          <button type="button" id="btnExportJson" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold px-2 py-1.5 rounded-lg transition cursor-pointer" title="Export plan to JSON">
+            ↓ Export
+          </button>
+          <button type="button" id="btnImportJson" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[11px] font-semibold px-2 py-1.5 rounded-lg transition cursor-pointer" title="Import plan from JSON">
+            ↑ Import
+          </button>
+          <input type="file" id="fileImportJson" accept=".json" class="hidden">
+          <button type="button" id="btnReset" class="bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 text-[11px] font-semibold px-2 py-1.5 rounded-lg transition cursor-pointer" title="Reset to generic defaults">
+            Reset
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT GRID -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 grid grid-cols-1 lg:grid-cols-12 gap-3">
+
+      <!-- LEFT COLUMN: COMPACT INPUT TABS (4 cols on lg) -->
+      <section class="lg:col-span-4 xl:col-span-4 bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col overflow-hidden lg:max-h-[calc(100vh-84px)]">
+        <!-- Navigation Tabs -->
+        <nav class="grid grid-cols-6 bg-slate-100/80 border-b border-slate-200 p-1 gap-1 text-[10.5px] font-semibold">
+          <button type="button" data-tab="core" class="tab-btn py-1.5 rounded-md bg-white text-emerald-700 shadow-sm cursor-pointer">Core</button>
+          <button type="button" data-tab="accounts" class="tab-btn py-1.5 rounded-md text-slate-600 hover:bg-white/60 cursor-pointer">Accounts</button>
+          <button type="button" data-tab="spending" class="tab-btn py-1.5 rounded-md text-slate-600 hover:bg-white/60 cursor-pointer">Spending</button>
+          <button type="button" data-tab="gov" class="tab-btn py-1.5 rounded-md text-slate-600 hover:bg-white/60 cursor-pointer">CPP/OAS</button>
+          <button type="button" data-tab="mortgage" class="tab-btn py-1.5 rounded-md text-slate-600 hover:bg-white/60 cursor-pointer">Mortgage</button>
+          <button type="button" data-tab="cfp" class="tab-btn py-1.5 rounded-md text-slate-600 hover:bg-white/60 cursor-pointer">CFP+</button>
+        </nav>
+
+        <!-- Scrollable Tab Content Area -->
+        <div class="p-3 overflow-y-auto flex-1 space-y-3 text-xs">
+
+          <!-- TAB 1: CORE SETTINGS -->
+          <div id="tab-core" class="tab-panel space-y-2.5">
+            <!-- Spouse Names -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-slate-700">Household Profiles</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] font-medium text-slate-500 block">Spouse 1 Name</label>
+                  <input type="text" id="inNameMe" value="Partner 1" class="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-medium focus:ring-1 focus:ring-emerald-500 outline-none">
+                </div>
+                <div>
+                  <label class="text-[10px] font-medium text-slate-500 block">Spouse 2 Name</label>
+                  <input type="text" id="inNameSpouse" value="Partner 2" class="w-full bg-white border border-slate-300 rounded-md px-2 py-1 text-xs font-medium focus:ring-1 focus:ring-emerald-500 outline-none">
+                </div>
+              </div>
+
+              <!-- Ages & Retirement Ages -->
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="bg-white p-2 rounded-md border border-slate-200">
+                  <div class="text-[10px] font-bold text-emerald-700 mb-1 lbl-me">Partner 1</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label class="text-[9.5px] text-slate-500 block">Cur Age</label>
+                      <input type="number" id="inAgeMe" value="55" min="30" max="85" step="0.5" class="w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-1 text-xs font-semibold">
+                    </div>
+                    <div>
+                      <label class="text-[9.5px] text-slate-500 block">Retire</label>
+                      <input type="number" id="inRetireAge" value="65" min="40" max="85" class="w-full bg-emerald-50 border border-emerald-300 rounded px-1.5 py-1 text-xs font-bold text-emerald-900">
+                    </div>
+                  </div>
+                </div>
+                <div class="bg-white p-2 rounded-md border border-slate-200">
+                  <div class="text-[10px] font-bold text-indigo-700 mb-1 lbl-spouse">Partner 2</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label class="text-[9.5px] text-slate-500 block">Cur Age</label>
+                      <input type="number" id="inAgeSpouse" value="55" min="30" max="85" step="0.5" class="w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-1 text-xs font-semibold">
+                    </div>
+                    <div>
+                      <label class="text-[9.5px] text-slate-500 block">Retire</label>
+                      <input type="number" id="inRetireAgeSpouse" value="65" min="40" max="85" class="w-full bg-indigo-50 border border-indigo-300 rounded px-1.5 py-1 text-xs font-bold text-indigo-900">
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 pt-1">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Plan End Age</label>
+                  <input type="number" id="inEndAge" value="90" min="75" max="105" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Real Return %</label>
+                  <input type="number" id="inReturn" value="4.0" step="0.1" min="0" max="12" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Volatility SD %</label>
+                  <input type="number" id="inVol" value="9.0" step="0.5" min="0" max="25" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Fees / MER Drag %</label>
+                  <input type="number" id="inMer" value="0.25" step="0.05" min="0" max="3" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Unreg ACB % (Cost Base)</label>
+                  <input type="number" id="inAcbPct" value="60" step="5" min="0" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold" title="Percentage of Unregistered balance that is original principal (not taxable capital gain)">
+                </div>
+              </div>
+            </div>
+
+            <!-- Withdrawal & Tax Strategy -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-slate-700">Withdrawal, RRIF &amp; Risk Controls</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Withdrawal Order</label>
+                  <select id="inDrawOrder" class="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-medium">
+                    <option value="unreg_first">Unreg → RRIF → TFSA</option>
+                    <option value="rrsp_meltdown">RRSP Meltdown → Unreg → TFSA</option>
+                    <option value="proportional">Proportional (Tax Smooth)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">RRIF Convert Age</label>
+                  <input type="number" id="inRrifAge" value="65" min="60" max="71" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Spending Strategy</label>
+                  <select id="inSpendRule" class="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-medium">
+                    <option value="fixed">Fixed Real Target</option>
+                    <option value="guardrails">Guardrails (±10% Dynamic)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Sequence Stress Test</label>
+                  <select id="inStressTest" class="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-[11px] font-medium">
+                    <option value="none">None (Normal)</option>
+                    <option value="crash_y1">-25% Crash Year 1</option>
+                    <option value="lost_5y">5-Yr Lost Half-Decade (0%)</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input type="checkbox" id="inPensionSplit" checked class="rounded accent-emerald-600">
+                <span class="text-[11px] font-medium text-slate-700">Enable 65+ RRIF Pension Income Splitting (BC/Fed)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- TAB 2: ACCOUNTS (UP TO 12 PER TYPE + CREDIT CARDS) -->
+          <div id="tab-accounts" class="tab-panel hidden space-y-2.5">
+            <!-- Account Category Pills -->
+            <div class="flex flex-wrap gap-1">
+              <button type="button" data-acctype="RRSP" class="acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-emerald-600 text-white cursor-pointer">RRSP</button>
+              <button type="button" data-acctype="TFSA" class="acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">TFSA</button>
+              <button type="button" data-acctype="UNREG" class="acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Unreg/Sav</button>
+              <button type="button" data-acctype="CHECKING" class="acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">Checking</button>
+              <button type="button" data-acctype="DPSP" class="acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer">DPSP</button>
+              <button type="button" data-acctype="CC" class="acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer">Credit Cards</button>
+            </div>
+
+            <!-- Active Account Type Header -->
+            <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200">
+              <div>
+                <span id="accTypeTitle" class="text-[11px] font-bold text-slate-800">RRSP Accounts</span>
+                <span id="accTypeCount" class="text-[10px] text-slate-500 ml-1">(0/12)</span>
+              </div>
+              <button type="button" id="btnAddAccount" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold px-2 py-0.5 rounded-md cursor-pointer">+ Add (Max 12)</button>
+            </div>
+
+            <!-- Dynamic Account Rows Container -->
+            <div id="accountsListContainer" class="space-y-1.5"></div>
+
+            <!-- All Buckets Summary Card -->
+            <div id="allBucketsSummary" class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-1 text-[11px]"></div>
+          </div>
+
+          <!-- TAB 3: SPENDING PHASES & MAJOR PURCHASES -->
+          <div id="tab-spending" class="tab-panel hidden space-y-2.5">
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-slate-700">Base Lifestyle Spending (After-Tax)</span>
+                <span class="text-[10px] text-slate-400">2026 Real $</span>
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-500 block">Target Net Annual Income ($/yr)</label>
+                <input type="number" id="inBaseSpend" value="85000" step="2500" min="20000" max="500000" class="w-full bg-white border border-emerald-300 rounded-md px-2.5 py-1.5 text-sm font-bold text-emerald-900">
+              </div>
+
+              <!-- Go-Go / Slow-Go / No-Go -->
+              <div class="pt-1 border-t border-slate-200 space-y-1.5">
+                <div class="text-[10.5px] font-bold text-slate-700">Retirement Spending Phases</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <div class="bg-white p-1.5 rounded border border-slate-200">
+                    <div class="text-[9.5px] font-bold text-emerald-700">Go-Go</div>
+                    <label class="text-[9px] text-slate-400 block">Until Age</label>
+                    <input type="number" id="inGogoEnd" value="75" min="60" max="90" class="w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-semibold mb-1">
+                    <label class="text-[9px] text-slate-400 block">% of Base</label>
+                    <input type="number" id="inGogoPct" value="105" min="50" max="150" class="w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-semibold">
+                  </div>
+                  <div class="bg-white p-1.5 rounded border border-slate-200">
+                    <div class="text-[9.5px] font-bold text-amber-700">Slow-Go</div>
+                    <label class="text-[9px] text-slate-400 block">Until Age</label>
+                    <input type="number" id="inSlowgoEnd" value="85" min="65" max="95" class="w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-semibold mb-1">
+                    <label class="text-[9px] text-slate-400 block">% of Base</label>
+                    <input type="number" id="inSlowgoPct" value="95" min="50" max="150" class="w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-semibold">
+                  </div>
+                  <div class="bg-white p-1.5 rounded border border-slate-200">
+                    <div class="text-[9.5px] font-bold text-slate-600">No-Go</div>
+                    <div class="text-[9px] text-slate-400 mt-1 mb-2.5">After Slow-Go</div>
+                    <label class="text-[9px] text-slate-400 block">% of Base</label>
+                    <input type="number" id="inNogoPct" value="85" min="40" max="150" class="w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-semibold">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Optional Periodic / One-Time Major Purchases (Up to 5) -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-slate-700">Major Purchases (<span id="cntMajorPurchases">0</span>/5)</span>
+                <button type="button" id="btnAddPurchase" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold px-2 py-0.5 rounded-md cursor-pointer">+ Add (Max 5)</button>
+              </div>
+              <p class="text-[10px] text-slate-500 leading-snug">Add up to 5 repeating (e.g., car every 5 yrs) or one-time (e.g., trip, reno at a specific age) after-tax expenditures.</p>
+              <div id="majorPurchasesContainer" class="space-y-1.5"></div>
+            </div>
+          </div>
+
+          <!-- TAB 4: CPP & OAS TIMING -->
+          <div id="tab-gov" class="tab-panel hidden space-y-2.5">
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-emerald-700 lbl-me">Partner 1 — CPP &amp; OAS</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">CPP % of Max (2026)</label>
+                  <input type="number" id="inCppMePct" value="75" min="0" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">CPP Start Age (60–70)</label>
+                  <input type="number" id="inCppMeAge" value="65" min="60" max="70" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">OAS % of Full</label>
+                  <input type="number" id="inOasMePct" value="100" min="0" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">OAS Start Age (65–70)</label>
+                  <input type="number" id="inOasMeAge" value="65" min="65" max="70" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+              <div id="govPreviewMe" class="text-[10px] text-slate-600 bg-white px-2 py-1 rounded border border-slate-200"></div>
+            </div>
+
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-indigo-700 lbl-spouse">Partner 2 — CPP &amp; OAS</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">CPP % of Max (2026)</label>
+                  <input type="number" id="inCppSpPct" value="75" min="0" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">CPP Start Age (60–70)</label>
+                  <input type="number" id="inCppSpAge" value="65" min="60" max="70" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">OAS % of Full</label>
+                  <input type="number" id="inOasSpPct" value="100" min="0" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">OAS Start Age (65–70)</label>
+                  <input type="number" id="inOasSpAge" value="65" min="65" max="70" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+              <div id="govPreviewSp" class="text-[10px] text-slate-600 bg-white px-2 py-1 rounded border border-slate-200"></div>
+            </div>
+            <p class="text-[10px] text-slate-500 px-1">Includes CPP early reduction (-0.6%/mo), deferral (+0.7%/mo), OAS deferral (+0.6%/mo), OAS +10% age-75 bump, and $95,323 clawback threshold.</p>
+          </div>
+
+          <!-- TAB 5: MORTGAGE -->
+          <div id="tab-mortgage" class="tab-panel hidden space-y-2.5">
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-slate-700">Primary Residence Mortgage</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Current Balance ($)</label>
+                  <input type="number" id="inMortBal" value="200000" step="5000" min="0" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Interest Rate (%)</label>
+                  <input type="number" id="inMortRate" value="4.5" step="0.1" min="0" max="15" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Amortization (Yrs)</label>
+                  <input type="number" id="inMortAmort" value="15" min="1" max="30" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Extra Paydown ($/yr)</label>
+                  <input type="number" id="inMortExtra" value="0" step="1000" min="0" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+              <div>
+                <label class="text-[10px] text-slate-500 block">Payoff Strategy</label>
+                <select id="inMortStrategy" class="w-full bg-white border border-slate-300 rounded px-2 py-1.5 text-xs font-medium">
+                  <option value="normal">Normal Schedule (Keep Amortization)</option>
+                  <option value="lump_retire">Lump Sum Payoff at Retirement (from Unreg/Chk)</option>
+                  <option value="lump_65">Lump Sum Payoff at Age 65 (from Unreg/Chk)</option>
+                  <option value="gradual">Redirect Working Unreg Savings to Mortgage</option>
+                </select>
+              </div>
+              <div id="mortSummaryBox" class="bg-white p-2 rounded border border-slate-200 text-[11px] text-slate-700 space-y-0.5"></div>
+            </div>
+          </div>
+
+          <!-- TAB 6: CFP+ ADVANCED PLANNING -->
+          <div id="tab-cfp" class="tab-panel hidden space-y-2.5">
+            <!-- Bridge / Part-Time Income -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-slate-700">Bridge / Part-Time / Working Spouse Income</div>
+              <div class="grid grid-cols-3 gap-1.5">
+                <div>
+                  <label class="text-[9.5px] text-slate-500 block">Gross $/yr</label>
+                  <input type="number" id="inBridgeInc" value="0" step="2500" min="0" class="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[9.5px] text-slate-500 block">Start Age</label>
+                  <input type="number" id="inBridgeStart" value="62" min="45" max="85" class="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[9.5px] text-slate-500 block">End Age</label>
+                  <input type="number" id="inBridgeEnd" value="65" min="45" max="85" class="w-full bg-white border border-slate-300 rounded px-1.5 py-1 text-xs font-semibold">
+                </div>
+              </div>
+            </div>
+
+            <!-- One-Time Windfall -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <div class="text-[11px] font-bold text-slate-700">One-Time Windfall (Downsizing / Buyout)</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">After-Tax Amount ($)</label>
+                  <input type="number" id="inWindfallAmt" value="0" step="10000" min="0" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Received at Age</label>
+                  <input type="number" id="inWindfallAge" value="75" min="50" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+            </div>
+
+            <!-- Late-Life Healthcare / LTC Reserve -->
+            <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-2">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="inEnableLtc" class="rounded accent-emerald-600">
+                <span class="text-[11px] font-bold text-slate-700">Late-Life Healthcare / LTC Reserve</span>
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Start Age</label>
+                  <input type="number" id="inLtcAge" value="85" min="70" max="100" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+                <div>
+                  <label class="text-[10px] text-slate-500 block">Extra Net $/yr</label>
+                  <input type="number" id="inLtcCost" value="25000" step="5000" min="0" class="w-full bg-white border border-slate-300 rounded px-2 py-1 text-xs font-semibold">
+                </div>
+              </div>
+            </div>
+
+            <!-- Final CRA Estate Tax Estimate -->
+            <div class="bg-amber-50/70 p-2.5 rounded-lg border border-amber-200 space-y-1">
+              <div class="text-[11px] font-bold text-amber-900">Final CRA Estate Tax (Deemed Disposition)</div>
+              <p class="text-[10px] text-amber-800 leading-snug">Estimated BC/Fed terminal tax on remaining RRIF &amp; Unregistered gains at Plan End Age:</p>
+              <div id="cfpEstateTaxVal" class="text-sm font-bold text-amber-900 pt-0.5">$0</div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: CHARTS, LEDGER & TIMING STRIP (8 cols on lg) -->
+      <section class="lg:col-span-8 xl:col-span-8 flex flex-col gap-3">
+
+        <!-- Main Visualization Card -->
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm flex flex-col flex-1 min-h-[430px] overflow-hidden">
+          <!-- Chart Sub-Tabs -->
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200 bg-slate-50/60">
+            <div class="flex flex-wrap gap-1 text-[11px] font-semibold">
+              <button type="button" data-view="mc" class="view-btn px-2.5 py-1 rounded-md bg-emerald-600 text-white shadow-sm cursor-pointer">Monte Carlo Fan</button>
+              <button type="button" data-view="cashflow" class="view-btn px-2.5 py-1 rounded-md text-slate-600 hover:bg-slate-200/70 cursor-pointer">Cash Flow</button>
+              <button type="button" data-view="buckets" class="view-btn px-2.5 py-1 rounded-md text-slate-600 hover:bg-slate-200/70 cursor-pointer">Account Buckets</button>
+              <button type="button" data-view="taxes" class="view-btn px-2.5 py-1 rounded-md text-slate-600 hover:bg-slate-200/70 cursor-pointer">BC / Fed Taxes</button>
+              <button type="button" data-view="ledger" class="view-btn px-2.5 py-1 rounded-md text-slate-600 hover:bg-slate-200/70 cursor-pointer">Year-by-Year</button>
+            </div>
+            <div id="chartSubtitle" class="text-[10.5px] text-slate-500 font-medium">1,000 Stochastic Runs • 2026 Real Dollars</div>
+          </div>
+
+          <!-- Chart Canvas Container -->
+          <div id="chartWrap" class="relative flex-1 p-3 min-h-[360px]">
+            <canvas id="mainChart"></canvas>
+          </div>
+
+          <!-- Year-by-Year Ledger Table Container -->
+          <div id="ledgerWrap" class="hidden flex-1 overflow-auto max-h-[420px]">
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead class="sticky top-0 bg-slate-100 text-slate-600 uppercase text-[9.5px] font-bold border-b border-slate-200">
+                <tr>
+                  <th class="px-2 py-1.5">Age</th>
+                  <th class="px-2 py-1.5">Phase</th>
+                  <th class="px-2 py-1.5 text-right">Start Bal</th>
+                  <th class="px-2 py-1.5 text-right">Gov Inc</th>
+                  <th class="px-2 py-1.5 text-right">RRIF Draw</th>
+                  <th class="px-2 py-1.5 text-right">Unreg/TFSA</th>
+                  <th class="px-2 py-1.5 text-right">Debt Pmt</th>
+                  <th class="px-2 py-1.5 text-right">Tax+Claw</th>
+                  <th class="px-2 py-1.5 text-right">Net Spend</th>
+                  <th class="px-2 py-1.5 text-right">End Bal</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Bottom Retirement Timing Comparison Strip -->
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-3">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs font-bold text-slate-800">Retirement Timing Quick-Compare <span class="font-normal text-slate-500">(Click any card to apply)</span></h2>
+            <span class="text-[10px] text-slate-400">250-run MC check per age</span>
+          </div>
+          <div id="timingStrip" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        </div>
+
+      </section>
+    </main>
+  </div>
+
+  <!-- SELECTIVE PDF EXPORT MODAL -->
+  <div id="pdfModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-md w-full overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-900">Export Plan Report to PDF</h3>
+        <button type="button" id="btnClosePdf" class="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <p class="text-slate-600">Select which sub-tabs and charts to include in your printable PDF report:</p>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div class="text-[10.5px] font-bold uppercase text-emerald-700">Input Sub-Tabs</div>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-emerald-600" value="core" checked> Core Profile</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-emerald-600" value="accounts" checked> Accounts &amp; CC</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-emerald-600" value="spending" checked> Spending &amp; Purchases</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-emerald-600" value="gov" checked> CPP / OAS</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-emerald-600" value="mortgage" checked> Mortgage</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-emerald-600" value="cfp" checked> CFP+ &amp; Estate</label>
+          </div>
+          <div class="space-y-1.5 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <div class="text-[10.5px] font-bold uppercase text-indigo-700">Charts &amp; Outputs</div>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-indigo-600" value="chart_mc" checked> Monte Carlo Fan</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-indigo-600" value="chart_cashflow" checked> Cash Flow Chart</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-indigo-600" value="chart_buckets" checked> Account Buckets</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-indigo-600" value="chart_taxes"> BC / Fed Taxes</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-indigo-600" value="timing" checked> Timing Comparison</label>
+            <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="pdf-opt accent-indigo-600" value="ledger"> Year-by-Year Table</label>
+          </div>
+        </div>
+        <div class="flex items-center justify-between pt-2 border-t border-slate-200">
+          <div class="space-x-2">
+            <button type="button" id="btnPdfAll" class="text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer">Select All</button>
+            <button type="button" id="btnPdfNone" class="text-[11px] font-semibold text-slate-500 hover:underline cursor-pointer">Clear</button>
+          </div>
+          <button type="button" id="btnRunPdfExport" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-1.5 rounded-lg shadow-sm cursor-pointer">Generate PDF</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAVED VARIATIONS MODAL -->
+  <div id="variationsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-sm font-bold text-slate-900">Saved Plan Variations</h3>
+        <button type="button" id="btnCloseVariations" class="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <!-- Create / Duplicate Variation Form -->
+        <div class="bg-indigo-50/70 p-3 rounded-lg border border-indigo-200 space-y-2">
+          <div class="text-[11px] font-bold text-indigo-900">Save Current Plan or Duplicate a Base Variation</div>
+          <div class="flex gap-2">
+            <input type="text" id="inVarName" placeholder="e.g., Retire 62 + Pay Off Mortgage" class="flex-1 bg-white border border-indigo-300 rounded-md px-2.5 py-1.5 text-xs font-medium outline-none focus:ring-1 focus:ring-indigo-500">
+            <button type="button" id="btnSaveVariation" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3 py-1.5 rounded-md cursor-pointer">Save</button>
+          </div>
+          <label class="flex items-center gap-2 cursor-pointer pt-0.5">
+            <input type="checkbox" id="inVarDuplicateCheck" class="rounded accent-indigo-600">
+            <span class="text-[11px] font-medium text-indigo-900">Duplicate a saved variation to start as a base</span>
+          </label>
+          <div id="varDuplicateSelectWrap" class="hidden">
+            <select id="inVarDuplicateSource" class="w-full bg-white border border-indigo-300 rounded-md px-2 py-1 text-xs font-medium"></select>
+          </div>
+        </div>
+
+        <!-- Existing Saved Variations List -->
+        <div class="space-y-1.5 max-h-[260px] overflow-y-auto" id="variationsListContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HIDDEN PRINT REPORT CONTAINER -->
+  <div id="printReport" class="p-6 max-w-4xl mx-auto text-slate-900 space-y-4"></div>
+
+  <!-- NON-INTRUSIVE TOAST NOTIFICATION -->
+  <div id="toastBox" class="fixed bottom-4 right-4 z-50 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div id="toastMsg" class="bg-slate-900 text-white text-xs font-semibold px-3.5 py-2 rounded-lg shadow-lg"></div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       SECTION 1: 2026 CANADIAN FEDERAL & BRITISH COLUMBIA TAX ENGINE
+       ========================================================================= */
+    const CONSTANTS_2026 = {
+      currentYear: 2026,
+      cppMaxAt65: 18091,
+      oasMaxAt65: 8908,
+      oasClawbackStart: 95323,
+      oasClawbackRate: 0.15,
+      fedBpa: 16452,
+      bcBpa: 12932,
+      fedAgeCreditMax: 9028,
+      fedAgeCreditThresh: 45522,
+      bcAgeCreditMax: 5799,
+      bcAgeCreditThresh: 43169,
+      fedPensionCredit: 2000,
+      bcPensionCredit: 1000,
+      fedBrackets: [
+        [58523, 0.14],
+        [117045, 0.205],
+        [181440, 0.26],
+        [258482, 0.29],
+        [Infinity, 0.33]
+      ],
+      bcBrackets: [
+        [50363, 0.0506],
+        [100728, 0.077],
+        [115648, 0.105],
+        [140430, 0.1229],
+        [190405, 0.147],
+        [265545, 0.168],
+        [Infinity, 0.205]
+      ]
+    };
+
+    // Mandatory Canadian RRIF minimum withdrawal factors by age
+    function getRrifMinFactor(age) {
+      const a = Math.floor(age);
+      if (a < 71) return 1 / Math.max(1, 90 - a);
+      const table = {
+        71: 0.0528, 72: 0.0540, 73: 0.0553, 74: 0.0567, 75: 0.0582,
+        76: 0.0598, 77: 0.0617, 78: 0.0636, 79: 0.0658, 80: 0.0682,
+        81: 0.0708, 82: 0.0738, 83: 0.0771, 84: 0.0808, 85: 0.0851,
+        86: 0.0899, 87: 0.0955, 88: 0.1021, 89: 0.1099, 90: 0.1192,
+        91: 0.1306, 92: 0.1449, 93: 0.1634, 94: 0.1879
+      };
+      return a >= 95 ? 0.20 : (table[a] || 0.0528);
+    }
+
+    // Progressive bracket calculator
+    function calcBrackets(income, brackets) {
+      let tax = 0, prev = 0;
+      for (const [limit, rate] of brackets) {
+        if (income <= prev) break;
+        const slice = Math.min(income, limit) - prev;
+        tax += slice * rate;
+        prev = limit;
+      }
+      return tax;
+    }
+
+    // Individual 2026 Federal + BC Income Tax & OAS Clawback
+    function calcIndividualTax(taxableIncome, age, eligiblePension, oasReceived) {
+      const inc = Math.max(0, taxableIncome);
+      let fedTax = calcBrackets(inc, CONSTANTS_2026.fedBrackets);
+      let bcTax = calcBrackets(inc, CONSTANTS_2026.bcBrackets);
+
+      // Non-refundable credits (Basic Personal, Age 65+, Pension 65+)
+      let fedCredits = CONSTANTS_2026.fedBpa;
+      let bcCredits = CONSTANTS_2026.bcBpa;
+
+      if (age >= 65) {
+        const fedAge = Math.max(0, CONSTANTS_2026.fedAgeCreditMax - Math.max(0, inc - CONSTANTS_2026.fedAgeCreditThresh) * 0.15);
+        const bcAge = Math.max(0, CONSTANTS_2026.bcAgeCreditMax - Math.max(0, inc - CONSTANTS_2026.bcAgeCreditThresh) * 0.15);
+        fedCredits += fedAge + Math.min(eligiblePension, CONSTANTS_2026.fedPensionCredit);
+        bcCredits += bcAge + Math.min(eligiblePension, CONSTANTS_2026.bcPensionCredit);
+      }
+
+      fedTax = Math.max(0, fedTax - fedCredits * 0.14);
+      bcTax = Math.max(0, bcTax - bcCredits * 0.0506);
+
+      // OAS Recovery Tax (Clawback)
+      const clawback = oasReceived > 0
+        ? Math.min(oasReceived, Math.max(0, inc - CONSTANTS_2026.oasClawbackStart) * CONSTANTS_2026.oasClawbackRate)
+        : 0;
+
+      return { tax: fedTax + bcTax, clawback, total: fedTax + bcTax + clawback };
+    }
+
+    // Couple tax engine with optional 65+ RRIF pension income splitting
+    function calcCoupleTax(incMe, incSp, ageMe, ageSp, rrifMe, rrifSp, oasMe, oasSp, allowSplit) {
+      let tMe = incMe, tSp = incSp;
+      let pMe = ageMe >= 65 ? rrifMe : 0;
+      let pSp = ageSp >= 65 ? rrifSp : 0;
+
+      if (allowSplit) {
+        // Optimize up to 50% of eligible 65+ RRIF income split toward the lower-income spouse
+        if (ageMe >= 65 && rrifMe > 0 && tMe > tSp) {
+          const shift = Math.min(rrifMe * 0.5, (tMe - tSp) * 0.5);
+          tMe -= shift; tSp += shift;
+          pMe -= shift; pSp += shift;
+        } else if (ageSp >= 65 && rrifSp > 0 && tSp > tMe) {
+          const shift = Math.min(rrifSp * 0.5, (tSp - tMe) * 0.5);
+          tSp -= shift; tMe += shift;
+          pSp -= shift; pMe += shift;
+        }
+      }
+
+      const resMe = calcIndividualTax(tMe, ageMe, pMe, oasMe);
+      const resSp = calcIndividualTax(tSp, ageSp, pSp, oasSp);
+      return {
+        tax: resMe.tax + resSp.tax,
+        clawback: resMe.clawback + resSp.clawback,
+        total: resMe.total + resSp.total
+      };
+    }
+
+    // Adjusted CPP & OAS annual amounts for a given start age and current age
+    function getAnnualCpp(pct, startAge, currentAge) {
+      if (currentAge < startAge || pct <= 0) return 0;
+      const base = CONSTANTS_2026.cppMaxAt65 * (pct / 100);
+      const monthsDiff = (startAge - 65) * 12;
+      const adj = monthsDiff < 0 ? 1 + monthsDiff * 0.006 : 1 + monthsDiff * 0.007;
+      return base * adj;
+    }
+
+    function getAnnualOas(pct, startAge, currentAge) {
+      if (currentAge < startAge || pct <= 0) return 0;
+      const base = CONSTANTS_2026.oasMaxAt65 * (pct / 100);
+      const monthsDefer = Math.max(0, (startAge - 65) * 12);
+      const deferMult = 1 + monthsDefer * 0.006;
+      const age75Bump = currentAge >= 75 ? 1.10 : 1.0;
+      return base * deferMult * age75Bump;
+    }
+
+    /* =========================================================================
+       SECTION 2: STATE, PERSISTENCE & GENERIC SHAREABLE DEFAULTS
+       ========================================================================= */
+    const STORAGE_KEY = 'bc_retirement_lab_state_v2';
+    const VARIATIONS_KEY = 'bc_retirement_lab_variations_v1';
+
+    const PERSISTED_FIELD_IDS = [
+      'inNameMe', 'inNameSpouse',
+      'inAgeMe', 'inRetireAge', 'inAgeSpouse', 'inRetireAgeSpouse', 'inEndAge',
+      'inReturn', 'inVol', 'inMer', 'inAcbPct',
+      'inDrawOrder', 'inRrifAge', 'inSpendRule', 'inStressTest', 'inPensionSplit',
+      'inBaseSpend', 'inGogoEnd', 'inGogoPct', 'inSlowgoEnd', 'inSlowgoPct', 'inNogoPct',
+      'inCppMePct', 'inCppMeAge', 'inOasMePct', 'inOasMeAge',
+      'inCppSpPct', 'inCppSpAge', 'inOasSpPct', 'inOasSpAge',
+      'inMortBal', 'inMortRate', 'inMortAmort', 'inMortExtra', 'inMortStrategy',
+      'inBridgeInc', 'inBridgeStart', 'inBridgeEnd',
+      'inWindfallAmt', 'inWindfallAge',
+      'inEnableLtc', 'inLtcAge', 'inLtcCost'
+    ];
+
+    function getDefaultAccounts() {
+      return [
+        { id: 1, type: 'RRSP', owner: 'me', name: 'Primary RRSP', balance: 280000, contrib: 10000 },
+        { id: 2, type: 'RRSP', owner: 'spouse', name: 'Spouse RRSP', balance: 140000, contrib: 6000 },
+        { id: 3, type: 'TFSA', owner: 'me', name: 'Primary TFSA', balance: 75000, contrib: 7000 },
+        { id: 4, type: 'TFSA', owner: 'spouse', name: 'Spouse TFSA', balance: 55000, contrib: 7000 },
+        { id: 5, type: 'UNREG', owner: 'joint', name: 'Joint Non-Reg', balance: 85000, contrib: 8000 },
+        { id: 6, type: 'CHECKING', owner: 'joint', name: 'Household Cash', balance: 15000, contrib: 0 },
+        { id: 7, type: 'DPSP', owner: 'me', name: 'Employer DPSP', balance: 15000, contrib: 3000, endYear: '' }
+      ];
+    }
+
+    let accounts = getDefaultAccounts();
+    let nextAccId = 10;
+    let majorPurchases = [];
+    let nextPurchaseId = 1;
+    let activeAccType = 'RRSP';
+    let activeChartView = 'mc';
+    let mainChartInstance = null;
+    let lastSimData = null;
+    let activeVariationName = '';
+
+    function buildStatePayload() {
+      const fields = {};
+      PERSISTED_FIELD_IDS.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        fields[id] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+      return {
+        version: 3,
+        accounts,
+        nextAccId,
+        majorPurchases,
+        nextPurchaseId,
+        activeVariationName,
+        fields,
+        savedAt: Date.now()
+      };
+    }
+
+    function applyStatePayload(parsed) {
+      if (!parsed || typeof parsed !== 'object') return false;
+      if (Array.isArray(parsed.accounts) && parsed.accounts.length > 0) {
+        accounts = parsed.accounts;
+      }
+      if (typeof parsed.nextAccId === 'number') {
+        nextAccId = parsed.nextAccId;
+      } else {
+        nextAccId = Math.max(10, ...accounts.map(a => (Number(a.id) || 0) + 1));
+      }
+      if (Array.isArray(parsed.majorPurchases)) {
+        majorPurchases = parsed.majorPurchases;
+        nextPurchaseId = typeof parsed.nextPurchaseId === 'number'
+          ? parsed.nextPurchaseId
+          : Math.max(1, ...majorPurchases.map(p => (Number(p.id) || 0) + 1));
+      } else if (parsed.fields && parsed.fields.inEnableCar) {
+        // Seamless migration from legacy single car purchase
+        majorPurchases = [{
+          id: 1,
+          enabled: true,
+          name: 'Periodic Car',
+          mode: 'repeating',
+          cost: Number(parsed.fields.inCarCost) || 45000,
+          startAge: parseInt(parsed.fields.inRetireAge) || 65,
+          freq: Math.max(1, parseInt(parsed.fields.inCarFreq) || 5),
+          stopAge: parseInt(parsed.fields.inCarStop) || 80
+        }];
+        nextPurchaseId = 2;
+      } else {
+        majorPurchases = [];
+        nextPurchaseId = 1;
+      }
+      if (typeof parsed.activeVariationName === 'string') {
+        activeVariationName = parsed.activeVariationName;
+      }
+      if (parsed.fields && typeof parsed.fields === 'object') {
+        PERSISTED_FIELD_IDS.forEach(id => {
+          const el = document.getElementById(id);
+          if (!el || !(id in parsed.fields)) return;
+          if (el.type === 'checkbox') el.checked = Boolean(parsed.fields[id]);
+          else el.value = parsed.fields[id];
+        });
+      }
+      return true;
+    }
+
+    function saveStateToLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(buildStatePayload()));
+      } catch (e) {
+        console.warn('LocalStorage save failed:', e);
+      }
+    }
+
+    function loadStateFromLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        return applyStatePayload(JSON.parse(raw));
+      } catch (e) {
+        console.warn('LocalStorage load failed:', e);
+        return false;
+      }
+    }
+
+    function loadVariations() {
+      try {
+        const raw = localStorage.getItem(VARIATIONS_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveVariations(list) {
+      try {
+        localStorage.setItem(VARIATIONS_KEY, JSON.stringify(list));
+      } catch (e) {
+        console.warn('Variations save failed:', e);
+      }
+      updateVariationBadge();
+    }
+
+    function updateVariationBadge() {
+      const el = document.getElementById('varCountBadge');
+      if (el) el.textContent = loadVariations().length;
+    }
+
+    function updateActiveVarHeader() {
+      const badge = document.getElementById('activeVarHeaderBadge');
+      const nameEl = document.getElementById('activeVarHeaderName');
+      if (!badge || !nameEl) return;
+      if (activeVariationName && activeVariationName.trim()) {
+        nameEl.textContent = activeVariationName.trim();
+        badge.classList.remove('hidden');
+      } else {
+        nameEl.textContent = '';
+        badge.classList.add('hidden');
+      }
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      const txt = document.getElementById('toastMsg');
+      if (!box || !txt) return;
+      txt.textContent = msg;
+      box.classList.remove('opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => box.classList.add('opacity-0'), 2400);
+    }
+
+    function fmt$(v) {
+      const abs = Math.abs(v || 0);
+      const sign = v < 0 ? '-' : '';
+      if (abs >= 1e6) return sign + '$' + (abs / 1e6).toFixed(2) + 'M';
+      if (abs >= 1e3) return sign + '$' + Math.round(abs / 1e3).toLocaleString() + 'k';
+      return sign + '$' + Math.round(abs).toLocaleString();
+    }
+
+    function fmtFull$(v) {
+      const sign = v < 0 ? '-' : '';
+      return sign + '$' + Math.round(Math.abs(v || 0)).toLocaleString();
+    }
+
+    /* =========================================================================
+       SECTION 3: CONFIGURATION READER & SIMULATION ENGINE
+       ========================================================================= */
+    function readConfig(overrideRetireAge = null) {
+      const nameMe = (document.getElementById('inNameMe').value || 'Partner 1').trim();
+      const nameSpouse = (document.getElementById('inNameSpouse').value || 'Partner 2').trim();
+      const ageMe = Math.floor(parseFloat(document.getElementById('inAgeMe').value) || 55);
+      const ageSpouse = Math.floor(parseFloat(document.getElementById('inAgeSpouse').value) || 55);
+      const retireAge = overrideRetireAge !== null ? overrideRetireAge : (parseInt(document.getElementById('inRetireAge').value) || 65);
+      const retireAgeSpouse = overrideRetireAge !== null
+        ? Math.max(ageSpouse, retireAge + (ageSpouse - ageMe))
+        : (parseInt(document.getElementById('inRetireAgeSpouse').value) || 65);
+
+      return {
+        nameMe, nameSpouse,
+        ageMe, ageSpouse,
+        retireAge, retireAgeSpouse,
+        endAge: Math.max(retireAge + 5, parseInt(document.getElementById('inEndAge').value) || 90),
+        realReturn: (parseFloat(document.getElementById('inReturn').value) || 4.0) / 100,
+        vol: (parseFloat(document.getElementById('inVol').value) || 9.0) / 100,
+        mer: (parseFloat(document.getElementById('inMer').value) || 0) / 100,
+        acbPct: Math.min(1, Math.max(0, (parseFloat(document.getElementById('inAcbPct').value) || 60) / 100)),
+        drawOrder: document.getElementById('inDrawOrder').value,
+        rrifAge: parseInt(document.getElementById('inRrifAge').value) || 65,
+        spendRule: document.getElementById('inSpendRule').value,
+        stressTest: document.getElementById('inStressTest').value,
+        pensionSplit: document.getElementById('inPensionSplit').checked,
+
+        baseSpend: parseFloat(document.getElementById('inBaseSpend').value) || 85000,
+        gogoEnd: parseInt(document.getElementById('inGogoEnd').value) || 75,
+        gogoPct: (parseFloat(document.getElementById('inGogoPct').value) || 100) / 100,
+        slowgoEnd: parseInt(document.getElementById('inSlowgoEnd').value) || 85,
+        slowgoPct: (parseFloat(document.getElementById('inSlowgoPct').value) || 100) / 100,
+        nogoPct: (parseFloat(document.getElementById('inNogoPct').value) || 100) / 100,
+
+        majorPurchases: majorPurchases.map(p => ({ ...p })),
+
+        cppMePct: parseFloat(document.getElementById('inCppMePct').value) || 0,
+        cppMeAge: parseInt(document.getElementById('inCppMeAge').value) || 65,
+        oasMePct: parseFloat(document.getElementById('inOasMePct').value) || 0,
+        oasMeAge: parseInt(document.getElementById('inOasMeAge').value) || 65,
+        cppSpPct: parseFloat(document.getElementById('inCppSpPct').value) || 0,
+        cppSpAge: parseInt(document.getElementById('inCppSpAge').value) || 65,
+        oasSpPct: parseFloat(document.getElementById('inOasSpPct').value) || 0,
+        oasSpAge: parseInt(document.getElementById('inOasSpAge').value) || 65,
+
+        mortBal: Math.max(0, parseFloat(document.getElementById('inMortBal').value) || 0),
+        mortRate: Math.max(0, parseFloat(document.getElementById('inMortRate').value) || 0) / 100,
+        mortAmort: Math.max(1, parseInt(document.getElementById('inMortAmort').value) || 15),
+        mortExtra: Math.max(0, parseFloat(document.getElementById('inMortExtra').value) || 0),
+        mortStrategy: document.getElementById('inMortStrategy').value,
+
+        bridgeInc: Math.max(0, parseFloat(document.getElementById('inBridgeInc').value) || 0),
+        bridgeStart: parseInt(document.getElementById('inBridgeStart').value) || 62,
+        bridgeEnd: parseInt(document.getElementById('inBridgeEnd').value) || 65,
+        windfallAmt: Math.max(0, parseFloat(document.getElementById('inWindfallAmt').value) || 0),
+        windfallAge: parseInt(document.getElementById('inWindfallAge').value) || 75,
+        enableLtc: document.getElementById('inEnableLtc').checked,
+        ltcAge: parseInt(document.getElementById('inLtcAge').value) || 85,
+        ltcCost: Math.max(0, parseFloat(document.getElementById('inLtcCost').value) || 0),
+
+        accounts: accounts.map(a => ({ ...a }))
+      };
+    }
+
+    function calcAnnualMortgagePmt(bal, rate, years) {
+      if (bal <= 0 || years <= 0) return 0;
+      if (rate <= 0) return bal / years;
+      const r = rate / 12;
+      const n = years * 12;
+      const monthly = bal * (r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1);
+      return monthly * 12;
+    }
+
+    function randNormal() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function runSinglePath(cfg, randomReturns = null) {
+      let rrspMe = 0, rrspSp = 0, tfsaMe = 0, tfsaSp = 0, unreg = 0, checking = 0;
+      let contribRrspMe = 0, contribRrspSp = 0, contribTfsaMe = 0, contribTfsaSp = 0, contribUnreg = 0, contribChk = 0;
+      const dpspContribs = [];
+      const ccList = [];
+
+      for (const a of cfg.accounts) {
+        const bal = Math.max(0, Number(a.balance) || 0);
+        const con = Math.max(0, Number(a.contrib) || 0);
+        if (a.type === 'RRSP') {
+          if (a.owner === 'spouse') { rrspSp += bal; contribRrspSp += con; }
+          else { rrspMe += bal; contribRrspMe += con; }
+        } else if (a.type === 'DPSP') {
+          if (a.owner === 'spouse') rrspSp += bal;
+          else rrspMe += bal;
+          if (con > 0) {
+            const defRetYear = CONSTANTS_2026.currentYear + Math.max(0, (a.owner === 'spouse' ? cfg.retireAgeSpouse - cfg.ageSpouse : cfg.retireAge - cfg.ageMe));
+            const endYr = a.endYear && String(a.endYear).trim() !== '' ? parseInt(a.endYear) : defRetYear;
+            dpspContribs.push({ owner: a.owner, contrib: con, endYear: endYr });
+          }
+        } else if (a.type === 'TFSA') {
+          if (a.owner === 'spouse') { tfsaSp += bal; contribTfsaSp += con; }
+          else { tfsaMe += bal; contribTfsaMe += con; }
+        } else if (a.type === 'UNREG') {
+          unreg += bal; contribUnreg += con;
+        } else if (a.type === 'CHECKING') {
+          checking += bal; contribChk += con;
+        } else if (a.type === 'CC') {
+          if (bal > 0) {
+            ccList.push({
+              bal,
+              apr: Math.max(0, Number(a.apr) || 19.99) / 100,
+              pay: Math.max(0, Number(a.contrib) || 0)
+            });
+          }
+        }
+      }
+
+      let mortBal = cfg.mortBal;
+      const annualMortPmt = calcAnnualMortgagePmt(cfg.mortBal, cfg.mortRate, cfg.mortAmort);
+      const netMeanReturn = cfg.realReturn - cfg.mer;
+      const totalYears = Math.max(1, cfg.endAge - cfg.ageMe + 1);
+      const rows = [];
+      let guardrailMult = 1.0;
+      let initRetWr = null;
+      let depleted = false;
+      let retPortfolioVal = null;
+
+      for (let i = 0; i < totalYears; i++) {
+        const ageMe = cfg.ageMe + i;
+        const ageSp = cfg.ageSpouse + i;
+        const calYear = CONSTANTS_2026.currentYear + i;
+        const isRetired = ageMe >= cfg.retireAge;
+        const spRetired = ageSp >= cfg.retireAgeSpouse;
+        const ccStart = ccList.reduce((s, c) => s + c.bal, 0);
+        const startBal = rrspMe + rrspSp + tfsaMe + tfsaSp + unreg + checking - ccStart;
+
+        if (ageMe === cfg.retireAge && retPortfolioVal === null) {
+          retPortfolioVal = startBal;
+        }
+
+        // Determine annual real return
+        let r = randomReturns ? randomReturns[i] : netMeanReturn;
+        if (!randomReturns && isRetired) {
+          const yrInRet = ageMe - cfg.retireAge;
+          if (cfg.stressTest === 'crash_y1' && yrInRet === 0) r = -0.25;
+          else if (cfg.stressTest === 'lost_5y' && yrInRet < 5) r = 0.0;
+        }
+
+        // Apply market growth to invested accounts (Checking stays 0% real)
+        rrspMe *= (1 + r);
+        rrspSp *= (1 + r);
+        tfsaMe *= (1 + r);
+        tfsaSp *= (1 + r);
+        unreg *= (1 + r);
+
+        // One-time windfall (e.g., downsizing / buyout)
+        if (cfg.windfallAmt > 0 && ageMe === cfg.windfallAge) {
+          unreg += cfg.windfallAmt;
+        }
+
+        // Credit Card interest & paydown
+        let ccPaidThisYear = 0;
+        for (const c of ccList) {
+          if (c.bal <= 0) continue;
+          const interest = c.bal * c.apr;
+          c.bal += interest;
+          const pmtTarget = c.pay > 0 ? c.pay : (interest + c.bal * 0.05);
+          const actual = Math.min(c.bal, pmtTarget);
+          c.bal -= actual;
+          ccPaidThisYear += actual;
+        }
+
+        // Mortgage interest & regular/lump payment
+        let mortPaidThisYear = 0;
+        let mortLumpThisYear = 0;
+        if (mortBal > 0) {
+          mortBal *= (1 + cfg.mortRate);
+          const regularPlusExtra = Math.min(mortBal, annualMortPmt + cfg.mortExtra);
+          mortBal -= regularPlusExtra;
+          mortPaidThisYear = regularPlusExtra;
+
+          if ((cfg.mortStrategy === 'lump_retire' && ageMe === cfg.retireAge) ||
+              (cfg.mortStrategy === 'lump_65' && ageMe === 65)) {
+            mortLumpThisYear = mortBal;
+            mortBal = 0;
+            let remLump = mortLumpThisYear;
+            const fromChk = Math.min(checking, remLump); checking -= fromChk; remLump -= fromChk;
+            const fromUnreg = Math.min(unreg, remLump); unreg -= fromUnreg; remLump -= fromUnreg;
+            const fromTfsaMe = Math.min(tfsaMe, remLump); tfsaMe -= fromTfsaMe; remLump -= fromTfsaMe;
+            const fromTfsaSp = Math.min(tfsaSp, remLump); tfsaSp -= fromTfsaSp; remLump -= fromTfsaSp;
+          }
+        }
+
+        // Phase label
+        let phase = 'Working';
+        if (isRetired) {
+          if (ageMe < cfg.gogoEnd) phase = 'Go-Go';
+          else if (ageMe < cfg.slowgoEnd) phase = 'Slow-Go';
+          else phase = 'No-Go';
+        }
+
+        // WORKING YEARS (Accumulation)
+        if (!isRetired) {
+          rrspMe += contribRrspMe;
+          if (!spRetired) rrspSp += contribRrspSp;
+          tfsaMe += contribTfsaMe;
+          if (!spRetired) tfsaSp += contribTfsaSp;
+          checking += contribChk;
+
+          // DPSP contributions end at specified calendar year (default owner retirement)
+          for (const d of dpspContribs) {
+            if (calYear <= d.endYear) {
+              if (d.owner === 'spouse') rrspSp += d.contrib;
+              else rrspMe += d.contrib;
+            }
+          }
+
+          // Gradual mortgage strategy redirects unregistered savings to mortgage principal
+          if (cfg.mortStrategy === 'gradual' && mortBal > 0) {
+            const toMort = Math.min(mortBal, contribUnreg);
+            mortBal -= toMort;
+            mortPaidThisYear += toMort;
+            unreg += (contribUnreg - toMort);
+          } else {
+            unreg += contribUnreg;
+          }
+
+          // Deduct credit card paydown from Checking / Unreg during working years
+          if (ccPaidThisYear > 0) {
+            let remCc = ccPaidThisYear;
+            const cFromChk = Math.min(checking, remCc); checking -= cFromChk; remCc -= cFromChk;
+            const cFromUnreg = Math.min(unreg, remCc); unreg -= cFromUnreg; remCc -= cFromUnreg;
+          }
+
+          // Deduct any scheduled major purchase occurring before retirement from liquid buckets
+          let preRetPurchase = 0;
+          for (const p of (cfg.majorPurchases || [])) {
+            if (!p.enabled || !(p.cost > 0)) continue;
+            if (p.mode === 'onetime' && ageMe === p.startAge) {
+              preRetPurchase += p.cost;
+            } else if (p.mode === 'repeating' && ageMe >= p.startAge && ageMe <= p.stopAge && (ageMe - p.startAge) % Math.max(1, p.freq) === 0) {
+              preRetPurchase += p.cost;
+            }
+          }
+          if (preRetPurchase > 0) {
+            let remP = preRetPurchase;
+            const pChk = Math.min(checking, remP); checking -= pChk; remP -= pChk;
+            const pUnreg = Math.min(unreg, remP); unreg -= pUnreg; remP -= pUnreg;
+            const pTfsaMe = Math.min(tfsaMe, remP); tfsaMe -= pTfsaMe; remP -= pTfsaMe;
+            const pTfsaSp = Math.min(tfsaSp, remP); tfsaSp -= pTfsaSp; remP -= pTfsaSp;
+          }
+
+          const ccEndWork = ccList.reduce((s, c) => s + c.bal, 0);
+          rows.push({
+            age: ageMe, phase, startBal,
+            govIncome: 0, bridgeInc: 0, rrifDraw: 0, unregDraw: preRetPurchase, tfsaDraw: 0,
+            mortPmt: mortPaidThisYear + mortLumpThisYear + ccPaidThisYear,
+            tax: 0, clawback: 0, netSpend: preRetPurchase,
+            rrspEnd: rrspMe + rrspSp, unregEnd: unreg + checking, tfsaEnd: tfsaMe + tfsaSp,
+            ccEnd: ccEndWork,
+            endBal: rrspMe + rrspSp + tfsaMe + tfsaSp + unreg + checking - ccEndWork
+          });
+          continue;
+        }
+
+        // RETIREMENT YEARS (Decumulation)
+        // Spouse still working? Continue spouse's contributions if applicable
+        if (!spRetired) {
+          rrspSp += contribRrspSp;
+          tfsaSp += contribTfsaSp;
+          for (const d of dpspContribs) {
+            if (d.owner === 'spouse' && calYear <= d.endYear) rrspSp += d.contrib;
+          }
+        }
+
+        // Target lifestyle spending based on Go-Go / Slow-Go / No-Go
+        let phaseMult = cfg.gogoPct;
+        if (ageMe >= cfg.slowgoEnd) phaseMult = cfg.nogoPct;
+        else if (ageMe >= cfg.gogoEnd) phaseMult = cfg.slowgoPct;
+        let targetNetSpend = cfg.baseSpend * phaseMult * guardrailMult;
+
+        // Dynamic Guardrails rule (±10% spending adjustment)
+        const liquidTotalNow = rrspMe + rrspSp + tfsaMe + tfsaSp + unreg + checking;
+        if (cfg.spendRule === 'guardrails' && liquidTotalNow > 0) {
+          const curWr = targetNetSpend / liquidTotalNow;
+          if (initRetWr === null) initRetWr = curWr;
+          else if (curWr > initRetWr * 1.2 && ageMe < cfg.endAge - 3) {
+            guardrailMult = Math.max(0.75, guardrailMult * 0.90);
+            targetNetSpend = cfg.baseSpend * phaseMult * guardrailMult;
+          } else if (curWr < initRetWr * 0.8) {
+            guardrailMult = Math.min(1.25, guardrailMult * 1.10);
+            targetNetSpend = cfg.baseSpend * phaseMult * guardrailMult;
+          }
+        }
+
+        // Periodic or one-time major purchases & Late-life LTC Healthcare
+        let majorSpend = 0;
+        for (const p of (cfg.majorPurchases || [])) {
+          if (!p.enabled || !(p.cost > 0)) continue;
+          if (p.mode === 'onetime' && ageMe === p.startAge) {
+            majorSpend += p.cost;
+          } else if (p.mode === 'repeating' && ageMe >= p.startAge && ageMe <= p.stopAge && (ageMe - p.startAge) % Math.max(1, p.freq) === 0) {
+            majorSpend += p.cost;
+          }
+        }
+        const ltcSpend = (cfg.enableLtc && ageMe >= cfg.ltcAge) ? cfg.ltcCost : 0;
+
+        // Total cash needed after-tax
+        const totalCashNeeded = targetNetSpend + mortPaidThisYear + ccPaidThisYear + majorSpend + ltcSpend;
+
+        // Government & Bridge income
+        const cppMe = getAnnualCpp(cfg.cppMePct, cfg.cppMeAge, ageMe);
+        const oasMe = getAnnualOas(cfg.oasMePct, cfg.oasMeAge, ageMe);
+        const cppSp = getAnnualCpp(cfg.cppSpPct, cfg.cppSpAge, ageSp);
+        const oasSp = getAnnualOas(cfg.oasSpPct, cfg.oasSpAge, ageSp);
+        const govIncome = cppMe + oasMe + cppSp + oasSp;
+        const bridge = (cfg.bridgeInc > 0 && ageMe >= cfg.bridgeStart && ageMe <= cfg.bridgeEnd) ? cfg.bridgeInc : 0;
+
+        // Mandatory RRIF minimums
+        const minRrifMe = ageMe >= cfg.rrifAge ? rrspMe * getRrifMinFactor(ageMe) : 0;
+        const minRrifSp = ageSp >= cfg.rrifAge ? rrspSp * getRrifMinFactor(ageSp) : 0;
+
+        let rrifDrawMe = Math.min(rrspMe, minRrifMe);
+        let rrifDrawSp = Math.min(rrspSp, minRrifSp);
+        let unregDraw = 0;
+        let chkDraw = 0;
+        let tfsaDrawMe = 0;
+        let tfsaDrawSp = 0;
+
+        const capGainTaxableFrac = (1 - cfg.acbPct) * 0.5; // 50% inclusion on gain portion
+
+        // Iterative solver (3 passes) to hit exact after-tax cash needed including BC/Fed tax & clawback
+        let taxRes = { tax: 0, clawback: 0, total: 0 };
+        for (let pass = 0; pass < 3; pass++) {
+          const taxableUnreg = unregDraw * capGainTaxableFrac;
+          const incMe = cppMe + oasMe + bridge * 0.5 + rrifDrawMe + taxableUnreg * 0.5;
+          const incSp = cppSp + oasSp + bridge * 0.5 + rrifDrawSp + taxableUnreg * 0.5;
+          taxRes = calcCoupleTax(incMe, incSp, ageMe, ageSp, rrifDrawMe, rrifDrawSp, oasMe, oasSp, cfg.pensionSplit);
+
+          const netCashIn = govIncome + bridge + rrifDrawMe + rrifDrawSp + unregDraw + chkDraw + tfsaDrawMe + tfsaDrawSp - taxRes.total;
+          let shortfall = totalCashNeeded - netCashIn;
+          if (Math.abs(shortfall) < 25) break;
+          if (shortfall <= 0) break;
+
+          // Gross-up helper for taxable RRSP draws (~22% marginal estimate per pass)
+          const takeFromChk = (need) => {
+            const avail = Math.max(0, checking - chkDraw);
+            const d = Math.min(avail, need);
+            chkDraw += d;
+            return need - d;
+          };
+          const takeFromUnreg = (need) => {
+            const avail = Math.max(0, unreg - unregDraw);
+            const d = Math.min(avail, need);
+            unregDraw += d;
+            return need - d;
+          };
+          const takeFromRrsp = (need) => {
+            const grossNeed = need / 0.78;
+            const availMe = Math.max(0, rrspMe - rrifDrawMe);
+            const availSp = Math.max(0, rrspSp - rrifDrawSp);
+            const totAvail = availMe + availSp;
+            if (totAvail <= 0) return need;
+            const takeTot = Math.min(totAvail, grossNeed);
+            const ratioMe = availMe / totAvail;
+            rrifDrawMe += takeTot * ratioMe;
+            rrifDrawSp += takeTot * (1 - ratioMe);
+            return Math.max(0, need - takeTot * 0.78);
+          };
+          const takeFromTfsa = (need) => {
+            const availMe = Math.max(0, tfsaMe - tfsaDrawMe);
+            const availSp = Math.max(0, tfsaSp - tfsaDrawSp);
+            const totAvail = availMe + availSp;
+            if (totAvail <= 0) return need;
+            const takeTot = Math.min(totAvail, need);
+            const ratioMe = availMe / totAvail;
+            tfsaDrawMe += takeTot * ratioMe;
+            tfsaDrawSp += takeTot * (1 - ratioMe);
+            return need - takeTot;
+          };
+
+          if (cfg.drawOrder === 'rrsp_meltdown') {
+            shortfall = takeFromRrsp(shortfall);
+            if (shortfall > 0) shortfall = takeFromChk(shortfall);
+            if (shortfall > 0) shortfall = takeFromUnreg(shortfall);
+            if (shortfall > 0) shortfall = takeFromTfsa(shortfall);
+          } else if (cfg.drawOrder === 'proportional') {
+            const half = shortfall * 0.5;
+            let r1 = takeFromRrsp(half);
+            let r2 = takeFromChk(half + r1);
+            r2 = takeFromUnreg(r2);
+            if (r2 > 0) r2 = takeFromRrsp(r2);
+            if (r2 > 0) r2 = takeFromTfsa(r2);
+          } else {
+            // Default: Unreg/Checking -> RRIF -> TFSA
+            shortfall = takeFromChk(shortfall);
+            if (shortfall > 0) shortfall = takeFromUnreg(shortfall);
+            if (shortfall > 0) shortfall = takeFromRrsp(shortfall);
+            if (shortfall > 0) shortfall = takeFromTfsa(shortfall);
+          }
+        }
+
+        // Final tax check & deduct actual draws
+        const finalTaxableUnreg = unregDraw * capGainTaxableFrac;
+        taxRes = calcCoupleTax(
+          cppMe + oasMe + bridge * 0.5 + rrifDrawMe + finalTaxableUnreg * 0.5,
+          cppSp + oasSp + bridge * 0.5 + rrifDrawSp + finalTaxableUnreg * 0.5,
+          ageMe, ageSp, rrifDrawMe, rrifDrawSp, oasMe, oasSp, cfg.pensionSplit
+        );
+
+        rrspMe = Math.max(0, rrspMe - rrifDrawMe);
+        rrspSp = Math.max(0, rrspSp - rrifDrawSp);
+        unreg = Math.max(0, unreg - unregDraw);
+        checking = Math.max(0, checking - chkDraw);
+        tfsaMe = Math.max(0, tfsaMe - tfsaDrawMe);
+        tfsaSp = Math.max(0, tfsaSp - tfsaDrawSp);
+
+        // If surplus cash (e.g., high mandatory RRIF minimum), reinvest into Unreg
+        const actualNetIn = govIncome + bridge + rrifDrawMe + rrifDrawSp + unregDraw + chkDraw + tfsaDrawMe + tfsaDrawSp - taxRes.total;
+        if (actualNetIn > totalCashNeeded + 10) {
+          unreg += (actualNetIn - totalCashNeeded);
+        } else if (actualNetIn < totalCashNeeded - 500) {
+          depleted = true;
+        }
+
+        const ccEnd = ccList.reduce((s, c) => s + c.bal, 0);
+        const endBal = rrspMe + rrspSp + tfsaMe + tfsaSp + unreg + checking - ccEnd;
+        if (endBal <= 0 && actualNetIn < totalCashNeeded - 500) depleted = true;
+
+        rows.push({
+          age: ageMe, phase, startBal,
+          govIncome, bridgeInc: bridge,
+          rrifDraw: rrifDrawMe + rrifDrawSp,
+          unregDraw: unregDraw + chkDraw,
+          tfsaDraw: tfsaDrawMe + tfsaDrawSp,
+          mortPmt: mortPaidThisYear + mortLumpThisYear + ccPaidThisYear,
+          tax: taxRes.tax, clawback: taxRes.clawback,
+          netSpend: Math.min(targetNetSpend + majorSpend + ltcSpend, Math.max(0, actualNetIn - mortPaidThisYear - ccPaidThisYear)),
+          rrspEnd: rrspMe + rrspSp,
+          unregEnd: unreg + checking,
+          tfsaEnd: tfsaMe + tfsaSp,
+          ccEnd,
+          endBal
+        });
+      }
+
+      // Estimate Final CRA Estate Tax (Deemed Disposition at Plan End Age)
+      const last = rows[rows.length - 1];
+      const finalRrif = last ? last.rrspEnd : 0;
+      const finalUnregGain = last ? last.unregEnd * (1 - cfg.acbPct) * 0.5 : 0;
+      const estateTaxRes = calcIndividualTax(finalRrif + finalUnregGain, cfg.endAge, 0, 0);
+
+      return {
+        rows,
+        retPortfolioVal: retPortfolioVal !== null ? retPortfolioVal : (rows[0] ? rows[0].startBal : 0),
+        endBal: last ? last.endBal : 0,
+        depleted,
+        estateTax: estateTaxRes.tax
+      };
+    }
+
+    function runMonteCarlo(cfg, numRuns = 1000) {
+      const years = Math.max(1, cfg.endAge - cfg.ageMe + 1);
+      const mean = cfg.realReturn - cfg.mer;
+      const sd = cfg.vol;
+      const allPaths = Array.from({ length: years }, () => new Float64Array(numRuns));
+      let successCount = 0;
+
+      for (let r = 0; r < numRuns; r++) {
+        const retArr = new Float64Array(years);
+        for (let y = 0; y < years; y++) {
+          retArr[y] = mean + sd * randNormal();
+        }
+        const res = runSinglePath(cfg, retArr);
+        if (!res.depleted && res.endBal >= 0) successCount++;
+        for (let y = 0; y < years; y++) {
+          allPaths[y][r] = res.rows[y] ? res.rows[y].endBal : 0;
+        }
+      }
+
+      const p10 = [], p25 = [], p50 = [], p75 = [], p90 = [];
+      for (let y = 0; y < years; y++) {
+        const sorted = Array.from(allPaths[y]).sort((a, b) => a - b);
+        const pct = (q) => sorted[Math.min(numRuns - 1, Math.floor(q * numRuns))];
+        p10.push(pct(0.10));
+        p25.push(pct(0.25));
+        p50.push(pct(0.50));
+        p75.push(pct(0.75));
+        p90.push(pct(0.90));
+      }
+
+      return {
+        successRate: (successCount / numRuns) * 100,
+        p10, p25, p50, p75, p90,
+        medianEnd: p50[p50.length - 1] || 0
+      };
+    }
+
+    /* =========================================================================
+       SECTION 4: UI RENDERERS (ACCOUNTS, PURCHASES, CHARTS, LEDGER, STRIP)
+       ========================================================================= */
+    function updateSpouseNameLabels() {
+      const nMe = (document.getElementById('inNameMe').value || 'Partner 1').trim();
+      const nSp = (document.getElementById('inNameSpouse').value || 'Partner 2').trim();
+      document.querySelectorAll('.lbl-me').forEach(el => {
+        el.textContent = el.textContent.includes('—') ? `${nMe} — CPP & OAS` : nMe;
+      });
+      document.querySelectorAll('.lbl-spouse').forEach(el => {
+        el.textContent = el.textContent.includes('—') ? `${nSp} — CPP & OAS` : nSp;
+      });
+    }
+
+    function renderAccountsUI() {
+      const container = document.getElementById('accountsListContainer');
+      const titleEl = document.getElementById('accTypeTitle');
+      const cntEl = document.getElementById('accTypeCount');
+      const filtered = accounts.filter(a => a.type === activeAccType);
+      const nMe = (document.getElementById('inNameMe').value || 'Partner 1').trim();
+      const nSp = (document.getElementById('inNameSpouse').value || 'Partner 2').trim();
+
+      const labels = {
+        RRSP: 'RRSP Accounts',
+        TFSA: 'TFSA Accounts',
+        UNREG: 'Unregistered / Savings',
+        CHECKING: 'Checking / Cash',
+        DPSP: 'Employer DPSP Accounts',
+        CC: 'Credit Cards (Balances Owing)'
+      };
+      titleEl.textContent = labels[activeAccType] || activeAccType;
+      cntEl.textContent = `(${filtered.length}/12)`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-4 text-slate-400 text-[11px] border border-dashed border-slate-200 rounded-lg">No ${labels[activeAccType]} added. Click <b>+ Add</b> above.</div>`;
+        renderAllBucketsSummary();
+        return;
+      }
+
+      const isDpsp = activeAccType === 'DPSP';
+      const isCc = activeAccType === 'CC';
+      const ageMe = Math.floor(parseFloat(document.getElementById('inAgeMe').value) || 55);
+      const retMe = parseInt(document.getElementById('inRetireAge').value) || 65;
+      const ageSp = Math.floor(parseFloat(document.getElementById('inAgeSpouse').value) || 55);
+      const retSp = parseInt(document.getElementById('inRetireAgeSpouse').value) || 65;
+
+      container.innerHTML = '';
+      filtered.forEach(acc => {
+        const defEndYr = CONSTANTS_2026.currentYear + Math.max(0, acc.owner === 'spouse' ? (retSp - ageSp) : (retMe - ageMe));
+        const row = document.createElement('div');
+        row.className = `p-2 rounded-lg border space-y-1.5 ${isCc ? 'bg-rose-50/40 border-rose-200' : 'bg-white border-slate-200'}`;
+        row.innerHTML = `
+          <div class="grid grid-cols-12 gap-1.5 items-center">
+            <input type="text" value="${acc.name}" data-id="${acc.id}" data-field="name" placeholder="Account Name" class="acc-in col-span-6 bg-slate-50 border border-slate-300 rounded px-1.5 py-1 text-[11px] font-medium">
+            <select data-id="${acc.id}" data-field="owner" class="acc-in col-span-5 bg-slate-50 border border-slate-300 rounded px-1 py-1 text-[10.5px] font-medium">
+              <option value="me" ${acc.owner === 'me' ? 'selected' : ''}>${nMe}</option>
+              <option value="spouse" ${acc.owner === 'spouse' ? 'selected' : ''}>${nSp}</option>
+              <option value="joint" ${acc.owner === 'joint' ? 'selected' : ''}>Joint</option>
+            </select>
+            <button type="button" data-del="${acc.id}" class="acc-del col-span-1 text-slate-400 hover:text-rose-600 font-bold text-center cursor-pointer" title="Delete">&times;</button>
+          </div>
+          <div class="grid grid-cols-12 gap-1.5 items-center">
+            <div class="${isDpsp || isCc ? 'col-span-4' : 'col-span-6'}">
+              <label class="text-[9px] text-slate-400 block">${isCc ? 'Owing ($)' : 'Balance ($)'}</label>
+              <input type="number" step="1000" min="0" value="${acc.balance}" data-id="${acc.id}" data-field="balance" class="acc-in w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-semibold">
+            </div>
+            ${isCc ? `
+              <div class="col-span-4">
+                <label class="text-[9px] text-slate-400 block">APR (%)</label>
+                <input type="number" step="0.5" min="0" max="40" value="${acc.apr ?? 19.99}" data-id="${acc.id}" data-field="apr" class="acc-in w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-semibold">
+              </div>
+              <div class="col-span-4">
+                <label class="text-[9px] text-slate-400 block">Pay/yr ($)</label>
+                <input type="number" step="500" min="0" value="${acc.contrib}" data-id="${acc.id}" data-field="contrib" placeholder="Auto" class="acc-in w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-semibold">
+              </div>
+            ` : `
+              <div class="${isDpsp ? 'col-span-4' : 'col-span-6'}">
+                <label class="text-[9px] text-slate-400 block">Save/yr ($)</label>
+                <input type="number" step="500" min="0" value="${acc.contrib}" data-id="${acc.id}" data-field="contrib" class="acc-in w-full bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-semibold">
+              </div>
+              ${isDpsp ? `
+                <div class="col-span-4">
+                  <label class="text-[9px] text-slate-400 block">End Yr</label>
+                  <input type="number" min="2026" max="2060" value="${acc.endYear || ''}" placeholder="${defEndYr}" data-id="${acc.id}" data-field="endYear" title="Leave blank to end at owner's retirement year (${defEndYr})" class="acc-in w-full bg-slate-50 border border-emerald-300 rounded px-1.5 py-0.5 text-[11px] font-semibold">
+                </div>
+              ` : ''}
+            `}
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('.acc-in').forEach(el => {
+        el.addEventListener('change', (e) => {
+          const id = parseInt(e.target.dataset.id);
+          const field = e.target.dataset.field;
+          const acc = accounts.find(a => a.id === id);
+          if (!acc) return;
+          if (field === 'balance' || field === 'contrib' || field === 'apr') {
+            acc[field] = Math.max(0, parseFloat(e.target.value) || 0);
+          } else {
+            acc[field] = e.target.value;
+          }
+          saveStateToLocal();
+          renderAllBucketsSummary();
+          updateAll(true);
+        });
+      });
+
+      container.querySelectorAll('.acc-del').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = parseInt(e.target.dataset.del);
+          accounts = accounts.filter(a => a.id !== id);
+          saveStateToLocal();
+          renderAccountsUI();
+          updateAll(true);
+        });
+      });
+
+      renderAllBucketsSummary();
+    }
+
+    function renderAllBucketsSummary() {
+      const box = document.getElementById('allBucketsSummary');
+      if (!box) return;
+      const sums = { RRSP: 0, TFSA: 0, UNREG: 0, CHECKING: 0, DPSP: 0, CC: 0 };
+      let totalAnnualSave = 0;
+      accounts.forEach(a => {
+        if (a.type in sums) sums[a.type] += Math.max(0, Number(a.balance) || 0);
+        if (a.type !== 'CC') totalAnnualSave += Math.max(0, Number(a.contrib) || 0);
+      });
+      const totalAssets = sums.RRSP + sums.TFSA + sums.UNREG + sums.CHECKING + sums.DPSP;
+      const netLiquid = totalAssets - sums.CC;
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between font-bold text-slate-700 pb-1 border-b border-slate-200">
+          <span>All Buckets Summary</span>
+          <span class="text-[10px] font-medium text-emerald-700">+${fmtFull$(totalAnnualSave)}/yr saved</span>
+        </div>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 pt-1 text-[10.5px]">
+          <div class="flex justify-between"><span class="text-slate-500">RRSP:</span><span class="font-semibold">${fmtFull$(sums.RRSP)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">TFSA:</span><span class="font-semibold">${fmtFull$(sums.TFSA)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Unreg/Sav:</span><span class="font-semibold">${fmtFull$(sums.UNREG)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Checking:</span><span class="font-semibold">${fmtFull$(sums.CHECKING)}</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">DPSP:</span><span class="font-semibold">${fmtFull$(sums.DPSP)}</span></div>
+          <div class="flex justify-between"><span class="text-rose-600">Credit Cards:</span><span class="font-semibold text-rose-600">-${fmtFull$(sums.CC)}</span></div>
+        </div>
+        <div class="pt-1.5 mt-1 border-t border-slate-200 space-y-0.5">
+          <div class="flex justify-between font-bold text-slate-900 text-xs">
+            <span>Total All Assets:</span>
+            <span>${fmtFull$(totalAssets)}</span>
+          </div>
+          ${sums.CC > 0 ? `
+            <div class="flex justify-between font-bold text-emerald-800 text-[11px]">
+              <span>Net Liquid Total (After CC):</span>
+              <span>${fmtFull$(netLiquid)}</span>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderMajorPurchasesUI() {
+      const container = document.getElementById('majorPurchasesContainer');
+      const cntEl = document.getElementById('cntMajorPurchases');
+      if (cntEl) cntEl.textContent = majorPurchases.length;
+      if (!container) return;
+
+      if (majorPurchases.length === 0) {
+        container.innerHTML = `<div class="text-center py-2.5 text-slate-400 text-[11px] border border-dashed border-slate-200 rounded-md bg-white">No major purchases added. Click <b>+ Add</b> above.</div>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      majorPurchases.forEach(p => {
+        const isOneTime = p.mode === 'onetime';
+        const card = document.createElement('div');
+        card.className = `p-1.5 rounded-md border space-y-1.5 ${p.enabled ? 'bg-white border-slate-200' : 'bg-slate-100/70 border-slate-200 opacity-70'}`;
+        card.innerHTML = `
+          <div class="grid grid-cols-12 gap-1 items-center">
+            <div class="col-span-1 flex justify-center">
+              <input type="checkbox" data-pid="${p.id}" data-pfield="enabled" ${p.enabled ? 'checked' : ''} class="mp-input rounded accent-emerald-600 cursor-pointer" title="Enable/Disable">
+            </div>
+            <input type="text" value="${p.name}" data-pid="${p.id}" data-pfield="name" placeholder="Label" class="mp-input col-span-4 bg-slate-50 border border-slate-300 rounded px-1.5 py-0.5 text-[11px] font-medium">
+            <select data-pid="${p.id}" data-pfield="mode" class="mp-input col-span-3 bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[10.5px] font-medium">
+              <option value="onetime" ${isOneTime ? 'selected' : ''}>One-Time</option>
+              <option value="repeating" ${!isOneTime ? 'selected' : ''}>Repeating</option>
+            </select>
+            <input type="number" step="1000" min="0" value="${p.cost}" data-pid="${p.id}" data-pfield="cost" title="Cost ($)" class="mp-input col-span-3 bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] text-right font-semibold">
+            <button type="button" data-pdel="${p.id}" class="mp-del col-span-1 text-slate-400 hover:text-rose-600 font-bold text-center cursor-pointer" title="Remove">&times;</button>
+          </div>
+          <div class="grid grid-cols-12 gap-1.5 items-center pl-1 text-[10px]">
+            ${isOneTime ? `
+              <div class="col-span-6 text-slate-500">Expenditure Age:</div>
+              <div class="col-span-6 flex items-center gap-1">
+                <span class="text-slate-400">At Age</span>
+                <input type="number" min="40" max="105" value="${p.startAge}" data-pid="${p.id}" data-pfield="startAge" class="mp-input w-full bg-slate-50 border border-emerald-300 rounded px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+              </div>
+            ` : `
+              <div class="col-span-4">
+                <label class="text-[9px] text-slate-400 block">Start Age</label>
+                <input type="number" min="40" max="100" value="${p.startAge}" data-pid="${p.id}" data-pfield="startAge" class="mp-input w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-medium">
+              </div>
+              <div class="col-span-4">
+                <label class="text-[9px] text-slate-400 block">Every X Yrs</label>
+                <input type="number" min="1" max="30" value="${p.freq}" data-pid="${p.id}" data-pfield="freq" class="mp-input w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-medium">
+              </div>
+              <div class="col-span-4">
+                <label class="text-[9px] text-slate-400 block">Stop Age</label>
+                <input type="number" min="45" max="105" value="${p.stopAge}" data-pid="${p.id}" data-pfield="stopAge" class="mp-input w-full bg-slate-50 border border-slate-300 rounded px-1 py-0.5 text-[11px] font-medium">
+              </div>
+            `}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      container.querySelectorAll('.mp-input').forEach(el => {
+        el.addEventListener('change', (e) => {
+          const id = parseInt(e.target.dataset.pid);
+          const field = e.target.dataset.pfield;
+          const item = majorPurchases.find(p => p.id === id);
+          if (!item) return;
+          if (field === 'enabled') item.enabled = e.target.checked;
+          else if (field === 'cost') item.cost = Math.max(0, parseFloat(e.target.value) || 0);
+          else if (field === 'startAge' || field === 'stopAge') item[field] = parseInt(e.target.value) || 65;
+          else if (field === 'freq') item.freq = Math.max(1, parseInt(e.target.value) || 5);
+          else item[field] = e.target.value;
+
+          saveStateToLocal();
+          if (field === 'mode' || field === 'enabled') renderMajorPurchasesUI();
+          updateAll(true);
+        });
+      });
+
+      container.querySelectorAll('.mp-del').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = parseInt(e.target.dataset.pdel);
+          majorPurchases = majorPurchases.filter(p => p.id !== id);
+          saveStateToLocal();
+          renderMajorPurchasesUI();
+          updateAll(true);
+        });
+      });
+    }
+
+    function renderHelperBoxes(cfg) {
+      const cppMe = getAnnualCpp(cfg.cppMePct, cfg.cppMeAge, cfg.cppMeAge);
+      const oasMe = getAnnualOas(cfg.oasMePct, cfg.oasMeAge, cfg.oasMeAge);
+      const cppSp = getAnnualCpp(cfg.cppSpPct, cfg.cppSpAge, cfg.cppSpAge);
+      const oasSp = getAnnualOas(cfg.oasSpPct, cfg.oasSpAge, cfg.oasSpAge);
+      document.getElementById('govPreviewMe').innerHTML = `At start: CPP <b>${fmtFull$(cppMe)}/yr</b> + OAS <b>${fmtFull$(oasMe)}/yr</b> = <b>${fmtFull$(cppMe + oasMe)}/yr</b>`;
+      document.getElementById('govPreviewSp').innerHTML = `At start: CPP <b>${fmtFull$(cppSp)}/yr</b> + OAS <b>${fmtFull$(oasSp)}/yr</b> = <b>${fmtFull$(cppSp + oasSp)}/yr</b>`;
+
+      const annPmt = calcAnnualMortgagePmt(cfg.mortBal, cfg.mortRate, cfg.mortAmort);
+      document.getElementById('mortSummaryBox').innerHTML = cfg.mortBal > 0
+        ? `<div>Regular Payment: <b>${fmtFull$(annPmt / 12)}/mo</b> (${fmtFull$(annPmt)}/yr)</div>
+           <div>Annual Outflow w/ Extra: <b>${fmtFull$(annPmt + cfg.mortExtra)}/yr</b></div>`
+        : `<div class="text-emerald-700 font-semibold">Mortgage-free ($0 balance)</div>`;
+    }
+
+    function buildChartConfig(view, simData) {
+      const { cfg, det, mc } = simData;
+      const labels = det.rows.map(r => r.age);
+
+      if (view === 'mc') {
+        return {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: '90th %ile', data: mc.p90, borderColor: 'rgba(16,185,129,0.35)', backgroundColor: 'rgba(16,185,129,0.08)', fill: '+1', borderWidth: 1, pointRadius: 0, tension: 0.25 },
+              { label: '75th %ile', data: mc.p75, borderColor: 'rgba(16,185,129,0.55)', backgroundColor: 'rgba(16,185,129,0.14)', fill: '+1', borderWidth: 1, pointRadius: 0, tension: 0.25 },
+              { label: 'Median (50th)', data: mc.p50, borderColor: '#059669', borderWidth: 2.5, pointRadius: 0, tension: 0.25, fill: false },
+              { label: 'Deterministic', data: det.rows.map(r => r.endBal), borderColor: '#4f46e5', borderDash: [5, 4], borderWidth: 2, pointRadius: 0, tension: 0.25, fill: false },
+              { label: '25th %ile', data: mc.p25, borderColor: 'rgba(245,158,11,0.65)', backgroundColor: 'rgba(245,158,11,0.12)', fill: '-2', borderWidth: 1, pointRadius: 0, tension: 0.25 },
+              { label: '10th %ile (Stress)', data: mc.p10, borderColor: '#e11d48', borderWidth: 1.5, pointRadius: 0, tension: 0.25, fill: false }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10.5 } } },
+              tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtFull$(ctx.parsed.y)}` } }
+            },
+            scales: {
+              x: { title: { display: true, text: `${cfg.nameMe}'s Age`, font: { size: 10 } } },
+              y: { ticks: { callback: v => fmt$(v), font: { size: 10 } } }
+            }
+          }
+        };
+      }
+
+      if (view === 'cashflow') {
+        const retRows = det.rows.filter(r => r.age >= cfg.retireAge);
+        return {
+          type: 'bar',
+          data: {
+            labels: retRows.map(r => r.age),
+            datasets: [
+              { label: 'CPP + OAS', data: retRows.map(r => r.govIncome), backgroundColor: '#10b981', stack: 'in' },
+              { label: 'Bridge Inc', data: retRows.map(r => r.bridgeInc), backgroundColor: '#06b6d4', stack: 'in' },
+              { label: 'RRSP / RRIF', data: retRows.map(r => r.rrifDraw), backgroundColor: '#6366f1', stack: 'in' },
+              { label: 'Unreg / Chk', data: retRows.map(r => r.unregDraw), backgroundColor: '#f59e0b', stack: 'in' },
+              { label: 'TFSA (Tax-Free)', data: retRows.map(r => r.tfsaDraw), backgroundColor: '#14b8a6', stack: 'in' },
+              { type: 'line', label: 'Net Spend', data: retRows.map(r => r.netSpend), borderColor: '#0f172a', borderWidth: 2, pointRadius: 1.5, tension: 0.2 }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10.5 } } },
+              tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtFull$(ctx.parsed.y)}` } }
+            },
+            scales: {
+              x: { stacked: true, title: { display: true, text: 'Age', font: { size: 10 } } },
+              y: { stacked: true, ticks: { callback: v => fmt$(v), font: { size: 10 } } }
+            }
+          }
+        };
+      }
+
+      if (view === 'buckets') {
+        return {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label: 'RRSP / RRIF', data: det.rows.map(r => r.rrspEnd), backgroundColor: 'rgba(99,102,241,0.55)', borderColor: '#4f46e5', fill: true, stack: 'b', pointRadius: 0, tension: 0.2 },
+              { label: 'Unreg / Checking', data: det.rows.map(r => r.unregEnd), backgroundColor: 'rgba(245,158,11,0.55)', borderColor: '#d97706', fill: true, stack: 'b', pointRadius: 0, tension: 0.2 },
+              { label: 'TFSA', data: det.rows.map(r => r.tfsaEnd), backgroundColor: 'rgba(16,185,129,0.55)', borderColor: '#059669', fill: true, stack: 'b', pointRadius: 0, tension: 0.2 }
+            ]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10.5 } } },
+              tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtFull$(ctx.parsed.y)}` } }
+            },
+            scales: {
+              x: { title: { display: true, text: 'Age', font: { size: 10 } } },
+              y: { stacked: true, ticks: { callback: v => fmt$(v), font: { size: 10 } } }
+            }
+          }
+        };
+      }
+
+      // Taxes view
+      const retRows = det.rows.filter(r => r.age >= cfg.retireAge);
+      return {
+        type: 'bar',
+        data: {
+          labels: retRows.map(r => r.age),
+          datasets: [
+            { label: 'Fed + BC Income Tax', data: retRows.map(r => r.tax), backgroundColor: '#ef4444', stack: 't' },
+            { label: 'OAS Clawback', data: retRows.map(r => r.clawback), backgroundColor: '#f97316', stack: 't' }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { position: 'top', labels: { boxWidth: 10, font: { size: 10.5 } } },
+            tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${fmtFull$(ctx.parsed.y)}` } }
+          },
+          scales: {
+            x: { stacked: true, title: { display: true, text: 'Age', font: { size: 10 } } },
+            y: { stacked: true, ticks: { callback: v => fmt$(v), font: { size: 10 } } }
+          }
+        }
+      };
+    }
+
+    function renderChart() {
+      if (!lastSimData) return;
+      const chartWrap = document.getElementById('chartWrap');
+      const ledgerWrap = document.getElementById('ledgerWrap');
+      const subEl = document.getElementById('chartSubtitle');
+
+      if (activeChartView === 'ledger') {
+        chartWrap.classList.add('hidden');
+        ledgerWrap.classList.remove('hidden');
+        subEl.textContent = 'Deterministic Annual Cash Flow & Tax Ledger (2026 Real $)';
+        renderLedgerTable(lastSimData.det.rows);
+        return;
+      }
+
+      ledgerWrap.classList.add('hidden');
+      chartWrap.classList.remove('hidden');
+
+      const subtitles = {
+        mc: '1,000 Stochastic Runs • Percentile Bands (2026 Real $)',
+        cashflow: 'Retirement Income Sources vs. Target Net Spending',
+        buckets: 'Portfolio Composition & RRSP Meltdown Over Time',
+        taxes: 'Annual Combined Federal & BC Tax + OAS Clawback'
+      };
+      subEl.textContent = subtitles[activeChartView] || '';
+
+      const ctx = document.getElementById('mainChart').getContext('2d');
+      if (mainChartInstance) mainChartInstance.destroy();
+      mainChartInstance = new Chart(ctx, buildChartConfig(activeChartView, lastSimData));
+    }
+
+    function renderLedgerTable(rows) {
+      const tbody = document.getElementById('ledgerBody');
+      tbody.innerHTML = rows.map(r => `
+        <tr class="hover:bg-slate-50 ${r.endBal <= 0 ? 'bg-rose-50/70 text-rose-800' : ''}">
+          <td class="px-2 py-1 font-semibold">${r.age}</td>
+          <td class="px-2 py-1 text-[10px] text-slate-500">${r.phase}</td>
+          <td class="px-2 py-1 text-right">${fmtFull$(r.startBal)}</td>
+          <td class="px-2 py-1 text-right text-emerald-700">${fmtFull$(r.govIncome)}</td>
+          <td class="px-2 py-1 text-right text-indigo-700">${fmtFull$(r.rrifDraw)}</td>
+          <td class="px-2 py-1 text-right">${fmtFull$(r.unregDraw + r.tfsaDraw)}</td>
+          <td class="px-2 py-1 text-right text-amber-700">${fmtFull$(r.mortPmt)}</td>
+          <td class="px-2 py-1 text-right text-rose-600">${fmtFull$(r.tax + r.clawback)}</td>
+          <td class="px-2 py-1 text-right font-semibold">${fmtFull$(r.netSpend)}</td>
+          <td class="px-2 py-1 text-right font-bold">${fmtFull$(r.endBal)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderTimingStrip(baseCfg) {
+      const strip = document.getElementById('timingStrip');
+      const testAges = [60, 62, 65, 67].filter(a => a >= baseCfg.ageMe && a < baseCfg.endAge - 3);
+      if (!testAges.includes(baseCfg.retireAge) && testAges.length < 4) {
+        testAges.push(baseCfg.retireAge);
+        testAges.sort((a, b) => a - b);
+      }
+      const stripData = [];
+      strip.innerHTML = '';
+
+      testAges.slice(0, 4).forEach(age => {
+        const c = readConfig(age);
+        const det = runSinglePath(c);
+        const mc = runMonteCarlo(c, 250);
+        stripData.push({ age, retVal: det.retPortfolioVal, mcRate: mc.successRate, medEnd: mc.medianEnd });
+
+        const isCurrent = age === baseCfg.retireAge;
+        const rateColor = mc.successRate >= 85 ? 'text-emerald-600' : (mc.successRate >= 70 ? 'text-amber-600' : 'text-rose-600');
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `text-left p-2 rounded-lg border transition cursor-pointer ${isCurrent ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-400' : 'bg-slate-50 border-slate-200 hover:bg-white hover:border-slate-300'}`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-800">Retire @ ${age}</span>
+            <span class="text-[11px] font-bold ${rateColor}">${mc.successRate.toFixed(0)}% MC</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-0.5">Start: <b class="text-slate-700">${fmt$(det.retPortfolioVal)}</b></div>
+          <div class="text-[10px] text-slate-500">Med @ ${baseCfg.endAge}: <b class="text-slate-700">${fmt$(mc.medianEnd)}</b></div>
+        `;
+        card.addEventListener('click', () => {
+          document.getElementById('inRetireAge').value = age;
+          saveStateToLocal();
+          updateAll(true);
+        });
+        strip.appendChild(card);
+      });
+      return stripData;
+    }
+
+    function updateAll(runMc = true) {
+      const cfg = readConfig();
+      renderHelperBoxes(cfg);
+      const det = runSinglePath(cfg);
+      const mc = runMc ? runMonteCarlo(cfg, 1000) : (lastSimData ? lastSimData.mc : runMonteCarlo(cfg, 1000));
+      const stripData = renderTimingStrip(cfg);
+
+      lastSimData = { cfg, det, mc, stripData };
+
+      // Update Top KPIs
+      document.getElementById('kpiRetAgeLbl').textContent = cfg.retireAge;
+      document.getElementById('kpiEndAgeLbl').textContent = cfg.endAge;
+      document.getElementById('kpiRetTotal').textContent = fmt$(det.retPortfolioVal);
+
+      const mcEl = document.getElementById('kpiMcSuccess');
+      mcEl.textContent = `${mc.successRate.toFixed(1)}%`;
+      mcEl.className = `text-xs sm:text-sm font-bold ${mc.successRate >= 85 ? 'text-emerald-600' : (mc.successRate >= 70 ? 'text-amber-600' : 'text-rose-600')}`;
+
+      document.getElementById('kpiMedEnd').textContent = fmt$(mc.medianEnd);
+
+      const retRows = det.rows.filter(r => r.age >= cfg.retireAge);
+      const totTax = retRows.reduce((s, r) => s + r.tax, 0);
+      const totClaw = retRows.reduce((s, r) => s + r.clawback, 0);
+      const totGross = retRows.reduce((s, r) => s + r.govIncome + r.bridgeInc + r.rrifDraw + r.unregDraw + r.tfsaDraw, 0);
+      const effTaxRate = totGross > 0 ? (totTax / totGross) * 100 : 0;
+      document.getElementById('kpiTaxInfo').textContent = `${effTaxRate.toFixed(1)}% / ${fmt$(totClaw)}`;
+      document.getElementById('cfpEstateTaxVal').textContent = fmtFull$(det.estateTax);
+
+      renderChart();
+    }
+
+    /* =========================================================================
+       SECTION 5: SELECTIVE PDF REPORT GENERATOR
+       ========================================================================= */
+    function renderOffscreenChartPng(view, simData) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 360;
+      const cfg = buildChartConfig(view, simData);
+      cfg.options.responsive = false;
+      cfg.options.animation = false;
+      const chart = new Chart(canvas.getContext('2d'), cfg);
+      const url = canvas.toDataURL('image/png', 1.0);
+      chart.destroy();
+      return url;
+    }
+
+    function generatePdfReport() {
+      if (!lastSimData) return;
+      const { cfg, det, mc, stripData } = lastSimData;
+      const selected = new Set(Array.from(document.querySelectorAll('.pdf-opt:checked')).map(el => el.value));
+      if (selected.size === 0) {
+        showToast('Please select at least one section to export');
+        return;
+      }
+
+      const todayStr = new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+      let html = `
+        <div class="border-b-2 border-emerald-600 pb-3 mb-4 flex justify-between items-end">
+          <div>
+            <h1 class="text-xl font-bold text-slate-900">Canada / BC Retirement Plan Report</h1>
+            <p class="text-xs text-slate-600">Prepared for <b>${cfg.nameMe}</b> &amp; <b>${cfg.nameSpouse}</b>${activeVariationName ? ` • Variation: <b>${activeVariationName}</b>` : ''} • Generated ${todayStr} (2026 Real Dollars)</p>
+          </div>
+          <div class="text-right text-xs">
+            <div class="font-bold text-emerald-700">MC Success: ${mc.successRate.toFixed(1)}%</div>
+            <div class="text-slate-500">Portfolio @ ${cfg.retireAge}: ${fmtFull$(det.retPortfolioVal)}</div>
+          </div>
+        </div>
+      `;
+
+      if (selected.has('core')) {
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-emerald-700 mb-2">Core Profile &amp; Assumptions</h2>
+            <div class="grid grid-cols-3 gap-2">
+              <div><b>${cfg.nameMe}:</b> Age ${cfg.ageMe} → Retire ${cfg.retireAge}</div>
+              <div><b>${cfg.nameSpouse}:</b> Age ${cfg.ageSpouse} → Retire ${cfg.retireAgeSpouse}</div>
+              <div><b>Plan End Age:</b> ${cfg.endAge}</div>
+              <div><b>Real Return / Vol:</b> ${(cfg.realReturn*100).toFixed(1)}% / ${(cfg.vol*100).toFixed(1)}%</div>
+              <div><b>MER Drag / Unreg ACB:</b> ${(cfg.mer*100).toFixed(2)}% / ${(cfg.acbPct*100).toFixed(0)}%</div>
+              <div><b>RRIF Convert / Split:</b> Age ${cfg.rrifAge} / ${cfg.pensionSplit ? 'Yes' : 'No'}</div>
+            </div>
+          </div>`;
+      }
+
+      if (selected.has('accounts')) {
+        const assetRows = cfg.accounts.filter(a => a.type !== 'CC');
+        const ccRows = cfg.accounts.filter(a => a.type === 'CC');
+        const totAssets = assetRows.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        const totCc = ccRows.reduce((s, a) => s + (Number(a.balance) || 0), 0);
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-emerald-700 mb-2">Accounts &amp; Balances (Net Liquid: ${fmtFull$(totAssets - totCc)})</h2>
+            <table class="w-full text-[11px] border-collapse">
+              <thead><tr class="border-b border-slate-300 text-left text-slate-500">
+                <th class="py-1">Type</th><th>Name</th><th>Owner</th><th class="text-right">Balance</th><th class="text-right">Annual Save/Pay</th>
+              </tr></thead>
+              <tbody>
+                ${cfg.accounts.map(a => `
+                  <tr class="border-b border-slate-100">
+                    <td class="py-1 font-semibold">${a.type}</td>
+                    <td>${a.name}${a.type === 'DPSP' && a.endYear ? ` (Ends ${a.endYear})` : ''}${a.type === 'CC' ? ` (${a.apr ?? 19.99}% APR)` : ''}</td>
+                    <td>${a.owner === 'me' ? cfg.nameMe : (a.owner === 'spouse' ? cfg.nameSpouse : 'Joint')}</td>
+                    <td class="text-right ${a.type === 'CC' ? 'text-rose-600' : ''}">${a.type === 'CC' ? '-' : ''}${fmtFull$(a.balance)}</td>
+                    <td class="text-right">${fmtFull$(a.contrib)}/yr</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      if (selected.has('spending')) {
+        const activePurchases = (cfg.majorPurchases || []).filter(p => p.enabled && p.cost > 0);
+        const purchasesHtml = activePurchases.length > 0
+          ? `<div class="mt-2 pt-1.5 border-t border-slate-200 space-y-0.5 text-[11px] text-slate-600">
+              <div class="font-bold text-slate-700">Scheduled Major Purchases:</div>
+              ${activePurchases.map(p => p.mode === 'onetime'
+                ? `<div>• <b>${p.name}:</b> ${fmtFull$(p.cost)} (One-Time at Age ${p.startAge})</div>`
+                : `<div>• <b>${p.name}:</b> ${fmtFull$(p.cost)} every ${p.freq} yrs (Ages ${p.startAge}–${p.stopAge})</div>`
+              ).join('')}
+            </div>`
+          : '';
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-emerald-700 mb-2">Spending Phases (After-Tax Real $)</h2>
+            <div class="grid grid-cols-4 gap-2">
+              <div><b>Base Target:</b> ${fmtFull$(cfg.baseSpend)}/yr</div>
+              <div><b>Go-Go (&lt;${cfg.gogoEnd}):</b> ${(cfg.gogoPct*100).toFixed(0)}% (${fmt$(cfg.baseSpend*cfg.gogoPct)})</div>
+              <div><b>Slow-Go (${cfg.gogoEnd}–${cfg.slowgoEnd}):</b> ${(cfg.slowgoPct*100).toFixed(0)}% (${fmt$(cfg.baseSpend*cfg.slowgoPct)})</div>
+              <div><b>No-Go (${cfg.slowgoEnd}+):</b> ${(cfg.nogoPct*100).toFixed(0)}% (${fmt$(cfg.baseSpend*cfg.nogoPct)})</div>
+            </div>
+            ${purchasesHtml}
+          </div>`;
+      }
+
+      if (selected.has('gov')) {
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-emerald-700 mb-2">CPP &amp; OAS Benefits</h2>
+            <div class="grid grid-cols-2 gap-2">
+              <div><b>${cfg.nameMe}:</b> CPP ${cfg.cppMePct}% @ Age ${cfg.cppMeAge} • OAS ${cfg.oasMePct}% @ Age ${cfg.oasMeAge}</div>
+              <div><b>${cfg.nameSpouse}:</b> CPP ${cfg.cppSpPct}% @ Age ${cfg.cppSpAge} • OAS ${cfg.oasSpPct}% @ Age ${cfg.oasSpAge}</div>
+            </div>
+          </div>`;
+      }
+
+      if (selected.has('mortgage')) {
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-emerald-700 mb-2">Mortgage Details</h2>
+            <div class="grid grid-cols-4 gap-2">
+              <div><b>Balance:</b> ${fmtFull$(cfg.mortBal)}</div>
+              <div><b>Rate:</b> ${(cfg.mortRate*100).toFixed(2)}%</div>
+              <div><b>Amortization:</b> ${cfg.mortAmort} yrs</div>
+              <div><b>Strategy:</b> ${cfg.mortStrategy}</div>
+            </div>
+          </div>`;
+      }
+
+      if (selected.has('cfp')) {
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-emerald-700 mb-2">CFP+ Advanced Factors &amp; Estate</h2>
+            <div class="grid grid-cols-3 gap-2">
+              <div><b>Bridge Income:</b> ${fmtFull$(cfg.bridgeInc)}/yr (${cfg.bridgeStart}–${cfg.bridgeEnd})</div>
+              <div><b>Windfall:</b> ${fmtFull$(cfg.windfallAmt)} @ Age ${cfg.windfallAge}</div>
+              <div><b>Est. Final CRA Estate Tax:</b> ${fmtFull$(det.estateTax)}</div>
+            </div>
+          </div>`;
+      }
+
+      if (selected.has('timing') && stripData) {
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3 text-xs">
+            <h2 class="text-xs font-bold uppercase text-indigo-700 mb-2">Retirement Timing Comparison</h2>
+            <div class="grid grid-cols-4 gap-2">
+              ${stripData.map(s => `
+                <div class="border border-slate-200 rounded p-2">
+                  <div class="font-bold">Retire @ ${s.age} (${s.mcRate.toFixed(0)}% MC)</div>
+                  <div>Start: ${fmt$(s.retVal)}</div>
+                  <div>Med @ ${cfg.endAge}: ${fmt$(s.medEnd)}</div>
+                </div>`).join('')}
+            </div>
+          </div>`;
+      }
+
+      const chartMap = [
+        ['chart_mc', 'mc', 'Monte Carlo Fan Chart (1,000 Runs)'],
+        ['chart_cashflow', 'cashflow', 'Retirement Cash Flow Breakdown'],
+        ['chart_buckets', 'buckets', 'Account Buckets & RRSP Meltdown'],
+        ['chart_taxes', 'taxes', 'Combined Federal & BC Taxes + OAS Clawback']
+      ];
+      chartMap.forEach(([key, view, title]) => {
+        if (!selected.has(key)) return;
+        const imgUrl = renderOffscreenChartPng(view, lastSimData);
+        html += `
+          <div class="print-section border border-slate-200 rounded-lg p-3">
+            <h2 class="text-xs font-bold uppercase text-indigo-700 mb-2">${title}</h2>
+            <img src="${imgUrl}" class="w-full h-auto rounded">
+          </div>`;
+      });
+
+      if (selected.has('ledger')) {
+        html += `
+          <div class="print-table-wrap border border-slate-200 rounded-lg p-3 text-[10px]">
+            <h2 class="text-xs font-bold uppercase text-indigo-700 mb-2">Year-by-Year Projection Table</h2>
+            <table class="w-full border-collapse text-right">
+              <thead><tr class="border-b border-slate-300 text-slate-600">
+                <th class="text-left py-1">Age</th><th class="text-left">Phase</th><th>Start Bal</th><th>Gov Inc</th><th>RRIF</th><th>Unreg/TFSA</th><th>Debt</th><th>Tax+Claw</th><th>Net Spend</th><th>End Bal</th>
+              </tr></thead>
+              <tbody>
+                ${det.rows.map(r => `
+                  <tr class="border-b border-slate-100">
+                    <td class="text-left py-0.5 font-semibold">${r.age}</td>
+                    <td class="text-left">${r.phase}</td>
+                    <td>${fmtFull$(r.startBal)}</td>
+                    <td>${fmtFull$(r.govIncome)}</td>
+                    <td>${fmtFull$(r.rrifDraw)}</td>
+                    <td>${fmtFull$(r.unregDraw + r.tfsaDraw)}</td>
+                    <td>${fmtFull$(r.mortPmt)}</td>
+                    <td>${fmtFull$(r.tax + r.clawback)}</td>
+                    <td>${fmtFull$(r.netSpend)}</td>
+                    <td class="font-bold">${fmtFull$(r.endBal)}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      document.getElementById('printReport').innerHTML = html;
+      document.getElementById('pdfModal').classList.add('hidden');
+      setTimeout(() => window.print(), 180);
+    }
+
+    /* =========================================================================
+       SECTION 6: SAVED VARIATIONS MANAGER
+       ========================================================================= */
+    function renderVariationsModal() {
+      const list = loadVariations();
+      const container = document.getElementById('variationsListContainer');
+      const dupSelect = document.getElementById('inVarDuplicateSource');
+
+      dupSelect.innerHTML = list.length === 0
+        ? `<option value="">No saved variations yet</option>`
+        : list.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="text-center py-6 text-slate-400 border border-dashed border-slate-200 rounded-lg">No saved variations yet. Name your current plan above and click <b>Save</b>.</div>`;
+        return;
+      }
+
+      container.innerHTML = '';
+      list.forEach(v => {
+        const isActive = activeVariationName === v.name;
+        const row = document.createElement('div');
+        row.className = `flex items-center justify-between p-2.5 rounded-lg border ${isActive ? 'bg-indigo-50/70 border-indigo-300' : 'bg-slate-50 border-slate-200'}`;
+        row.innerHTML = `
+          <div>
+            <div class="font-bold text-slate-800">${isActive ? '★ ' : ''}${v.name}</div>
+            <div class="text-[10px] text-slate-500">Updated ${new Date(v.updatedAt).toLocaleDateString()} • Retire @ ${v.payload?.fields?.inRetireAge || '--'}</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-var-load="${v.id}" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold px-2 py-1 rounded cursor-pointer">Load</button>
+            <button type="button" data-var-update="${v.id}" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10.5px] font-semibold px-2 py-1 rounded cursor-pointer">Overwrite</button>
+            <button type="button" data-var-del="${v.id}" class="text-rose-500 hover:text-rose-700 font-bold px-1.5 cursor-pointer" title="Delete">&times;</button>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+
+      container.querySelectorAll('[data-var-load]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const v = loadVariations().find(item => item.id === btn.dataset.varLoad);
+          if (!v) return;
+          applyStatePayload(JSON.parse(JSON.stringify(v.payload)));
+          activeVariationName = v.name;
+          updateActiveVarHeader();
+          saveStateToLocal();
+          updateSpouseNameLabels();
+          renderAccountsUI();
+          renderMajorPurchasesUI();
+          updateAll(true);
+          renderVariationsModal();
+          showToast(`Loaded variation: ${v.name}`);
+        });
+      });
+
+      container.querySelectorAll('[data-var-update]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const all = loadVariations();
+          const idx = all.findIndex(item => item.id === btn.dataset.varUpdate);
+          if (idx === -1) return;
+          activeVariationName = all[idx].name;
+          all[idx].payload = buildStatePayload();
+          all[idx].updatedAt = Date.now();
+          updateActiveVarHeader();
+          saveStateToLocal();
+          saveVariations(all);
+          renderVariationsModal();
+          showToast(`Updated "${all[idx].name}" with current data`);
+        });
+      });
+
+      container.querySelectorAll('[data-var-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const all = loadVariations();
+          const target = all.find(item => item.id === btn.dataset.varDel);
+          const filtered = all.filter(item => item.id !== btn.dataset.varDel);
+          if (target && activeVariationName === target.name) {
+            activeVariationName = '';
+            updateActiveVarHeader();
+            saveStateToLocal();
+          }
+          saveVariations(filtered);
+          renderVariationsModal();
+          showToast(`Deleted variation${target ? ': ' + target.name : ''}`);
+        });
+      });
+    }
+
+    /* =========================================================================
+       SECTION 7: EVENT LISTENERS & INITIALIZATION
+       ========================================================================= */
+    // Left sidebar tab switching
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('bg-white', 'text-emerald-700', 'shadow-sm');
+          b.classList.add('text-slate-600');
+        });
+        btn.classList.add('bg-white', 'text-emerald-700', 'shadow-sm');
+        btn.classList.remove('text-slate-600');
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${target}`).classList.remove('hidden');
+      });
+    });
+
+    // Account type pills
+    document.querySelectorAll('.acc-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        activeAccType = pill.dataset.acctype;
+        document.querySelectorAll('.acc-pill').forEach(p => {
+          const isCc = p.dataset.acctype === 'CC';
+          p.className = isCc
+            ? 'acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 cursor-pointer'
+            : 'acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer';
+        });
+        pill.className = activeAccType === 'CC'
+          ? 'acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-rose-600 text-white cursor-pointer'
+          : 'acc-pill px-2 py-1 rounded-md text-[10.5px] font-semibold bg-emerald-600 text-white cursor-pointer';
+        renderAccountsUI();
+      });
+    });
+
+    // Add Account button (up to 12 per category)
+    document.getElementById('btnAddAccount').addEventListener('click', () => {
+      const count = accounts.filter(a => a.type === activeAccType).length;
+      if (count >= 12) {
+        showToast(`Maximum of 12 ${activeAccType} accounts reached`);
+        return;
+      }
+      const newAcc = {
+        id: nextAccId++,
+        type: activeAccType,
+        owner: activeAccType === 'UNREG' || activeAccType === 'CHECKING' ? 'joint' : 'me',
+        name: `${activeAccType === 'CC' ? 'Credit Card' : activeAccType} #${count + 1}`,
+        balance: 0,
+        contrib: 0
+      };
+      if (activeAccType === 'DPSP') newAcc.endYear = '';
+      if (activeAccType === 'CC') newAcc.apr = 19.99;
+      accounts.push(newAcc);
+      saveStateToLocal();
+      renderAccountsUI();
+      updateAll(true);
+    });
+
+    // Add Major Purchase button (up to 5 repeating or one-time expenditures)
+    document.getElementById('btnAddPurchase').addEventListener('click', () => {
+      if (majorPurchases.length >= 5) {
+        showToast('Maximum of 5 major purchases reached');
+        return;
+      }
+      const retAge = parseInt(document.getElementById('inRetireAge').value) || 65;
+      majorPurchases.push({
+        id: nextPurchaseId++,
+        enabled: true,
+        name: majorPurchases.length === 0 ? 'New Car' : `Purchase #${majorPurchases.length + 1}`,
+        mode: majorPurchases.length === 0 ? 'repeating' : 'onetime',
+        cost: majorPurchases.length === 0 ? 45000 : 25000,
+        startAge: retAge,
+        freq: 5,
+        stopAge: 80
+      });
+      saveStateToLocal();
+      renderMajorPurchasesUI();
+      updateAll(true);
+    });
+
+    // Chart view tab switching
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeChartView = btn.dataset.view;
+        document.querySelectorAll('.view-btn').forEach(b => {
+          b.classList.remove('bg-emerald-600', 'text-white', 'shadow-sm');
+          b.classList.add('text-slate-600');
+        });
+        btn.classList.add('bg-emerald-600', 'text-white', 'shadow-sm');
+        btn.classList.remove('text-slate-600');
+        renderChart();
+      });
+    });
+
+    // Auto-save & recalculate on any persisted field change
+    PERSISTED_FIELD_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        saveStateToLocal();
+        if (id === 'inNameMe' || id === 'inNameSpouse') {
+          updateSpouseNameLabels();
+          renderAccountsUI();
+        }
+        updateAll(true);
+      });
+    });
+
+    // PDF Modal events
+    document.getElementById('btnOpenPdf').addEventListener('click', () => document.getElementById('pdfModal').classList.remove('hidden'));
+    document.getElementById('btnClosePdf').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
+    document.getElementById('btnPdfAll').addEventListener('click', () => document.querySelectorAll('.pdf-opt').forEach(c => c.checked = true));
+    document.getElementById('btnPdfNone').addEventListener('click', () => document.querySelectorAll('.pdf-opt').forEach(c => c.checked = false));
+    document.getElementById('btnRunPdfExport').addEventListener('click', generatePdfReport);
+
+    // Variations Modal events
+    document.getElementById('btnOpenVariations').addEventListener('click', () => {
+      renderVariationsModal();
+      document.getElementById('variationsModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseVariations').addEventListener('click', () => document.getElementById('variationsModal').classList.add('hidden'));
+    document.getElementById('inVarDuplicateCheck').addEventListener('change', (e) => {
+      document.getElementById('varDuplicateSelectWrap').classList.toggle('hidden', !e.target.checked);
+    });
+    document.getElementById('btnSaveVariation').addEventListener('click', () => {
+      const nameInput = document.getElementById('inVarName');
+      const name = (nameInput.value || '').trim();
+      if (!name) {
+        showToast('Please enter a name for the variation');
+        return;
+      }
+      const list = loadVariations();
+      const dupChecked = document.getElementById('inVarDuplicateCheck').checked;
+      let payloadToSave = buildStatePayload();
+
+      if (dupChecked) {
+        const sourceId = document.getElementById('inVarDuplicateSource').value;
+        const sourceVar = list.find(v => v.id === sourceId);
+        if (!sourceVar) {
+          showToast('Please select a base variation to duplicate');
+          return;
+        }
+        payloadToSave = JSON.parse(JSON.stringify(sourceVar.payload));
+        payloadToSave.activeVariationName = name;
+        applyStatePayload(JSON.parse(JSON.stringify(payloadToSave)));
+        activeVariationName = name;
+        updateActiveVarHeader();
+        saveStateToLocal();
+        updateSpouseNameLabels();
+        renderAccountsUI();
+        renderMajorPurchasesUI();
+        updateAll(true);
+      } else {
+        activeVariationName = name;
+        payloadToSave.activeVariationName = name;
+        updateActiveVarHeader();
+        saveStateToLocal();
+      }
+
+      const existingIdx = list.findIndex(v => v.name.toLowerCase() === name.toLowerCase());
+      if (existingIdx >= 0) {
+        list[existingIdx].payload = payloadToSave;
+        list[existingIdx].updatedAt = Date.now();
+      } else {
+        list.unshift({ id: 'var_' + Date.now(), name, payload: payloadToSave, updatedAt: Date.now() });
+      }
+      saveVariations(list);
+      nameInput.value = '';
+      document.getElementById('inVarDuplicateCheck').checked = false;
+      document.getElementById('varDuplicateSelectWrap').classList.add('hidden');
+      renderVariationsModal();
+      showToast(dupChecked ? `Duplicated into "${name}"` : `Saved variation "${name}"`);
+    });
+
+    // Export JSON
+    document.getElementById('btnExportJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(buildStatePayload(), null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `bc_retirement_plan_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported plan JSON');
+    });
+
+    // Import JSON
+    document.getElementById('btnImportJson').addEventListener('click', () => document.getElementById('fileImportJson').click());
+    document.getElementById('fileImportJson').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!applyStatePayload(parsed)) throw new Error('Invalid plan format');
+          updateActiveVarHeader();
+          saveStateToLocal();
+          updateSpouseNameLabels();
+          renderAccountsUI();
+          renderMajorPurchasesUI();
+          updateAll(true);
+          showToast('Imported plan successfully!');
+        } catch (err) {
+          showToast('Error: Invalid JSON plan file');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // 2-Click Reset to Generic Shareable Defaults
+    let resetArmed = false;
+    document.getElementById('btnReset').addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      if (!resetArmed) {
+        resetArmed = true;
+        btn.textContent = 'Confirm?';
+        btn.classList.add('bg-rose-600', 'text-white');
+        setTimeout(() => {
+          resetArmed = false;
+          btn.textContent = 'Reset';
+          btn.classList.remove('bg-rose-600', 'text-white');
+        }, 3000);
+        return;
+      }
+      resetArmed = false;
+      btn.textContent = 'Reset';
+      btn.classList.remove('bg-rose-600', 'text-white');
+
+      try { localStorage.removeItem(STORAGE_KEY); } catch (err) {}
+      accounts = getDefaultAccounts();
+      nextAccId = 10;
+      majorPurchases = [];
+      nextPurchaseId = 1;
+      activeVariationName = '';
+      updateActiveVarHeader();
+
+      document.getElementById('inNameMe').value = 'Partner 1';
+      document.getElementById('inNameSpouse').value = 'Partner 2';
+      document.getElementById('inAgeMe').value = 55;
+      document.getElementById('inRetireAge').value = 65;
+      document.getElementById('inAgeSpouse').value = 55;
+      document.getElementById('inRetireAgeSpouse').value = 65;
+      document.getElementById('inEndAge').value = 90;
+      document.getElementById('inReturn').value = 4.0;
+      document.getElementById('inVol').value = 9.0;
+      document.getElementById('inMer').value = 0.25;
+      document.getElementById('inAcbPct').value = 60;
+      document.getElementById('inDrawOrder').value = 'unreg_first';
+      document.getElementById('inRrifAge').value = 65;
+      document.getElementById('inSpendRule').value = 'fixed';
+      document.getElementById('inStressTest').value = 'none';
+      document.getElementById('inPensionSplit').checked = true;
+      document.getElementById('inBaseSpend').value = 85000;
+      document.getElementById('inGogoEnd').value = 75;
+      document.getElementById('inGogoPct').value = 105;
+      document.getElementById('inSlowgoEnd').value = 85;
+      document.getElementById('inSlowgoPct').value = 95;
+      document.getElementById('inNogoPct').value = 85;
+      document.getElementById('inCppMePct').value = 75;
+      document.getElementById('inCppMeAge').value = 65;
+      document.getElementById('inOasMePct').value = 100;
+      document.getElementById('inOasMeAge').value = 65;
+      document.getElementById('inCppSpPct').value = 75;
+      document.getElementById('inCppSpAge').value = 65;
+      document.getElementById('inOasSpPct').value = 100;
+      document.getElementById('inOasSpAge').value = 65;
+      document.getElementById('inMortBal').value = 200000;
+      document.getElementById('inMortRate').value = 4.5;
+      document.getElementById('inMortAmort').value = 15;
+      document.getElementById('inMortExtra').value = 0;
+      document.getElementById('inMortStrategy').value = 'normal';
+      document.getElementById('inBridgeInc').value = 0;
+      document.getElementById('inBridgeStart').value = 62;
+      document.getElementById('inBridgeEnd').value = 65;
+      document.getElementById('inWindfallAmt').value = 0;
+      document.getElementById('inWindfallAge').value = 75;
+      document.getElementById('inEnableLtc').checked = false;
+      document.getElementById('inLtcAge').value = 85;
+      document.getElementById('inLtcCost').value = 25000;
+
+      saveStateToLocal();
+      updateSpouseNameLabels();
+      renderAccountsUI();
+      renderMajorPurchasesUI();
+      updateAll(true);
+      showToast('Reset to generic shareable defaults');
+    });
+
+    // Initialize on load (restores saved data automatically if present)
+    window.addEventListener('DOMContentLoaded', () => {
+      const restored = loadStateFromLocal();
+      updateVariationBadge();
+      updateActiveVarHeader();
+      updateSpouseNameLabels();
+      renderAccountsUI();
+      renderMajorPurchasesUI();
+      updateAll(true);
+      if (restored) showToast('Restored your most recent saved plan');
+    });
+  </script>
+</body>
+</html>

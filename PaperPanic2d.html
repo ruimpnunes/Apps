@@ -1,0 +1,1774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Paper Panic - Realistic Water Overhaul</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&family=Teko:wght@500;700&display=swap');
+
+        /* --- CORE VIEWPORT LOCK --- */
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #050505; color: #ccc;
+            font-family: 'Roboto Mono', monospace;
+            overflow: hidden; position: fixed; 
+            touch-action: none;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 0 80px #000, 0 0 0 10px #1a1a1a; 
+            background: #1c1c1c;
+            transform-origin: center center; z-index: 1;
+            width: 1200px; height: 700px; 
+        }
+        
+        canvas { display: block; cursor: none; width: 100%; height: 100%; }
+        
+        /* --- HUD LAYER --- */
+        #uiLayer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 50px;
+            background: linear-gradient(to bottom, #332d29, #1a1715);
+            border-bottom: 3px solid transparent;
+            border-image: repeating-linear-gradient(45deg, #cda434, #cda434 15px, #222 15px, #222 30px) 3;
+            display: flex; align-items: center; justify-content: space-evenly;
+            z-index: 10; pointer-events: none;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.8);
+        }
+        .hud-text { font-size: 16px; font-weight: bold; color: #b5a999; text-transform: uppercase; letter-spacing: 1px; display: flex; align-items: center; text-shadow: 1px 1px 2px #000; }
+        .stat-val { font-family: 'Teko', sans-serif; color: #FFC300; font-size: 36px; margin-left: 10px; line-height: 1; text-shadow: 2px 2px 0px #000; transform: translateY(2px); }
+        
+        /* --- OVERLAY & MENU --- */
+        #overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(10, 8, 5, 0.92);
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 40px, rgba(255,255,255,0.01) 40px, rgba(255,255,255,0.01) 80px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 1000; padding: 20px; box-sizing: border-box; pointer-events: auto;
+        }
+        
+        .overlay-inner {
+            background: #2a2522;
+            border: 4px solid #111;
+            padding: 40px 60px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.9), inset 0 0 40px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; align-items: center;
+            position: relative;
+            max-width: 600px;
+        }
+
+        .overlay-inner::before, .overlay-inner::after {
+            content: ''; position: absolute; left: 0; right: 0; height: 10px;
+            background: repeating-linear-gradient(45deg, #cda434, #cda434 15px, #111 15px, #111 30px);
+        }
+        .overlay-inner::before { top: 0; }
+        .overlay-inner::after { bottom: 0; }
+
+        .title-panel {
+            background: #FFC300;
+            padding: 10px 40px 0px 40px;
+            border: 5px solid #111;
+            box-shadow: 8px 8px 0px #111;
+            transform: skewX(-5deg);
+            margin-bottom: 30px;
+            margin-top: 10px;
+            background-image: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/></filter><rect width="100" height="100" filter="url(%23noise)" opacity="0.15"/></svg>');
+        }
+        .title-panel h1 {
+            color: #111;
+            font-family: 'Teko', sans-serif;
+            font-size: 85px;
+            line-height: 0.85;
+            margin: 0;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        
+        .stats-panel {
+            background: #1a1614;
+            border: 2px solid #4a3e35;
+            padding: 10px 30px;
+            border-radius: 4px;
+            margin-bottom: 30px;
+            text-align: center;
+            box-shadow: inset 0 0 15px #000;
+            width: 100%; box-sizing: border-box;
+        }
+        .hs-label { font-size: 12px; color: #887a66; letter-spacing: 3px; margin-bottom: 5px; font-weight: bold; }
+        .hs-val { font-family: 'Teko', sans-serif; font-size: 38px; color: #d35400; line-height: 1; letter-spacing: 1px; }
+
+        .instructions {
+            font-size: 14px; color: #a89f91;
+            background: #14110f;
+            padding: 20px;
+            border-left: 4px solid #00BFFF;
+            margin-bottom: 30px;
+            width: 100%; box-sizing: border-box;
+            box-shadow: inset 0 0 10px #000;
+        }
+        .inst-row { margin-bottom: 12px; display: flex; align-items: center; }
+        .key { 
+            background: #d1c9b8; color: #111; 
+            padding: 3px 8px; border-radius: 3px; 
+            font-weight: bold; border-bottom: 3px solid #736b5d; 
+            margin: 0 6px; font-size: 13px;
+        }
+        .action { margin-left: 5px; }
+        .warning-text { color: #FFC300; font-weight: bold; margin-top: 20px; text-align: center; letter-spacing: 1px; }
+
+        button {
+            background: #c0392b;
+            border: 3px solid #111;
+            box-shadow: 0 6px 0 #7b241c, 0 10px 15px rgba(0,0,0,0.6);
+            color: #f5e9e8;
+            font-family: 'Teko', sans-serif;
+            font-size: 42px;
+            padding: 5px 60px 0px 60px;
+            border-radius: 4px;
+            cursor: pointer;
+            letter-spacing: 3px;
+            transition: all 0.1s;
+            text-shadow: 2px 2px 0px #000;
+            position: relative;
+            overflow: hidden;
+        }
+        button::after {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: url('data:image/svg+xml;utf8,<svg width="100" height="100" xmlns="http://www.w3.org/2000/svg"><filter id="noise"><feTurbulence type="fractalNoise" baseFrequency="1.5" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100" height="100" filter="url(%23noise)" opacity="0.1"/></svg>');
+            pointer-events: none;
+        }
+        button:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 #7b241c, 0 0 0 rgba(0,0,0,0.6);
+        }
+        button:hover { background: #d94130; }
+        
+        .hidden { display: none !important; }
+        
+        /* --- GAME MESSAGES --- */
+        .centered-msg {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; pointer-events: none; z-index: 50; display: none;
+            font-family: 'Teko', sans-serif; text-transform: uppercase;
+        }
+        #gameOverMsg { font-size: 130px; color: #c0392b; font-weight: 700; text-shadow: 6px 6px 0 #111; line-height: 1; animation: pulseMsg 1s infinite; }
+        #roundIntroMsg {
+            font-size: 55px; color: #FFC300; line-height: 1;
+            text-shadow: 4px 4px 0 #111; background: rgba(20,17,15,0.95);
+            padding: 30px 60px 20px 60px; border: 4px solid #FFC300; white-space: pre-wrap;
+            box-shadow: 10px 10px 0px rgba(0,0,0,0.8);
+        }
+        #countdownTimer { position: absolute; bottom: 20px; right: 20px; font-family: 'Teko', sans-serif; font-size: 100px; color: #e74c3c; line-height: 1; text-shadow: 4px 4px 0 #111; z-index: 15; pointer-events: none; }
+        #cleanupModeMsg { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); font-family: 'Teko', sans-serif; line-height: 1; font-size: 70px; color: #00BFFF; text-shadow: 4px 4px 0 #111; display: none; pointer-events: none; z-index: 45; white-space: pre-wrap; text-align: center;}
+        #pauseMsg { font-size: 100px; color: #FFC300; background: rgba(20,17,15,0.95); padding: 10px 60px 0px 60px; border: 4px solid #FFC300; box-shadow: 10px 10px 0px rgba(0,0,0,0.8); }
+        @keyframes pulseMsg { 0% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.05); } 100% { transform: translate(-50%, -50%) scale(1); } }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+    <div id="uiLayer">
+        <div class="hud-text">Round <span class="stat-val" id="uiRound">1</span></div>
+        <div class="hud-text">Time <span class="stat-val" id="uiBank">70</span></div>
+        <div class="hud-text">Placed <span class="stat-val" id="uiFloor">0/15</span></div>
+        <div class="hud-text">Score <span class="stat-val" id="uiScore">0</span></div>
+    </div>
+    <div id="countdownTimer" class="hidden">10</div>
+    <div id="cleanupModeMsg">ROUND COMPLETE</div>
+    <div id="pauseMsg" class="centered-msg">PAUSED</div>
+    <div id="gameOverMsg" class="centered-msg">GAME OVER</div>
+    <div id="roundIntroMsg" class="centered-msg"></div>
+
+    <div id="overlay">
+        <div class="overlay-inner">
+            <div class="title-panel">
+                <h1>PAPER PANIC</h1>
+            </div>
+            
+            <div class="stats-panel">
+                <div class="hs-label">WAREHOUSE RECORD</div>
+                <div id="hsDisplay" class="hs-val">0 ROLLS (R1)</div>
+            </div>
+            
+            <div class="instructions">
+                <div class="inst-row"><span class="key">ARROWS</span> or <span class="key">WASD</span> <span class="action">Drive (Tank Turn)</span></div>
+                <div class="inst-row"><span class="key">SPACE</span> <span class="action">Grab / Drop Roll</span></div>
+                <div class="inst-row"><span class="key">T</span> <span class="action">Force Train</span> &nbsp;&nbsp;|&nbsp;&nbsp; <span class="key">B</span> <span class="action">Summon Ship</span></div>
+                <div class="inst-row"><span class="key">1-9</span> <span class="action">Jump Rounds</span> &nbsp;&nbsp;|&nbsp;&nbsp; <span class="key">Q</span> <span class="action">Quit Shift</span></div>
+                <div class="warning-text">⚠️ MATCH COLORS. AVOID WATER. MAX FLOOR CAP = 16.</div>
+            </div>
+            
+            <button id="startBtn">PUNCH IN</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let audioCtx;
+let soundEnabled = false;
+
+function adjustColor(color, percent) {
+    var num = parseInt(color.replace("#",""),16),
+    amt = Math.round(2.55 * percent),
+    R = (num >> 16) + amt,
+    B = (num >> 8 & 0x00FF) + amt,
+    G = (num & 0x0000FF) + amt;
+    return "#" + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 + (B<255?B<1?0:B:255)*0x100 + (G<255?G<1?0:G:255)).toString(16).slice(1);
+}
+
+const Sounds = {
+    init: function() {
+        if(soundEnabled) return;
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if(audioCtx.state === 'suspended') { audioCtx.resume(); }
+            soundEnabled = true;
+        } catch (e) { soundEnabled = false; }
+    },
+    playLift: function() {}, playCollision: function() {}, setEngine: function(){}, setTrainVolume: function(){}, stopAll: function() { soundEnabled = false; }
+};
+
+let GAME_H = 700;
+let GAME_W = 1200;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const floorCanvas = document.createElement('canvas'); 
+const floorCtx = floorCanvas.getContext('2d');
+const skidCanvas = document.createElement('canvas'); 
+const skidCtx = skidCanvas.getContext('2d');
+let stripePattern;
+let waterTex1, waterTex2;
+
+const uiRound = document.getElementById('uiRound');
+const uiFloor = document.getElementById('uiFloor');
+const uiScore = document.getElementById('uiScore');
+const uiBank = document.getElementById('uiBank');
+const countdownEl = document.getElementById('countdownTimer');
+const cleanupMsg = document.getElementById('cleanupModeMsg');
+const roundIntroMsg = document.getElementById('roundIntroMsg');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('startBtn');
+const pauseMsg = document.getElementById('pauseMsg');
+const gameOverMsg = document.getElementById('gameOverMsg');
+const gameContainer = document.getElementById('gameContainer');
+const hsDisplay = document.getElementById('hsDisplay');
+
+// Highly Saturated Industrial Palette
+const PALETTE = { 
+    yellow: '#FFD600', // Brighter Saturated Gold/Yellow
+    concrete: '#989083', // Dusty brown-gray asphalt
+    steel: '#555555', // Dark metal
+    rust: '#9c4d15',
+    rollColors: ['#666699', '#FFD600', '#FF6600'] // Neutral purpley-blue, brighter yellow, bright neon orange
+};
+
+const CONVEYOR_Y = 80;
+const TRACK_Y = 620;
+const FLOOR_TOP = 155; 
+const FLOOR_BOTTOM = 570;
+const SEMI_ZONE_X = 160;
+const WATER_BOTTOM = TRACK_Y - 40; 
+let WATER_START_X = 1000;
+let MATRIX_START_X = 940; 
+let CONVEYOR_END = 900; 
+const MATRIX_START_Y = 60;
+const MATRIX_CELL_SIZE = 50;
+
+let matrixSlots = []; 
+let gameState = 'MENU';
+let isCleanup = false;
+let conveyorRunning = true;
+let conveyorDirection = 1;
+let truck = null;
+let rolls = [];
+let train = null;
+let ship = null; 
+let semis = []; 
+let spawnQueue = [];
+let round = 1;
+let score = 0;
+let rollsDelivered = 0;
+let totalRollsInRound = 15;
+let spawnTimer = 0;
+let spawnInterval = 3.5; 
+let roundTime = 70.0;
+let gameOverTimer = 0;
+let roundEndTimer = 0; 
+let roundOverProcessing = false;
+let noisePattern;
+let dirtPattern;
+
+const keys = { 
+    ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, 
+    KeyW: false, KeyS: false, KeyA: false, KeyD: false, Space: false 
+};
+let spaceLock = false;
+
+function getHighScore() {
+    try {
+        let saved = localStorage.getItem('pp_highscore');
+        return saved ? JSON.parse(saved) : { score: 0, round: 1 };
+    } catch(e) { return { score: 0, round: 1 }; }
+}
+function saveHighScore() {
+    try {
+        let current = getHighScore();
+        if (score > current.score) localStorage.setItem('pp_highscore', JSON.stringify({ score: score, round: round }));
+    } catch(e) {}
+}
+function updateHighScoreDisplay() {
+    let hs = getHighScore();
+    hsDisplay.innerText = `${hs.score} ROLLS (R${hs.round})`;
+}
+
+let lastWinW = 0, lastWinH = 0;
+function handleResize() {
+    const winW = window.innerWidth;
+    const winH = window.innerHeight;
+    if(Math.abs(winW - lastWinW) < 20 && Math.abs(winH - lastWinH) < 20) return;
+    lastWinW = winW; lastWinH = winH;
+    GAME_H = 700;
+    const aspect = winW / winH;
+    GAME_W = Math.ceil(GAME_H * aspect);
+    const scale = winH / GAME_H;
+    gameContainer.style.width = GAME_W + "px";
+    gameContainer.style.height = GAME_H + "px";
+    gameContainer.style.transform = `scale(${scale})`;
+    canvas.width = GAME_W; canvas.height = GAME_H;
+    floorCanvas.width = GAME_W; floorCanvas.height = GAME_H;
+    skidCanvas.width = GAME_W; skidCanvas.height = GAME_H;
+
+    WATER_START_X = GAME_W - 280;
+    MATRIX_START_X = WATER_START_X - 235; 
+    CONVEYOR_END = MATRIX_START_X; 
+
+    createGraphics();
+}
+
+function createGraphics() {
+    // 1. Noise Pattern (Grit/Gravel)
+    const nc = document.createElement('canvas'); nc.width = 128; nc.height = 128;
+    const nctx = nc.getContext('2d');
+    nctx.fillStyle = '#989083'; nctx.fillRect(0,0,128,128); // Base concrete color
+    for(let i=0; i<3000; i++) {
+        let r = Math.random();
+        if (r < 0.3) nctx.fillStyle = 'rgba(40,30,20,0.12)'; 
+        else if (r < 0.6) nctx.fillStyle = 'rgba(0,0,0,0.15)'; 
+        else nctx.fillStyle = 'rgba(255,255,255,0.08)'; 
+        nctx.fillRect(Math.random()*128, Math.random()*128, 1.5, 1.5);
+    }
+    noisePattern = ctx.createPattern(nc, 'repeat');
+
+    // Transparent Dirt Pattern for Overlays
+    const dnc = document.createElement('canvas'); dnc.width = 128; dnc.height = 128;
+    const dnctx = dnc.getContext('2d');
+    for(let i=0; i<4500; i++) {
+        let r = Math.random();
+        if (r < 0.4) dnctx.fillStyle = 'rgba(40,30,20,0.15)'; // Reduced opacity
+        else if (r < 0.7) dnctx.fillStyle = 'rgba(0,0,0,0.2)'; // Reduced opacity
+        else dnctx.fillStyle = 'rgba(255,255,255,0.05)'; // Reduced opacity
+        dnctx.fillRect(Math.random()*128, Math.random()*128, 1.5, 1.5);
+    }
+    dirtPattern = ctx.createPattern(dnc, 'repeat');
+
+    floorCtx.fillStyle = noisePattern; 
+    floorCtx.fillRect(0,0,GAME_W,GAME_H);
+
+    // 2. Concrete Panelization
+    floorCtx.strokeStyle = 'rgba(0,0,0,0.4)';
+    floorCtx.lineWidth = 2;
+    let pSize = 150;
+    for(let x=0; x<GAME_W; x+=pSize) { 
+        floorCtx.beginPath(); floorCtx.moveTo(x,0); floorCtx.lineTo(x,GAME_H); floorCtx.stroke(); 
+        floorCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+        floorCtx.beginPath(); floorCtx.moveTo(x+2,0); floorCtx.lineTo(x+2,GAME_H); floorCtx.stroke();
+        floorCtx.strokeStyle = 'rgba(0,0,0,0.4)';
+    }
+    for(let y=0; y<GAME_H; y+=pSize) { 
+        floorCtx.beginPath(); floorCtx.moveTo(0,y); floorCtx.lineTo(GAME_W,y); floorCtx.stroke(); 
+        floorCtx.strokeStyle = 'rgba(255,255,255,0.06)';
+        floorCtx.beginPath(); floorCtx.moveTo(0,y+2); floorCtx.lineTo(GAME_W,y+2); floorCtx.stroke();
+        floorCtx.strokeStyle = 'rgba(0,0,0,0.4)';
+    }
+
+    // 3. Faded Painted Lines & Arcs
+    floorCtx.strokeStyle = 'rgba(200, 160, 40, 0.4)';
+    floorCtx.fillStyle = 'rgba(200, 160, 40, 0.4)';
+    floorCtx.lineWidth = 6;
+    
+    // Turning Arcs (Dashed)
+    floorCtx.setLineDash([20, 20]);
+    floorCtx.beginPath(); floorCtx.arc(350, 450, 180, Math.PI*0.8, Math.PI*1.8); floorCtx.stroke();
+    floorCtx.beginPath(); floorCtx.arc(800, 450, 220, Math.PI, Math.PI*2.2); floorCtx.stroke();
+    floorCtx.setLineDash([]); // Reset
+    
+    // Truck Spawn Box
+    floorCtx.strokeRect(400, 250, 200, 200);
+    
+    // Loading Bays & Hatches
+    for(let i=150; i<=500; i+=120) {
+        floorCtx.beginPath(); floorCtx.moveTo(0, i); floorCtx.lineTo(150, i); floorCtx.stroke();
+    }
+    floorCtx.lineWidth = 4;
+    for(let i=0; i<300; i+=20) {
+        floorCtx.beginPath(); floorCtx.moveTo(350+i, 480); floorCtx.lineTo(330+i, 530); floorCtx.stroke();
+    }
+    floorCtx.strokeRect(330, 480, 310, 50);
+
+    // Stencil Text
+    floorCtx.save();
+    floorCtx.translate(WATER_START_X - 35, GAME_H / 2);
+    floorCtx.rotate(-Math.PI / 2);
+    floorCtx.font = "bold 40px 'Stencil', 'Impact', sans-serif";
+    floorCtx.fillStyle = 'rgba(200, 160, 40, 0.4)';
+    floorCtx.textAlign = "center";
+    floorCtx.letterSpacing = "4px";
+    floorCtx.fillText("LOADING ZONE", 0, 0);
+    floorCtx.restore();
+
+    // 4. Large grime/oil patches over lines to weather them
+    for(let i=0; i<80; i++) {
+        floorCtx.fillStyle = Math.random() > 0.5 ? 'rgba(50,40,30,0.09)' : 'rgba(10,10,10,0.06)';
+        floorCtx.beginPath();
+        let x = Math.random() * GAME_W;
+        let y = Math.random() * GAME_H;
+        let rx = 50 + Math.random() * 150;
+        let ry = 50 + Math.random() * 100;
+        floorCtx.ellipse(x, y, rx, ry, Math.random()*Math.PI, 0, Math.PI*2);
+        floorCtx.fill();
+    }
+
+    // Heavy Tire Tracks
+    floorCtx.strokeStyle = 'rgba(0,0,0,0.06)'; floorCtx.lineWidth = 15;
+    for(let i=0; i<25; i++) {
+        floorCtx.beginPath();
+        let sx = Math.random() * GAME_W, sy = 160 + Math.random() * 400;
+        floorCtx.moveTo(sx, sy);
+        floorCtx.quadraticCurveTo(sx + (Math.random()-0.5)*300, sy + (Math.random()-0.5)*300, sx + (Math.random()-0.5)*400, sy + (Math.random()-0.5)*400);
+        floorCtx.stroke();
+    }
+
+    // 5. Warning Stripe Pattern (Faded Dirty Yellow/Black)
+    const sc = document.createElement('canvas'); sc.width = 40; sc.height = 40;
+    const sctx = sc.getContext('2d');
+    sctx.fillStyle = '#b38f22'; // Dirtier yellow
+    sctx.fillRect(0,0,40,40);
+    sctx.fillStyle = '#222'; // Charcoal black
+    sctx.beginPath();
+    sctx.moveTo(0,0); sctx.lineTo(20,0); sctx.lineTo(0,20); sctx.fill();
+    sctx.beginPath();
+    sctx.moveTo(20,40); sctx.lineTo(40,20); sctx.lineTo(40,40); sctx.fill();
+    sctx.beginPath();
+    sctx.moveTo(0,40); sctx.lineTo(40,0); sctx.lineTo(40,20); sctx.lineTo(20,40); sctx.fill();
+    sctx.fillStyle = 'rgba(0,0,0,0.3)';
+    for(let i=0; i<30; i++) sctx.fillRect(Math.random()*40, Math.random()*40, 2, 2);
+    stripePattern = ctx.createPattern(sc, 'repeat');
+
+    // 6. Realistic Procedural Water Textures (SHARP FOAM)
+    const wSize = 512;
+    waterTex1 = document.createElement('canvas'); waterTex1.width = wSize; waterTex1.height = wSize;
+    waterTex2 = document.createElement('canvas'); waterTex2.width = wSize; waterTex2.height = wSize;
+
+    function createSharpWater(canvasObj, bgColor, detailColor, detailCount, maxRadius, lineW) {
+        const ctxLayer = canvasObj.getContext('2d');
+        if(bgColor) {
+            ctxLayer.fillStyle = bgColor; 
+            ctxLayer.fillRect(0,0,wSize,wSize);
+        } else {
+            ctxLayer.clearRect(0,0,wSize,wSize);
+        }
+
+        ctxLayer.strokeStyle = detailColor;
+        ctxLayer.lineWidth = lineW;
+        ctxLayer.lineCap = 'round';
+
+        // Create dense web of sharp lines/dots to simulate ocean foam
+        for(let i=0; i<detailCount; i++) {
+            let x = Math.random()*wSize, y = Math.random()*wSize;
+            let r = 1 + Math.random()*maxRadius;
+            let startAng = Math.random()*Math.PI*2;
+            let endAng = startAng + 0.3 + Math.random()*Math.PI;
+
+            const offsets = [[0,0], [wSize,0], [-wSize,0], [0,wSize], [0,-wSize], [wSize,wSize], [-wSize,-wSize], [wSize,-wSize], [-wSize,wSize]];
+            offsets.forEach(off => {
+                ctxLayer.save();
+                ctxLayer.translate(x + off[0], y + off[1]);
+                
+                ctxLayer.beginPath();
+                ctxLayer.arc(0, 0, r, startAng, endAng);
+                ctxLayer.stroke();
+
+                if(Math.random() > 0.5) {
+                    ctxLayer.fillStyle = detailColor;
+                    ctxLayer.fillRect(Math.random()*r, Math.random()*r, 1, 1);
+                    if(Math.random() > 0.5) ctxLayer.fillRect(-Math.random()*r, -Math.random()*r, 1.5, 1.5);
+                }
+                ctxLayer.restore();
+            });
+        }
+    }
+    
+    // Deep water base (Teal/Cyan)
+    createSharpWater(waterTex1, '#0e7c85', 'rgba(255,255,255,0.06)', 6000, 15, 0.8);
+    // Top foam layer
+    createSharpWater(waterTex2, null, 'rgba(255,255,255,0.15)', 4000, 8, 1.2);
+
+    matrixSlots = [];
+    for(let i=0; i<16; i++) {
+        let row = Math.floor(i / 4);
+        let colInv = i % 4; 
+        let col = 3 - colInv; 
+        matrixSlots.push({
+            index: i,
+            x: MATRIX_START_X + (col * MATRIX_CELL_SIZE) + 25,
+            y: MATRIX_START_Y + (row * MATRIX_CELL_SIZE) + 25
+        });
+    }
+}
+
+class Ship {
+    constructor(colors) {
+        this.w = 140; 
+        this.h = (WATER_BOTTOM - 20) * 0.75; 
+        this.x = GAME_W + 50; 
+        this.y = -300; 
+        this.targetX = WATER_START_X + 70;
+        this.targetY = 60; 
+        this.angle = -0.5; 
+        this.state = 'AWAY'; 
+        this.timer = 0; 
+        this.rolls = new Array(10).fill(null); 
+        this.colors = colors || [];
+        this.bridgeW = 120; this.bridgeH = 80; this.bridgeY = this.h * 0.65; this.bridgeExtended = 0; 
+        this.deckColor = '#9ca8b0'; // Lighter cool grey deck
+        this.slots = [];
+        for(let i=0; i<10; i++) this.slots.push({ c: this.colors[i % this.colors.length] });
+    }
+    update() {
+        if(this.state === 'AWAY') return;
+        if(this.state === 'ARRIVING') {
+            this.x -= (this.x - this.targetX) * 0.03;
+            this.y -= (this.y - this.targetY) * 0.03;
+            this.angle -= (this.angle - 0) * 0.03; 
+            if(Math.abs(this.x - this.targetX) < 1 && Math.abs(this.y - this.targetY) < 1) {
+                this.x = this.targetX; this.y = this.targetY; this.angle = 0; this.state = 'DOCKING';
+            }
+        }
+        else if(this.state === 'DOCKING') {
+            this.bridgeExtended += 0.02;
+            if(this.bridgeExtended >= 1) { this.bridgeExtended = 1; this.state = 'DOCKED'; }
+        }
+        else if(this.state === 'UNDOCKING') {
+            if(truck && truck.stuckOnShip) respawnTruck(); 
+            if(truck && truck.x > WATER_START_X) respawnTruck();
+            this.bridgeExtended -= 0.02;
+            if(this.bridgeExtended <= 0) { this.bridgeExtended = 0; this.state = 'DEPARTING'; }
+        }
+        else if(this.state === 'DEPARTING') {
+            this.y -= 4; 
+            if(truck && truck.stuckOnShip) { truck.y -= 4; if(truck.y < -100) respawnTruck(); }
+            if(this.y < -this.h - 100) { this.state = 'AWAY'; ship = null; }
+        }
+
+        // Sync Loaded Rolls with Ship Position
+        let stripX = this.x + 95; 
+        let startY = this.y + 108; 
+        let spacing = (this.h - 140) / 10; 
+        for(let i=0; i<10; i++) {
+            if(this.rolls[i]) {
+                this.rolls[i].x = stripX;
+                this.rolls[i].y = startY + (i * spacing);
+            }
+        }
+    }
+    tryLoad(r) {
+        if(this.state !== 'DOCKED') return false;
+        let stripX = this.x + 95; 
+        let bestDist = 50; let bestIdx = -1;
+        let startY = this.y + 108; 
+        let spacing = (this.h - 140) / 10; 
+
+        for(let i=0; i<10; i++) {
+            if(this.rolls[i] === null) {
+                let dotY = startY + (i * spacing);
+                let d = Math.hypot(r.x - stripX, r.y - dotY);
+                if(d < bestDist) { bestDist = d; bestIdx = i; }
+            }
+        }
+        if(bestIdx !== -1) {
+            let targetColor = this.colors[bestIdx % this.colors.length];
+            if(r.color !== targetColor) return false;
+            r.x = stripX; r.y = startY + (bestIdx * spacing);
+            r.loaded = true; r.held = false; r.onShip = true; 
+            this.rolls[bestIdx] = r; 
+            
+            if(r.lastSource !== 'ship') {
+                score++;
+                rollsDelivered++; 
+                checkRoundComplete();
+            }
+
+            if(this.rolls.filter(x => x !== null).length === 10) { 
+               if (round === 9 || round === 5) this.state = 'UNDOCKING'; 
+               else if (round === 4 && rollsDelivered >= totalRollsInRound) this.state = 'UNDOCKING';
+            }
+            return true;
+        }
+        return false;
+    }
+    drawDeck() {
+        if(this.state === 'AWAY') return;
+        ctx.save();
+        ctx.translate(this.x + this.w/2, this.y + this.h/2);
+        ctx.rotate(this.angle);
+        ctx.translate(-this.w/2, -this.h/2); // Local coordinates to bake pattern
+        const prowLen = 90;
+        
+        // Hull - Lighter cool grey
+        ctx.fillStyle = '#7a868f'; 
+        ctx.beginPath();
+        ctx.moveTo(0, prowLen);
+        ctx.lineTo(this.w, prowLen);
+        ctx.quadraticCurveTo(this.w, prowLen/2, this.w/2, 0); 
+        ctx.quadraticCurveTo(0, prowLen/2, 0, prowLen); 
+        ctx.lineTo(0, this.h - 60);
+        ctx.arc(this.w/2, this.h - 60, this.w/2, Math.PI, 0, true);
+        ctx.lineTo(this.w, prowLen);
+        ctx.fill();
+        ctx.strokeStyle = '#4a545c'; ctx.lineWidth=3; ctx.stroke();
+
+        // Deck
+        ctx.fillStyle = this.deckColor;
+        ctx.beginPath();
+        ctx.moveTo(10, prowLen);
+        ctx.lineTo(this.w - 10, prowLen);
+        ctx.quadraticCurveTo(this.w - 10, prowLen/2 + 5, this.w/2, 10); 
+        ctx.quadraticCurveTo(10, prowLen/2 + 5, 10, prowLen); 
+        ctx.lineTo(10, this.h - 60);
+        ctx.arc(this.w/2, this.h - 60, (this.w - 20)/2, Math.PI, 0, true);
+        ctx.lineTo(this.w - 10, prowLen);
+        ctx.fill();
+
+        // Add dirt noise to deck (baked to local coords)
+        ctx.globalAlpha = 0.5; // Lower contrast
+        ctx.fillStyle = dirtPattern;
+        ctx.fill(); // fills the deck path
+        ctx.globalAlpha = 1.0;
+
+        // Deck Grime
+        ctx.fillStyle = 'rgba(20, 15, 10, 0.2)'; // Grime
+        ctx.fillRect(15, 100, this.w-30, this.h-150);
+        
+        // Subtle edge grime
+        ctx.fillStyle = 'rgba(20, 25, 30, 0.2)'; 
+        ctx.fillRect(10, prowLen, 15, this.h - prowLen - 60);
+        ctx.fillRect(this.w-25, prowLen, 15, this.h - prowLen - 60);
+        
+        // Dots
+        let stripX = 95;
+        let startY = 108;
+        let spacing = (this.h - 140) / 10;
+        for(let i=0; i<10; i++) {
+            let dy = startY + (i * spacing); 
+            ctx.fillStyle = this.colors[i % this.colors.length] || '#333';
+            ctx.beginPath(); ctx.arc(stripX, dy, 12, 0, Math.PI*2); ctx.fill(); 
+            ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth=2; ctx.stroke();
+        }
+        ctx.restore();
+    }
+    drawShadow() {
+        if(this.state === 'AWAY') return;
+        ctx.save();
+        ctx.translate(this.x + this.w/2 + 15, this.y + this.h/2 + 15);
+        ctx.rotate(this.angle);
+        ctx.translate(-this.w/2, -this.h/2); // Match local bounds for consistency
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        const prowLen = 90;
+        ctx.beginPath();
+        ctx.moveTo(0, prowLen); 
+        ctx.lineTo(this.w, prowLen); 
+        ctx.quadraticCurveTo(this.w, prowLen/2, this.w/2, 0); 
+        ctx.quadraticCurveTo(0, prowLen/2, 0, prowLen);
+        ctx.lineTo(0, this.h - 60); 
+        ctx.arc(this.w/2, this.h - 60, this.w/2, Math.PI, 0, true); 
+        ctx.lineTo(this.w, prowLen);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class Semi {
+    constructor(yPos, color) {
+        this.x = -350; this.y = yPos; this.tx = 150; 
+        this.state = 'BACKING_IN'; 
+        this.slots = [null, null, null, null, null];
+        this.color = color;
+        this.deckColor = adjustColor(color, -5); // Brighter deck
+    }
+    update() {
+        if (this.state === 'BACKING_IN') {
+            this.x += 2; if(this.x >= this.tx) { this.x = this.tx; this.state = 'LOADING'; }
+            if(truck && Math.abs(truck.x - this.x) < 130 && Math.abs(truck.y - this.y) < 40) truck.y -= 5;
+        }
+        else if (this.state === 'DRIVING_OUT') { 
+            this.x -= 4; 
+            if(truck && Math.abs(truck.x - this.x) < 130 && Math.abs(truck.y - this.y) < 40) truck.y -= 5;
+        }
+        this.slots.forEach((r, i) => { if(r) { r.x = this.x - 100 + (i*35); r.y = this.y; } });
+    }
+    tryLoad(r) {
+        if(this.state !== 'LOADING') return false;
+        if(Math.abs(r.x - this.x) < 160 && Math.abs(r.y - this.y) < 50 && r.color === this.color) {
+             for(let i=0; i<5; i++) {
+                 if(!this.slots[i]) {
+                     this.slots[i] = r; r.loaded=true; r.held=false;
+                     if(r.lastSource !== 'semi') {
+                         score++;
+                         rollsDelivered++;
+                         checkRoundComplete();
+                     }
+                     if(this.slots.filter(x=>x).length === 5 && round !== 8) this.state = 'DRIVING_OUT';
+                     return true;
+                 }
+             }
+        }
+        return false;
+    }
+    checkCollision(tx, ty) {
+        if(tx > this.x - 160 && tx < this.x + 80 && Math.abs(ty - this.y) < 30) return true;
+        return false;
+    }
+    drawShadow() {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(-160, -25, 240, 50); ctx.restore();
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y);
+        ctx.fillStyle = this.deckColor; ctx.fillRect(-120, -25, 200, 50); 
+        // Grime overlay
+        ctx.fillStyle = 'rgba(30,20,10,0.2)'; ctx.fillRect(-120, -25, 200, 50); // Less grime
+
+        ctx.fillStyle = '#666'; ctx.fillRect(-120, -25, 200, 4); ctx.fillRect(-120, 21, 200, 4);
+        
+        // Cab
+        ctx.fillStyle = '#bbb'; ctx.fillRect(-160, -20, 35, 40);
+        ctx.fillStyle = this.color; ctx.fillRect(-155, -15, 10, 30); 
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-155, -15, 10, 30); // Dirty cab
+
+        ctx.fillStyle = '#111'; ctx.fillRect(-125, -5, 10, 10);
+        
+        // Wheels
+        ctx.fillStyle = '#111';
+        ctx.fillRect(50, -30, 20, 8); ctx.fillRect(50, 22, 20, 8);
+        ctx.fillRect(20, -30, 20, 8); ctx.fillRect(20, 22, 20, 8);
+        ctx.fillRect(-150, -28, 15, 8); ctx.fillRect(-150, 20, 15, 8);
+        ctx.restore();
+    }
+}
+
+class Truck {
+    constructor() {
+        this.x = 500; this.y = 350; this.angle = -Math.PI/2;
+        this.speed = 0; this.held = null; 
+        this.gap = 45; this.targetGap = 45;
+        this.lastX = this.x; this.lastY = this.y;
+        this.lastAngle = this.angle;
+        this.stuckOnShip = false;
+    }
+    update() {
+        if(gameState === 'PAUSED' || gameState === 'GAMEOVER_ANIM') return; 
+        if(this.stuckOnShip) return;
+        this.lastX = this.x; this.lastY = this.y;
+        let turnRate = Math.abs(this.angle - this.lastAngle);
+        this.lastAngle = this.angle;
+
+        if(keys.ArrowUp || keys.KeyW) this.speed += 0.5; 
+        else if(keys.ArrowDown || keys.KeyS) this.speed -= 0.5; 
+        else this.speed *= 0.9; 
+        
+        if(keys.ArrowLeft || keys.KeyA) this.angle -= 0.08; 
+        if(keys.ArrowRight || keys.KeyD) this.angle += 0.08;
+        
+        Sounds.setEngine(this.speed, this.held !== null);
+        this.speed = Math.max(-6, Math.min(8, this.speed));
+        if(Math.abs(this.speed) < 0.05) this.speed = 0;
+        
+        // Continuous Dynamic Tire Tracking
+        if(Math.abs(this.speed) > 0.5) {
+            let slip = (Math.abs(this.speed) > 4 && turnRate > 0.04) ? 0.6 : 0.15;
+            skidCtx.strokeStyle = `rgba(10, 10, 10, ${slip})`;
+            skidCtx.lineWidth = 4;
+            let ca = Math.cos(this.angle), sa = Math.sin(this.angle); 
+            let rx = -15, ry = 14;
+            skidCtx.beginPath(); skidCtx.moveTo(this.lastX + rx*ca - ry*sa, this.lastY + rx*sa + ry*ca); skidCtx.lineTo(this.x + rx*ca - ry*sa, this.y + rx*sa + ry*ca); skidCtx.stroke();
+            skidCtx.beginPath(); skidCtx.moveTo(this.lastX + rx*ca + ry*sa, this.lastY + rx*sa - ry*ca); skidCtx.lineTo(this.x + rx*ca + ry*sa, this.y + rx*sa - ry*ca); skidCtx.stroke();
+        }
+        
+        const vx = Math.cos(this.angle) * this.speed; const vy = Math.sin(this.angle) * this.speed;
+
+        let moveRolls = rolls.filter(r => !r.loaded && !r.held && !r.onShip && !r.sliding); 
+        moveRolls.forEach(r => {
+            if(r.onConveyor) return; 
+            let dx = r.x - this.x, dy = r.y - this.y;
+            let dist = Math.hypot(dx, dy);
+            
+            // Only clear the ignore flag once the truck is safely far away
+            if (dist > 60) {
+                r.ignoreTruck = false;
+            }
+
+            if(dist < 40) { 
+                if(r.ignoreTruck) return; 
+                if(r.isStatic) { this.speed = -this.speed * 0.5; return; }
+                let angle = Math.atan2(dy, dx); let overlap = 40 - dist;
+                r.x += Math.cos(angle) * overlap; r.y += Math.sin(angle) * overlap;
+                if(r.y < FLOOR_TOP && r.x < CONVEYOR_END) r.y = FLOOR_TOP; 
+                if(r.y > FLOOR_BOTTOM) r.y = FLOOR_BOTTOM;
+                if(r.x < SEMI_ZONE_X && r.y > 400) r.x = SEMI_ZONE_X;
+                if (r.x > WATER_START_X - 20) r.x = WATER_START_X - 20;
+                Sounds.playCollision(); this.speed *= 0.9;
+            }
+        });
+
+        let tryX = this.x + vx;
+        let tryY = this.y + vy;
+        let hitWallX = false;
+        let hitWallY = false;
+        
+        if(tryY < 60) hitWallY = true;
+        if(tryY < CONVEYOR_Y + 70 && tryX < CONVEYOR_END) hitWallY = true;
+        if(tryY < FLOOR_TOP && tryX < CONVEYOR_END) hitWallY = true;
+        if(tryY > FLOOR_BOTTOM) hitWallY = true;
+        if(tryX < 30) hitWallX = true;
+
+        if (tryX > WATER_START_X - 20) {
+            if (ship && ship.state === 'DOCKED') {
+                let bridgeTop = ship.y + ship.bridgeY;
+                let bridgeBot = bridgeTop + ship.bridgeH;
+                if (this.x <= ship.x + 10) {
+                    if (this.y < bridgeTop + 15 || this.y > bridgeBot - 15) {
+                        hitWallX = true; 
+                    } else {
+                        if (tryY < bridgeTop + 15) tryY = bridgeTop + 15;
+                        if (tryY > bridgeBot - 15) tryY = bridgeBot - 15;
+                    }
+                } else {
+                    if(tryX > ship.x + 75) hitWallX = true;
+                    
+                    // Prevent escaping left off the ship if not perfectly aligned with bridge
+                    if(tryX <= ship.x + 10 && (this.y < bridgeTop + 15 || this.y > bridgeBot - 15)) {
+                        hitWallX = true;
+                    }
+                    
+                    // Keep truck bounded strictly on ship targets line
+                    let spacing = (ship.h - 140) / 10;
+                    let minY = ship.y + 108 + 25;
+                    let maxY = ship.y + 108 + 9 * spacing - 25;
+
+                    if (tryY < minY) tryY = minY;
+                    if (tryY > maxY) tryY = maxY;
+                }
+            } else { hitWallX = true; }
+        }
+
+        if(hitWallX) tryX = this.x; 
+        else this.x = tryX; 
+        
+        if(hitWallY) tryY = this.y; 
+        else this.y = tryY; 
+
+        semis.forEach(s => {
+            if(s.checkCollision(this.x, this.y)) { 
+                this.x = this.lastX; this.y = this.lastY; this.speed *= -0.5; 
+            }
+        });
+
+        if (this.y < 160 && this.x < CONVEYOR_END) this.y = 160;
+        let trainZoneY = TRACK_Y - 50; 
+        if (this.y > trainZoneY && train && train.checkCollision(this.x)) { this.y = trainZoneY; this.speed *= 0.5; }
+        
+        this.targetGap = this.held ? 32 : 45; this.gap += (this.targetGap - this.gap)*0.2;
+        if(this.held) {
+            this.held.x = this.x + Math.cos(this.angle)*40;
+            this.held.y = this.y + Math.sin(this.angle)*40;
+        }
+    }
+    interact() { if(this.held) this.drop(); else this.grab(); }
+    
+    grab() {
+        let reach = 45; 
+        if (this.x > 900) reach = 15; 
+        const grabX = this.x + Math.cos(this.angle) * reach; 
+        const grabY = this.y + Math.sin(this.angle) * reach;
+
+        if (round === 6 && train && train.state === 'WAITING') {
+            for(let fb of train.flatbeds) {
+                for(let i=0; i<5; i++) {
+                    let r = fb.slots[i];
+                    if(r && Math.hypot(r.x - grabX, r.y - grabY) < 60) {
+                        fb.slots[i] = null; this.held = r; r.held = true; r.loaded = false; 
+                        r.lastSource = 'train';
+                        Sounds.playLift('up'); return;
+                    }
+                }
+            }
+        }
+        if ((round === 7 || round === 8 || round === 9) && ship && ship.state === 'DOCKED') {
+             for(let i=0; i<10; i++) {
+                 let r = ship.rolls[i];
+                 if(r && Math.hypot(r.x - grabX, r.y - grabY) < 60) {
+                     ship.rolls[i] = null;
+                     this.held = r; r.held = true; r.loaded = false; r.onShip = false;
+                     r.lastSource = 'ship';
+                     Sounds.playLift('up');
+                     return;
+                 }
+             }
+             let loose = rolls.find(r => r.onShip && !r.held && Math.hypot(r.x - grabX, r.y - grabY) < 50);
+             if(loose) {
+                 this.held = loose; loose.held = true; loose.onShip = true; 
+                 loose.lastSource = 'ship';
+                 Sounds.playLift('up'); return;
+             }
+        }
+        semis.forEach(s => {
+             if(s.state === 'LOADING') { 
+                 for(let i=0; i<5; i++) {
+                     let r = s.slots[i];
+                     if(r && Math.hypot(r.x - grabX, r.y - grabY) < 60) {
+                         s.slots[i] = null;
+                         this.held = r; r.held = true; r.loaded = false;
+                         r.lastSource = 'semi';
+                         Sounds.playLift('up');
+                         return;
+                     }
+                 }
+             }
+        });
+
+        let closest = null; let minD = 50; 
+        let targets = rolls.filter(r => !r.loaded && !r.sliding && (!r.onShip || (ship && ship.state === 'DOCKED'))); 
+        targets.forEach(r => {
+            const d = Math.hypot(r.x - grabX, r.y - grabY); 
+            if(d < minD) { minD = d; closest = r; }
+        });
+
+        if(closest) {
+            this.held = closest; 
+            closest.held = true; 
+            closest.onConveyor = false; 
+            closest.inMatrix = false;
+            closest.isStatic = false; 
+            closest.matrixIndex = -1;
+            closest.lastSource = 'floor'; 
+            if(ship && ship.state==='DOCKED' && closest.x > ship.x) closest.onShip = true;
+            else closest.onShip = false;
+
+            Sounds.playLift('up'); 
+        }
+    }
+    drop() {
+        if(!this.held) return; 
+        
+        if(conveyorDirection === -1) {
+             if(Math.abs(this.y - (CONVEYOR_Y + 35)) < 80 && this.x > CONVEYOR_END - 50) {
+                this.held.held = false; this.held.onConveyor = true; this.held.vx = -6; 
+                this.held.y = 115; 
+                this.held.onShip = false;
+                this.held.loaded = false;
+                this.held = null; 
+                score++; 
+                Sounds.playLift('down'); return;
+            }
+        }
+        
+        if (this.x > WATER_START_X - 50 && (!ship || ship.state !== 'DOCKED')) { return; }
+        
+        let loaded = false;
+        
+        if(ship && ship.state === 'DOCKED') {
+            if (this.x > ship.x && this.x < ship.x + 140 && this.y > ship.y && this.y < ship.y + ship.h) {
+                loaded = ship.tryLoad(this.held);
+                if(!loaded) {
+                    this.held.x = this.x + Math.cos(this.angle)*30; 
+                    this.held.y = this.y + Math.sin(this.angle)*30;
+                    if(this.held.x < ship.x + 10) this.held.x = ship.x + 10;
+                    if(this.held.x > ship.x + 80) this.held.x = ship.x + 80;
+                    this.held.onShip = true;
+                    this.held.loaded = false; 
+                    this.held.held = false;
+                    this.held = null;
+                    Sounds.playLift('down');
+                    return;
+                }
+            }
+        }
+
+        if(!loaded && train) loaded = train.tryLoad(this.held);
+        if(!loaded) { for(let s of semis) { if(s.tryLoad(this.held)) { loaded = true; break; } } }
+        
+        if(!loaded) { 
+             this.held.held = false; this.held.inMatrix = false; 
+             this.held.onShip = false;
+             if(this.held.y < FLOOR_TOP && this.held.x < CONVEYOR_END) {
+                 this.held.y = FLOOR_TOP;
+             }
+             this.held.ignoreTruck = true; 
+        }
+        if(loaded) { this.held = null; Sounds.playLift('down'); } else { this.held = null; }
+    }
+    drawShadow() {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.save(); ctx.translate(-10, -10); ctx.rotate(this.angle); ctx.fillRect(-22, -18, 50, 42); ctx.restore(); ctx.restore();
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.angle);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(-20, -16, 44, 36); // Base shadow
+        
+        // Tires
+        ctx.fillStyle = '#111'; 
+        ctx.fillRect(8, -22, 14, 6);   // Front Right
+        ctx.fillRect(8, 16, 14, 6);    // Front Left
+        ctx.fillRect(-18, -20, 12, 6); // Rear Right
+        ctx.fillRect(-18, 14, 12, 6);  // Rear Left
+
+        ctx.fillStyle = PALETTE.yellow; ctx.fillRect(-22, -16, 24, 32); ctx.fillRect(2, -18, 20, 36); 
+        ctx.fillStyle = 'rgba(50,30,10,0.2)'; ctx.fillRect(-22, -16, 24, 32); ctx.fillRect(2, -18, 20, 36); 
+
+        ctx.fillStyle = 'rgba(0,0,0,0.1)'; ctx.fillRect(-22, -14, 8, 28); 
+        ctx.fillStyle = '#111'; ctx.fillRect(-10, -12, 20, 24); 
+        ctx.fillStyle = '#333'; ctx.fillRect(22, -16, 6, 32); 
+        
+        const armY = this.gap/2; const armLen = 30; const curveOut = 8; const width = 6;
+        ctx.fillStyle = PALETTE.yellow; ctx.strokeStyle = '#d35400'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(28, -armY); ctx.quadraticCurveTo(28 + armLen*0.5, -armY, 28 + armLen, -armY + curveOut); ctx.lineTo(28 + armLen - 4, -armY + curveOut); ctx.quadraticCurveTo(28 + armLen*0.5, -armY + width, 28, -armY + width); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(28, armY); ctx.quadraticCurveTo(28 + armLen*0.5, armY, 28 + armLen, armY - curveOut); ctx.lineTo(28 + armLen - 4, armY - curveOut); ctx.quadraticCurveTo(28 + armLen*0.5, armY - width, 28, armY - width); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+    }
+}
+
+class Roll {
+    constructor(c) {
+        this.color = c || '#fff'; 
+        this.x = -50; this.y = 115;
+        if(conveyorDirection === -1) this.x = CONVEYOR_END + 50; 
+        this.vx = 6 * conveyorDirection; 
+        this.vy = 0;
+        this.alive = true; this.onConveyor = true; 
+        this.inMatrix = false;
+        this.matrixIndex = -1;
+        this.targetX = 0; this.targetY = 0;
+        this.sliding = false;
+        this.loaded = false; this.held = false; this.r = Math.random()*6;
+        this.onShip = false;
+        this.isStatic = false; 
+        this.lastSource = null; 
+        this.ignoreTruck = false;
+    }
+    update() {
+        if(this.loaded || this.held) return;
+        
+        if(this.onShip) {
+            if(ship && ship.state === 'DEPARTING') this.y -= 4;
+            return;
+        }
+
+        if (this.x > WATER_START_X - 20) {
+            this.x = WATER_START_X - 20;
+            this.vx = 0;
+            this.sliding = false;
+        }
+
+        if(this.onConveyor) {
+            this.x += this.vx; 
+            this.y = 115; 
+            
+            if(conveyorDirection === 1) {
+                if(this.x > CONVEYOR_END) {
+                    let targetIdx = -1;
+                    for(let i=0; i<16; i++) {
+                        let occupied = rolls.some(r => r.alive && r.inMatrix && r.matrixIndex === i);
+                        if(!occupied) { targetIdx = i; break; }
+                    }
+                    if(targetIdx !== -1) {
+                        this.onConveyor = false; this.inMatrix = true; this.matrixIndex = targetIdx;
+                        this.targetX = matrixSlots[targetIdx].x; this.targetY = matrixSlots[targetIdx].y;
+                        this.isStatic = true; 
+                        this.ignoreTruck = true;
+                    } else { this.x = CONVEYOR_END; }
+                }
+            } else {
+                if(this.x < -50) { 
+                    this.alive = false; 
+                    if(round === 6 || round === 7) {
+                        rollsDelivered++;
+                        checkRoundComplete();
+                    }
+                }
+            }
+        } 
+        else if(this.inMatrix) {
+            let dx = this.targetX - this.x;
+            let dy = this.targetY - this.y;
+            if(Math.abs(dx) > 1 || Math.abs(dy) > 1) { this.x += dx * 0.1; this.y += dy * 0.1; } 
+            else { this.x = this.targetX; this.y = this.targetY; }
+            this.r = 0; 
+        }
+        else if(this.sliding) {
+            this.x += this.vx; this.y += this.vy;
+            this.vx *= 0.9; this.vy *= 0.9;
+            if(Math.hypot(this.vx, this.vy) < 0.1) this.sliding = false;
+            if(this.x < 30) this.x = 30; if(this.x > GAME_W - 30) this.x = GAME_W - 30;
+            if(this.y > FLOOR_BOTTOM) this.y = FLOOR_BOTTOM; if(this.y < FLOOR_TOP) this.y = FLOOR_TOP;
+        }
+        else {
+            if(this.y < FLOOR_TOP) this.y = FLOOR_TOP;
+            if(this.y > FLOOR_BOTTOM) this.y = FLOOR_BOTTOM;
+            if(this.x < SEMI_ZONE_X && this.y > 400) this.x = SEMI_ZONE_X;
+
+            let others = rolls.filter(r => !r.onConveyor && !r.inMatrix && !r.loaded && !r.held && !r.onShip && r !== this);
+            others.forEach(other => {
+                let dx = this.x - other.x; let dy = this.y - other.y; let dist = Math.hypot(dx,dy);
+                if(dist < 32) { 
+                    let angle = Math.atan2(dy,dx); let push = (32 - dist) / 2;
+                    this.x += Math.cos(angle) * push; this.y += Math.sin(angle) * push;
+                    other.x -= Math.cos(angle) * push; other.y -= Math.sin(angle) * push;
+                }
+            });
+        }
+    }
+    drawShadow() {
+        ctx.save(); ctx.translate(this.x, this.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.beginPath(); ctx.arc(-6, -6, 18, 0, Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y);
+        if(this.held && truck) ctx.rotate(truck.angle); else ctx.rotate(this.r);
+        
+        ctx.fillStyle = this.color; 
+        ctx.beginPath(); ctx.arc(0,0,16,0,Math.PI*2); ctx.fill();
+        
+        ctx.fillStyle = 'rgba(0,0,0,0.15)'; 
+        ctx.beginPath(); ctx.arc(0,0,16,0,Math.PI*2); ctx.fill();
+
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth=2; ctx.beginPath();
+        for(let i=1;i<4;i++) ctx.arc(0,0,i*4,0,Math.PI*1.5);
+        ctx.stroke();
+        
+        ctx.fillStyle = '#5c3a21'; // Rusty core
+        ctx.beginPath(); ctx.arc(0,0,6,0,Math.PI*2); ctx.fill();
+        ctx.restore();
+    }
+}
+
+class Train {
+    constructor(colors) {
+        this.x = GAME_W + 200; 
+        this.y = TRACK_Y; this.tx = GAME_W - 700; 
+        this.state = 'ARRIVING'; 
+        this.flatbeds = colors.map((c,i) => ({ c:c, off:(i-1)*190, slots:[0,0,0,0,0] }));
+        this.load = 0; this.bounds = { min: -400, max: 280 };
+    }
+    update() {
+        let moving = false;
+        if(this.state === 'ARRIVING') { moving = true; if(this.x > this.tx) this.x -= 8; else { this.x = this.tx; this.state='WAITING'; } }
+        else if(this.state === 'DEPARTING') { moving = true; this.x -= 10; if(this.x < -1500) this.state = 'GONE'; }
+        Sounds.setTrainVolume(moving);
+        this.flatbeds.forEach(fb => { fb.slots.forEach((r,i) => { if(r) { 
+            r.x = this.x + fb.off - 70 + (i*35); r.y = this.y; 
+        } }); });
+    }
+    checkCollision(tx) { let tMin = this.x + this.bounds.min; let tMax = this.x + this.bounds.max; return (tx > tMin && tx < tMax); }
+    tryLoad(r) {
+        if(this.state !== 'WAITING') return false;
+        for(let fb of this.flatbeds) {
+            let fbx = this.x + fb.off;
+            if(Math.abs(r.x - fbx) < 95 && Math.abs(r.y - this.y) < 60 && r.color === fb.c) {
+                for(let i=0; i<5; i++) {
+                    if(!fb.slots[i]) { 
+                        fb.slots[i] = r; r.loaded=true; r.held=false; 
+                        
+                        if(r.lastSource !== 'train') {
+                            score++;
+                            rollsDelivered++;
+                            checkRoundComplete();
+                        }
+
+                        if (currentLoad >= 15) { this.state = 'DEPARTING'; }
+                        return true; 
+                    }
+                }
+            }
+        }
+        return false;
+    }
+    drawShadows() {
+        let lx = this.x - 380; 
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(lx-90 -10, this.y-18 -10, 180, 36);
+        this.flatbeds.forEach(fb => { let cx = this.x + fb.off; ctx.fillRect(cx-90 -10, this.y-18 -10, 180, 36); });
+    }
+    drawTrain() {
+        let lx = this.x - 380; 
+        ctx.save(); ctx.translate(lx, this.y);
+        ctx.fillStyle = '#FF7700'; ctx.fillRect(-90, -28, 180, 56); // Brighter saturated orange engine
+        ctx.fillStyle = '#FFD600'; ctx.fillRect(-90, -10, 180, 20); // Brighter yellow stripe
+        ctx.fillStyle = '#222'; ctx.fillRect(-50, -28, 60, 56);
+        ctx.fillStyle = '#111'; ctx.fillRect(30, -14, 20, 28); 
+        ctx.restore();
+
+        this.flatbeds.forEach(fb => {
+            let cx = this.x + fb.off;
+            ctx.fillStyle = '#111'; ctx.fillRect(cx-105, this.y-6, 20, 12); 
+            ctx.fillStyle = '#222'; ctx.fillRect(cx-90, this.y-28, 180, 56);
+            ctx.fillStyle = fb.c; // Exact saturated color
+            ctx.fillRect(cx-85, this.y-24, 170, 48); 
+            ctx.fillStyle = 'rgba(60,30,10,0.2)'; ctx.fillRect(cx-85, this.y-24, 170, 48); // Less grime
+            ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth=2; ctx.strokeRect(cx-90, this.y-28, 180, 56);
+        });
+    }
+}
+
+// GLOBAL TRACK DRAWING
+function drawStaticTracks() {
+    let y = TRACK_Y;
+    ctx.fillStyle = '#594233'; // Darker Rusty ties
+    for(let i=0; i<GAME_W+200; i+=30) ctx.fillRect(i, y-20, 12, 40);
+    ctx.fillStyle = '#666666'; ctx.fillRect(0, y-15, GAME_W, 4); // Grimy Rail 1
+    ctx.fillStyle = '#666666'; ctx.fillRect(0, y+11, GAME_W, 4); // Grimy Rail 2
+}
+
+function init() {
+    updateHighScoreDisplay();
+    const startBtn = document.getElementById('startBtn');
+    startBtn.onclick = () => {
+         try { Sounds.init(); } catch(e) {}
+         document.getElementById('overlay').style.display = 'none';
+         startGame();
+    };
+
+    window.addEventListener('resize', handleResize);
+    handleResize(); 
+
+    window.onkeydown = e => {
+        if(e.code === 'Space') keys.Space = true; 
+        if(e.code === 'ArrowUp') keys.ArrowUp = true;
+        if(e.code === 'ArrowDown') keys.ArrowDown = true;
+        if(e.code === 'ArrowLeft') keys.ArrowLeft = true;
+        if(e.code === 'ArrowRight') keys.ArrowRight = true;
+        if(e.code === 'KeyW') keys.KeyW = true;
+        if(e.code === 'KeyA') keys.KeyA = true;
+        if(e.code === 'KeyS') keys.KeyS = true;
+        if(e.code === 'KeyD') keys.KeyD = true;
+        
+        if(e.key >= '1' && e.key <= '9') {
+            round = parseInt(e.key);
+            startRound();
+            return;
+        }
+
+        if(e.key === 'q' || e.key === 'Q') {
+            resetGame();
+            return;
+        }
+
+        if(e.key === 'r' || e.key === 'R') {
+            if(gameState === 'PLAYING') endRound("TIME");
+        }
+
+        if((e.key === 't' || e.key === 'T') && gameState === 'PLAYING' && train && train.state === 'WAITING') {
+            train.state = 'DEPARTING';
+        }
+        if((e.key === 'b' || e.key === 'B') && gameState === 'PLAYING') { 
+            if(!ship) { ship = new Ship([PALETTE.rollColors[0]]); ship.state = 'ARRIVING'; } 
+            else if (ship.state === 'DOCKED') { ship.state = 'UNDOCKING'; }
+        }
+
+        if(e.code === 'Space' && truck) { e.preventDefault(); if(!spaceLock) { truck.interact(); spaceLock=true; } }
+        if(e.code === 'KeyP' && gameState !== 'MENU') { gameState = (gameState === 'PLAYING') ? 'PAUSED' : 'PLAYING'; pauseMsg.style.display = (gameState === 'PAUSED') ? 'block' : 'none'; }
+    };
+    window.onkeyup = e => { 
+        if(e.code === 'Space') keys.Space = false; 
+        if(e.code === 'ArrowUp') keys.ArrowUp = false;
+        if(e.code === 'ArrowDown') keys.ArrowDown = false;
+        if(e.code === 'ArrowLeft') keys.ArrowLeft = false;
+        if(e.code === 'ArrowRight') keys.ArrowRight = false;
+        if(e.code === 'KeyW') keys.KeyW = false;
+        if(e.code === 'KeyA') keys.KeyA = false;
+        if(e.code === 'KeyS') keys.KeyS = false;
+        if(e.code === 'KeyD') keys.KeyD = false;
+        if(e.code === 'Space') spaceLock = false; 
+    };
+    requestAnimationFrame(loop);
+}
+
+function resetGame() {
+    saveHighScore();
+    gameState = 'MENU'; overlay.style.display = 'flex'; 
+    truck = null; rolls = []; spawnQueue = [];
+    round = 1; score = 0; currentLoad = 0; 
+    skidCtx.clearRect(0,0,GAME_W,GAME_H);
+    pauseMsg.style.display = 'none'; gameOverMsg.style.display = 'none'; semis = []; Sounds.stopAll();
+    cleanupMsg.style.display = 'none';
+    roundIntroMsg.style.display = 'none';
+    isCleanup = false;
+    ship = null;
+    train = null;
+    updateHighScoreDisplay();
+}
+
+function startGame() {
+    round = 1; score = 0; 
+    skidCtx.clearRect(0,0,GAME_W,GAME_H); 
+    semis = []; 
+    bankedTime = 0; 
+    rolls = [];
+    currentLoad = 0;
+    startRound(); 
+}
+
+function checkRoundComplete() {
+    if(rollsDelivered >= totalRollsInRound) {
+        score += Math.ceil(roundTime);
+        endRound("SUCCESS");
+    }
+}
+
+function endRound(reason) {
+    if(roundOverProcessing) return;
+    roundOverProcessing = true;
+    
+    if(train) train.state = 'DEPARTING';
+    if(ship) ship.state = 'UNDOCKING'; 
+    semis.forEach(s => s.state = 'DRIVING_OUT');
+    
+    if(truck && truck.x > WATER_START_X) {
+        respawnTruck();
+    }
+
+    if(reason === "TIME") {
+        let missed = totalRollsInRound - rollsDelivered;
+        score -= missed;
+        cleanupMsg.innerText = "TIME'S UP\n-" + missed + " POINTS";
+    }
+    else cleanupMsg.innerText = "ALL ROLLS PLACED!\n+" + Math.ceil(roundTime) + " POINTS";
+    
+    roundTime = 0.0;
+    cleanupMsg.style.display = 'block';
+    
+    gameState = 'ROUND_END_ANIM';
+    roundEndTimer = 4.0;
+}
+
+function respawnTruck() {
+    truck.x = 500; truck.y = 350; truck.stuckOnShip = false; truck.held = null;
+}
+
+function startRound() {
+    if(!truck) truck = new Truck();
+    if(truck.stuckOnShip || truck.x > WATER_START_X) {
+         respawnTruck();
+    }
+
+    currentLoad = 0;
+    rollsDelivered = 0;
+    isCleanup = false;
+    cleanupMsg.style.display = 'none';
+    conveyorRunning = true; 
+    conveyorDirection = 1; 
+    train = null; ship = null; semis = [];
+    spawnQueue = [];
+    rolls = []; 
+    roundTime = 70.0;
+    roundOverProcessing = false;
+    
+    let rType = round;
+    if (round >= 10 && (round-9)%9 !== 0) rType = 1 + Math.floor(Math.random() * 8); 
+    if (round === 9 || (round > 9 && (round-9)%9 === 0)) rType = 9;
+
+    let allColors = [...PALETTE.rollColors];
+    allColors.sort(() => Math.random() - 0.5);
+    let roundColors = allColors.slice(0, 3); 
+
+    let introText = "ROUND " + round + "\n";
+
+    if(rType === 1 || rType === 2) {
+        introText += "Load the Train!";
+        totalRollsInRound = 15;
+        train = new Train(roundColors);
+        spawnInterval = (rType === 1) ? 4.0 : 3.0;
+        roundColors.forEach(c => { for(let i=0;i<5;i++) spawnQueue.push(c); });
+    }
+    else if(rType === 3) {
+        introText += "Load 3 Semis!";
+        totalRollsInRound = 15;
+        semis.push(new Semi(480, roundColors[0]));
+        semis.push(new Semi(360, roundColors[1]));
+        semis.push(new Semi(240, roundColors[2]));
+        spawnInterval = 3.0;
+        roundColors.forEach(c => { for(let i=0;i<5;i++) spawnQueue.push(c); });
+    }
+    else if(rType === 4) {
+        introText += "Load the Ship!";
+        totalRollsInRound = 10; 
+        ship = new Ship(roundColors); 
+        ship.state = 'ARRIVING';
+        spawnInterval = 3.5;
+        for(let i=0; i<10; i++) spawnQueue.push(roundColors[i%3]);
+    }
+    else if(rType === 5) {
+        introText += "Ship & Semi!";
+        totalRollsInRound = 15;
+        ship = new Ship([roundColors[0], roundColors[1]]);
+        ship.state = 'ARRIVING';
+        semis.push(new Semi(480, roundColors[2]));
+        spawnInterval = 3.5;
+        for(let i=0; i<10; i++) spawnQueue.push(roundColors[i%2]); 
+        for(let i=0; i<5; i++) spawnQueue.push(roundColors[2]); 
+    }
+    else if(rType === 6) {
+        introText += "Unload Train -> Conveyor";
+        totalRollsInRound = 15;
+        conveyorDirection = -1;
+        conveyorRunning = true;
+        train = new Train(roundColors);
+        train.tx = 500; 
+        train.state = 'ARRIVING'; 
+        train.flatbeds.forEach(fb => {
+             for(let i=0; i<5; i++) {
+                 let r = new Roll(fb.c);
+                 r.onConveyor = false; r.inMatrix = false; 
+                 r.loaded = true; 
+                 fb.slots[i] = r;
+                 rolls.push(r); 
+             }
+        });
+    }
+    else if(rType === 7) {
+        introText += "Unload Ship -> Conveyor";
+        totalRollsInRound = 10;
+        conveyorDirection = -1;
+        conveyorRunning = true;
+        ship = new Ship(roundColors);
+        ship.state = 'ARRIVING';
+        
+        for(let i=0; i<10; i++) {
+             let r = new Roll(ship.slots[i].c);
+             r.loaded = true; r.onShip = true; 
+             ship.rolls[i] = r;
+             rolls.push(r); 
+        }
+    }
+    else if(rType === 8) {
+        introText += "Unload Ship/Semi -> Load Train";
+        totalRollsInRound = 15;
+        conveyorRunning = false;
+        train = new Train(roundColors); 
+        ship = new Ship(roundColors);
+        ship.state = 'ARRIVING';
+        
+        let cargoPool = [];
+        roundColors.forEach(c => { for(let k=0; k<5; k++) cargoPool.push(c); });
+        cargoPool.sort(() => Math.random() - 0.5); 
+        
+        let shipCargo = cargoPool.slice(0, 10);
+        let semiCargo = cargoPool.slice(10, 15);
+
+        for(let i=0; i<10; i++) {
+             let r = new Roll(shipCargo[i]); r.loaded=true; r.onShip=true; ship.rolls[i] = r; rolls.push(r);
+        }
+        
+        let s = new Semi(480, roundColors[0]); 
+        s.state = 'LOADING'; s.x = 150; 
+        for(let i=0; i<5; i++) {
+             let r = new Roll(semiCargo[i]); r.loaded=true; s.slots[i] = r; rolls.push(r);
+        }
+        semis.push(s);
+    }
+    else if(rType === 9) {
+        introText += "MEGA ROUND!";
+        totalRollsInRound = 40;
+        roundTime = 150.0;
+        train = new Train(roundColors);
+        ship = new Ship(roundColors); ship.state = 'ARRIVING';
+        semis.push(new Semi(480, roundColors[0]));
+        semis.push(new Semi(240, roundColors[1]));
+        semis.push(new Semi(360, roundColors[2])); 
+
+        for(let i=0; i<14; i++) spawnQueue.push(roundColors[0]); 
+        for(let i=0; i<13; i++) spawnQueue.push(roundColors[1]); 
+        for(let i=0; i<13; i++) spawnQueue.push(roundColors[2]); 
+        
+        spawnInterval = 2.0; 
+    }
+
+    if(spawnQueue.length > 0) spawnQueue.sort(() => Math.random() - 0.5);
+    
+    gameState = 'ROUND_INTRO';
+    roundIntroMsg.innerText = introText;
+    roundIntroMsg.style.display = 'block';
+    setTimeout(() => {
+        roundIntroMsg.style.display = 'none';
+        gameState = 'PLAYING';
+    }, 3000);
+
+    updateUI();
+}
+
+function update() {
+    if(gameState === 'GAMEOVER_ANIM') {
+        gameOverTimer -= (1/60);
+        if(gameOverTimer <= 0) resetGame();
+        return;
+    }
+    if(gameState === 'LIFE_LOST_PAUSE') return;
+    if(gameState === 'ROUND_INTRO') {
+        if(truck) truck.update(); 
+        return; 
+    }
+
+    if(gameState === 'ROUND_END_ANIM') {
+        if(truck) truck.update();
+        if(train) train.update(); 
+        if(ship) ship.update();
+        semis.forEach(s => s.update());
+        
+        roundEndTimer -= (1/60);
+        if(roundEndTimer <= 0) {
+            cleanupMsg.style.display = 'none';
+            round++;
+            startRound();
+        }
+        return;
+    }
+
+    // Faintly clear tire tracks over time
+    if(Math.random() < 0.1) {
+        skidCtx.fillStyle = 'rgba(0,0,0,0.01)';
+        skidCtx.globalCompositeOperation = 'destination-out';
+        skidCtx.fillRect(0,0,GAME_W,GAME_H);
+        skidCtx.globalCompositeOperation = 'source-over';
+    }
+
+    if(truck) truck.update(); 
+    if(train) train.update(); 
+    if(ship) ship.update();
+    semis.forEach(s => s.update());
+
+    if (gameState === 'PLAYING') {
+        if (!roundOverProcessing) roundTime -= (1/60); 
+        if (roundTime <= 0 && !roundOverProcessing) {
+            endRound("TIME");
+        }
+    }
+
+    let occupiedMatrix = rolls.filter(r => r.inMatrix && r.isStatic).length;
+    if(occupiedMatrix >= 16 && !roundOverProcessing) {
+        endRound("TIME"); 
+    }
+
+    if(spawnQueue.length > 0) {
+        spawnTimer++; if(spawnTimer > spawnInterval * 60) {
+            spawnTimer = 0; 
+            let r = new Roll(spawnQueue.pop()); 
+            rolls.push(r); 
+        }
+    }
+    
+    for(let i=rolls.length-1; i>=0; i--) {
+        let r = rolls[i]; r.update();
+        if(!r.alive) { rolls.splice(i,1); }
+    }
+}
+
+function loop() { 
+    if(gameState === 'PLAYING' || gameState === 'GAMEOVER_ANIM' || gameState === 'LIFE_LOST_PAUSE' || gameState === 'ROUND_INTRO' || gameState === 'ROUND_END_ANIM') update(); 
+    draw(); 
+    updateUI(); 
+    requestAnimationFrame(loop); 
+}
+
+function draw() {
+    ctx.clearRect(0,0,GAME_W,GAME_H); ctx.drawImage(floorCanvas, 0, 0);
+    ctx.drawImage(skidCanvas, 0, 0);
+
+    const borderW = 15;
+    
+    // 20. Water (Procedural Oceanic / Murky Teal)
+    ctx.save();
+    ctx.beginPath(); ctx.rect(WATER_START_X, 0, GAME_W - WATER_START_X, WATER_BOTTOM); ctx.clip();
+    
+    const time = Date.now() / 1000;
+    const wSize = 512;
+
+    // Draw Tex1 (Base Water)
+    if(waterTex1) {
+        let ox1 = ((time * 15) % wSize + wSize) % wSize;
+        let oy1 = ((time * 10) % wSize + wSize) % wSize;
+        for(let x = WATER_START_X - ox1; x < GAME_W; x += wSize) {
+            for(let y = -oy1; y < WATER_BOTTOM; y += wSize) {
+                ctx.drawImage(waterTex1, x, y);
+            }
+        }
+    }
+
+    // Draw Tex2 (Foam Highlights)
+    if(waterTex2) {
+        let ox2 = ((-time * 12) % wSize + wSize) % wSize;
+        let oy2 = ((-time * 8) % wSize + wSize) % wSize;
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.45; 
+        for(let x = WATER_START_X - ox2; x < GAME_W; x += wSize) {
+            for(let y = -oy2; y < WATER_BOTTOM; y += wSize) {
+                ctx.drawImage(waterTex2, x, y);
+            }
+        }
+    }
+    
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1.0;
+
+    let gradL = ctx.createLinearGradient(WATER_START_X, 0, WATER_START_X + 20, 0);
+    gradL.addColorStop(0, 'rgba(2, 25, 30, 0.8)'); gradL.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradL; ctx.fillRect(WATER_START_X, 0, 20, WATER_BOTTOM);
+
+    let gradB = ctx.createLinearGradient(0, WATER_BOTTOM, 0, WATER_BOTTOM - 20);
+    gradB.addColorStop(0, 'rgba(2, 25, 30, 0.8)'); gradB.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gradB; ctx.fillRect(WATER_START_X, WATER_BOTTOM - 20, GAME_W - WATER_START_X, 20);
+    
+    ctx.restore();
+
+    // 19. Ship Shadow
+    if(ship) ship.drawShadow();
+
+    // 18. Bridge Shadow
+    if(ship && ship.bridgeExtended > 0) {
+        let bridgeLen = (ship.x + 10) - WATER_START_X;
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        ctx.fillRect(WATER_START_X, ship.y + ship.bridgeY - 30, bridgeLen * ship.bridgeExtended, ship.bridgeH);
+    }
+
+    // 17. Warehouse Floor (Already Drawn via Canvas)
+
+    // 16. Train Tracks & Ties 
+    drawStaticTracks();
+
+    // 15. Warning Stripe
+    ctx.save();
+    ctx.fillStyle = stripePattern;
+    ctx.translate(WATER_START_X - 15, 0);
+    ctx.fillRect(0, 0, 15, WATER_BOTTOM);
+    ctx.restore();
+
+    // 14. Matrix Dots
+    matrixSlots.forEach(slot => {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+        ctx.beginPath(); ctx.arc(slot.x, slot.y, 4, 0, Math.PI*2); ctx.fill();
+    });
+
+    // 13. Conveyor Shadows
+    let convShadTop = ctx.createLinearGradient(0, CONVEYOR_Y - 12, 0, CONVEYOR_Y);
+    convShadTop.addColorStop(0, 'rgba(0,0,0,0)');
+    convShadTop.addColorStop(1, 'rgba(0,0,0,0.5)');
+    ctx.fillStyle = convShadTop;
+    ctx.fillRect(0, CONVEYOR_Y - 12, CONVEYOR_END, 12);
+    
+    let convShadBot = ctx.createLinearGradient(0, CONVEYOR_Y + 70, 0, CONVEYOR_Y + 82);
+    convShadBot.addColorStop(0, 'rgba(0,0,0,0.5)');
+    convShadBot.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = convShadBot;
+    ctx.fillRect(0, CONVEYOR_Y + 70, CONVEYOR_END, 12);
+
+    // 12. Semis Shadows
+    semis.forEach(s => s.drawShadow());
+    // 11. Train Shadows
+    if(train) train.drawShadows();
+
+    // 10. Bridge
+    if(ship && ship.bridgeExtended > 0) {
+        let bridgeLen = (ship.x + 10) - WATER_START_X;
+        ctx.fillStyle = '#633923'; // Rusty bridge
+        ctx.fillRect(WATER_START_X, ship.y + ship.bridgeY, bridgeLen * ship.bridgeExtended, ship.bridgeH);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(WATER_START_X, ship.y + ship.bridgeY, bridgeLen * ship.bridgeExtended, 5);
+    }
+
+    // 9. Ship Deck & 8. Ship Dots
+    if(ship) ship.drawDeck();
+
+    // 7. Semis
+    semis.forEach(s => s.draw());
+
+    // 6. Train
+    if(train) train.drawTrain();
+
+    // 5. Conveyor - Metallic Look
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, CONVEYOR_Y, CONVEYOR_END, 70);
+    ctx.clip();
+    
+    // Metallic Side Rails
+    let railGrad = ctx.createLinearGradient(0, CONVEYOR_Y, 0, CONVEYOR_Y + 70);
+    railGrad.addColorStop(0, '#222'); railGrad.addColorStop(0.1, '#777'); 
+    railGrad.addColorStop(0.3, '#333'); railGrad.addColorStop(0.8, '#222'); 
+    railGrad.addColorStop(1, '#555');
+    ctx.fillStyle = railGrad; ctx.fillRect(0, CONVEYOR_Y, CONVEYOR_END, 70);
+    
+    // Inner Belt
+    ctx.fillStyle = '#111'; ctx.fillRect(0, CONVEYOR_Y+10, CONVEYOR_END, 50); 
+    
+    // Inner belt shadow
+    let beltInner = ctx.createLinearGradient(0, CONVEYOR_Y+10, 0, CONVEYOR_Y+18);
+    beltInner.addColorStop(0, 'rgba(0,0,0,0.8)');
+    beltInner.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = beltInner; 
+    ctx.fillRect(0, CONVEYOR_Y+10, CONVEYOR_END, 8);
+
+    // Metallic Rollers
+    ctx.strokeStyle='#7f8c8d'; ctx.lineWidth=5; ctx.beginPath();
+    let off = conveyorRunning ? (Date.now()/4)%40 * (conveyorDirection) : 0; 
+    for(let x=-40; x<CONVEYOR_END+40; x+=40) { ctx.moveTo(x+off, CONVEYOR_Y+12); ctx.lineTo(x+off, CONVEYOR_Y+58); } 
+    ctx.stroke();
+    // Shiny Highlights
+    ctx.strokeStyle='#bdc3c7'; ctx.lineWidth=2; ctx.beginPath();
+    for(let x=-40; x<CONVEYOR_END+40; x+=40) { ctx.moveTo(x+off-1, CONVEYOR_Y+12); ctx.lineTo(x+off-1, CONVEYOR_Y+58); } 
+    ctx.stroke();
+    
+    ctx.restore();
+
+    // 4. Roll Shadows
+    rolls.forEach(r => r.drawShadow());
+
+    // 3. Truck Shadow
+    if(truck) truck.drawShadow();
+
+    // 2. Truck
+    if(truck) truck.draw();
+
+    // 1. Rolls (Topmost)
+    rolls.forEach(r => { if(!r.held) r.draw(); }); 
+    if(truck && truck.held) truck.held.draw(); 
+    
+    // 0.5. Global Vignette / Grunge Overlay
+    let gradient = ctx.createRadialGradient(GAME_W/2, GAME_H/2, 200, GAME_W/2, GAME_H/2, 900);
+    gradient.addColorStop(0, 'rgba(0,0,0,0)');
+    gradient.addColorStop(1, 'rgba(20,15,10,0.55)'); // Dark Grimy edges
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, GAME_W, GAME_H);
+}
+
+function updateUI() { 
+    uiRound.innerText = round; 
+    uiBank.innerText = Math.ceil(Math.max(0, roundTime));
+    uiFloor.innerText = rollsDelivered + "/" + totalRollsInRound; 
+    uiScore.innerText = score;
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,4008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Paper Panic 3D - Isometric Dock Logistics</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&family=Teko:wght@500;700&display=swap');
+
+        /* --- CORE VIEWPORT LOCK --- */
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #050505; color: #ccc;
+            font-family: 'Roboto Mono', monospace;
+            overflow: hidden; position: fixed;
+            touch-action: none;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 0 80px #000, 0 0 0 8px #1a1a1a;
+            background: #141210;
+            width: 100vw; height: 100vh;
+            overflow: hidden;
+        }
+
+        #threeCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+
+        /* --- HUD LAYER --- */
+        #uiLayer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 52px;
+            background: linear-gradient(to bottom, #332d29, #1a1715);
+            border-bottom: 3px solid transparent;
+            border-image: repeating-linear-gradient(45deg, #cda434, #cda434 15px, #222 15px, #222 30px) 3;
+            display: flex; align-items: center; justify-content: space-evenly;
+            z-index: 10; pointer-events: none;
+            box-shadow: 0 5px 25px rgba(0,0,0,0.85);
+        }
+        .hud-text {
+            font-size: 16px; font-weight: bold; color: #b5a999;
+            text-transform: uppercase; letter-spacing: 1px;
+            display: flex; align-items: center; text-shadow: 1px 1px 2px #000;
+        }
+        .stat-val {
+            font-family: 'Teko', sans-serif; color: #FFC300;
+            font-size: 36px; margin-left: 10px; line-height: 1;
+            text-shadow: 2px 2px 0px #000; transform: translateY(2px);
+        }
+        .hud-btn {
+            pointer-events: auto;
+            background: #2b2623;
+            border: 2px solid #cda434;
+            color: #FFC300;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            text-transform: uppercase;
+            box-shadow: 0 2px 0 #111;
+            transition: background 0.15s, color 0.15s;
+        }
+        .hud-btn:hover { background: #3d3530; }
+        .hud-btn.active-fpv {
+            background: #00BFFF;
+            border-color: #e6f9ff;
+            color: #111;
+        }
+
+        /* --- OVERLAY & MENU --- */
+        #overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(10, 8, 5, 0.90);
+            background-image: repeating-linear-gradient(45deg, transparent, transparent 40px, rgba(255,255,255,0.015) 40px, rgba(255,255,255,0.015) 80px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 1000; padding: 20px; box-sizing: border-box; pointer-events: auto;
+        }
+
+        .overlay-inner {
+            background: #2a2522;
+            border: 4px solid #111;
+            padding: 36px 56px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.9), inset 0 0 40px rgba(0,0,0,0.8);
+            display: flex; flex-direction: column; align-items: center;
+            position: relative;
+            max-width: 620px;
+            width: 92%;
+            border-radius: 6px;
+        }
+
+        .overlay-inner::before, .overlay-inner::after {
+            content: ''; position: absolute; left: 0; right: 0; height: 10px;
+            background: repeating-linear-gradient(45deg, #cda434, #cda434 15px, #111 15px, #111 30px);
+        }
+        .overlay-inner::before { top: 0; }
+        .overlay-inner::after { bottom: 0; }
+
+        .title-panel {
+            background: #FFC300;
+            padding: 10px 40px 0px 40px;
+            border: 5px solid #111;
+            box-shadow: 8px 8px 0px #111;
+            transform: skewX(-5deg);
+            margin-bottom: 24px;
+            margin-top: 8px;
+            border-radius: 4px;
+        }
+        .title-panel h1 {
+            color: #111;
+            font-family: 'Teko', sans-serif;
+            font-size: 80px;
+            line-height: 0.85;
+            margin: 0;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .subtitle-badge {
+            background: #111;
+            color: #FFC300;
+            font-size: 11px;
+            letter-spacing: 3px;
+            padding: 3px 12px;
+            margin-bottom: 18px;
+            border-radius: 3px;
+            font-weight: bold;
+        }
+
+        .stats-panel {
+            background: #1a1614;
+            border: 2px solid #4a3e35;
+            padding: 10px 30px;
+            border-radius: 4px;
+            margin-bottom: 22px;
+            text-align: center;
+            box-shadow: inset 0 0 15px #000;
+            width: 100%; box-sizing: border-box;
+        }
+        .hs-label { font-size: 12px; color: #887a66; letter-spacing: 3px; margin-bottom: 5px; font-weight: bold; }
+        .hs-val { font-family: 'Teko', sans-serif; font-size: 38px; color: #d35400; line-height: 1; letter-spacing: 1px; }
+
+        .instructions {
+            font-size: 13px; color: #a89f91;
+            background: #14110f;
+            padding: 16px 20px;
+            border-left: 4px solid #00BFFF;
+            margin-bottom: 24px;
+            width: 100%; box-sizing: border-box;
+            box-shadow: inset 0 0 10px #000;
+            border-radius: 4px;
+        }
+        .inst-row { margin-bottom: 10px; display: flex; align-items: center; flex-wrap: wrap; }
+        .key {
+            background: #d1c9b8; color: #111;
+            padding: 3px 8px; border-radius: 3px;
+            font-weight: bold; border-bottom: 3px solid #736b5d;
+            margin: 0 6px; font-size: 12px;
+        }
+        .action { margin-left: 5px; }
+        .warning-text { color: #FFC300; font-weight: bold; margin-top: 14px; text-align: center; letter-spacing: 1px; }
+
+        button.start-btn {
+            background: #c0392b;
+            border: 3px solid #111;
+            box-shadow: 0 6px 0 #7b241c, 0 10px 15px rgba(0,0,0,0.6);
+            color: #f5e9e8;
+            font-family: 'Teko', sans-serif;
+            font-size: 40px;
+            padding: 5px 56px 0px 56px;
+            border-radius: 4px;
+            cursor: pointer;
+            letter-spacing: 3px;
+            transition: all 0.1s;
+            text-shadow: 2px 2px 0px #000;
+        }
+        button.start-btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 0 0 #7b241c, 0 0 0 rgba(0,0,0,0.6);
+        }
+        button.start-btn:hover { background: #d94130; }
+
+        .hidden { display: none !important; }
+
+        /* --- GAME MESSAGES --- */
+        .centered-msg {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            text-align: center; pointer-events: none; z-index: 50; display: none;
+            font-family: 'Teko', sans-serif; text-transform: uppercase;
+        }
+        #gameOverMsg { font-size: 120px; color: #c0392b; font-weight: 700; text-shadow: 6px 6px 0 #111; line-height: 1; animation: pulseMsg 1s infinite; }
+        #roundIntroMsg {
+            font-size: 52px; color: #FFC300; line-height: 1.05;
+            text-shadow: 4px 4px 0 #111; background: rgba(20,17,15,0.95);
+            padding: 28px 56px 20px 56px; border: 4px solid #FFC300; white-space: pre-wrap;
+            box-shadow: 10px 10px 0px rgba(0,0,0,0.8);
+            border-radius: 6px;
+        }
+        #cleanupModeMsg {
+            position: absolute; top: 18%; left: 50%; transform: translateX(-50%);
+            font-family: 'Teko', sans-serif; line-height: 1.05; font-size: 64px;
+            color: #00BFFF; text-shadow: 4px 4px 0 #111; display: none;
+            pointer-events: none; z-index: 45; white-space: pre-wrap; text-align: center;
+        }
+        #pauseMsg {
+            font-size: 96px; color: #FFC300; background: rgba(20,17,15,0.95);
+            padding: 10px 56px 0px 56px; border: 4px solid #FFC300;
+            box-shadow: 10px 10px 0px rgba(0,0,0,0.8);
+            border-radius: 6px;
+        }
+        #cameraHint {
+            position: absolute; bottom: 12px; left: 16px;
+            font-size: 11px; color: rgba(215, 205, 190, 0.7);
+            background: rgba(15, 12, 10, 0.75);
+            padding: 5px 10px; border-radius: 4px;
+            border: 1px solid rgba(255, 195, 0, 0.25);
+            pointer-events: none; z-index: 12;
+        }
+        @keyframes pulseMsg {
+            0% { transform: translate(-50%, -50%) scale(1); }
+            50% { transform: translate(-50%, -50%) scale(1.05); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        /* Touch Controls for Mobile / Tablet */
+        #touchControls {
+            position: absolute; bottom: 16px; right: 16px;
+            display: none; gap: 10px; z-index: 25;
+        }
+        @media (pointer: coarse) {
+            #touchControls { display: flex; }
+        }
+        .touch-btn {
+            width: 56px; height: 56px; border-radius: 8px;
+            background: rgba(30, 26, 22, 0.85); border: 2px solid #cda434;
+            color: #FFC300; font-family: 'Teko', sans-serif; font-size: 24px;
+            display: flex; align-items: center; justify-content: center;
+            user-select: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="gameContainer">
+    <canvas id="threeCanvas"></canvas>
+
+    <div id="uiLayer">
+        <div class="hud-text">Round <span class="stat-val" id="uiRound">1</span></div>
+        <div class="hud-text">Time <span class="stat-val" id="uiBank">70</span></div>
+        <div class="hud-text">Placed <span class="stat-val" id="uiFloor">0/15</span></div>
+        <div class="hud-text">Score <span class="stat-val" id="uiScore">0</span></div>
+        <button id="camToggleBtn" class="hud-btn" title="Toggle First-Person Cab Camera (V)">CAM: ISO [V]</button>
+    </div>
+
+    <div id="cameraHint">V: CAB / ISO VIEW &nbsp;|&nbsp; DRAG MOUSE: ORBIT ISO VIEW &nbsp;|&nbsp; SCROLL: ZOOM &nbsp;|&nbsp; C: RESET CAMERA</div>
+    <div id="cleanupModeMsg">ROUND COMPLETE</div>
+    <div id="pauseMsg" class="centered-msg">PAUSED</div>
+    <div id="gameOverMsg" class="centered-msg">GAME OVER</div>
+    <div id="roundIntroMsg" class="centered-msg"></div>
+
+    <div id="touchControls">
+        <div class="touch-btn" id="btnLeft">◀</div>
+        <div class="touch-btn" id="btnUp">▲</div>
+        <div class="touch-btn" id="btnDown">▼</div>
+        <div class="touch-btn" id="btnRight">▶</div>
+        <div class="touch-btn" id="btnSpace" style="width: 82px; border-color: #00BFFF; color: #00BFFF;">CLAMP</div>
+    </div>
+
+    <div id="overlay">
+        <div class="overlay-inner">
+            <div class="title-panel">
+                <h1>PAPER PANIC</h1>
+            </div>
+            <div class="subtitle-badge">3D ISOMETRIC DOCK EDITION</div>
+
+            <div class="stats-panel">
+                <div class="hs-label">WAREHOUSE RECORD</div>
+                <div id="hsDisplay" class="hs-val">0 ROLLS (R1)</div>
+            </div>
+
+            <div class="instructions">
+                <div class="inst-row"><span class="key">ARROWS</span> or <span class="key">WASD</span> <span class="action">Drive Clamp Truck (Tank Turn)</span></div>
+                <div class="inst-row"><span class="key">SPACE</span> <span class="action">Auto-Height Hydraulic Clamp / Drop</span></div>
+                <div class="inst-row"><span class="key">V</span> <span class="action">Toggle First-Person Cab View / Isometric View</span></div>
+                <div class="inst-row"><span class="key">T</span> <span class="action">Dispatch Train</span> &nbsp;|&nbsp; <span class="key">B</span> <span class="action">Summon Ship</span></div>
+                <div class="inst-row"><span class="key">1-9</span> <span class="action">Jump Rounds</span> &nbsp;|&nbsp; <span class="key">P</span> <span class="action">Pause</span> &nbsp;|&nbsp; <span class="key">Q</span> <span class="action">Quit</span></div>
+                <div class="warning-text">⚠️ MATCH ROLL END-CAP COLORS. AVOID WATER. MAX BUFFER = 16.</div>
+            </div>
+
+            <button class="start-btn" id="startBtn">PUNCH IN</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================================
+// 1. AUDIO SYNTHESIZER (WEB AUDIO API - NO EXTERNAL URLS)
+// ============================================================================
+let audioCtx = null;
+let soundEnabled = false;
+
+const Sounds = {
+    init: function() {
+        if (soundEnabled) return;
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            soundEnabled = true;
+        } catch (e) {
+            soundEnabled = false;
+        }
+    },
+    playLift: function(dir) {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            const now = audioCtx.currentTime;
+            if (dir === 'up') {
+                osc.frequency.setValueAtTime(110, now);
+                osc.frequency.exponentialRampToValueAtTime(240, now + 0.18);
+            } else {
+                osc.frequency.setValueAtTime(210, now);
+                osc.frequency.exponentialRampToValueAtTime(95, now + 0.16);
+            }
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        } catch (e) {}
+    },
+    playCollision: function() {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            const now = audioCtx.currentTime;
+            osc.frequency.setValueAtTime(90, now);
+            osc.frequency.exponentialRampToValueAtTime(35, now + 0.12);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+        } catch (e) {}
+    },
+    setEngine: function() {},
+    setTrainVolume: function() {},
+    stopAll: function() { soundEnabled = false; }
+};
+
+function adjustColor(color, percent) {
+    const num = parseInt(color.replace("#", ""), 16);
+    const amt = Math.round(2.55 * percent);
+    const R = (num >> 16) + amt;
+    const B = (num >> 8 & 0x00FF) + amt;
+    const G = (num & 0x0000FF) + amt;
+    return "#" + (
+        0x1000000 +
+        (R < 255 ? (R < 1 ? 0 : R) : 255) * 0x10000 +
+        (B < 255 ? (B < 1 ? 0 : B) : 255) * 0x100 +
+        (G < 255 ? (G < 1 ? 0 : G) : 255)
+    ).toString(16).slice(1);
+}
+
+// Desaturate a hex color toward its luminance gray by factor (e.g., 0.25 = 25% less saturation)
+function desaturateColor(color, factor) {
+    const num = parseInt(color.replace("#", ""), 16);
+    const r = (num >> 16) & 0xFF;
+    const g = (num >> 8) & 0xFF;
+    const b = num & 0xFF;
+    const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+    const nr = Math.max(0, Math.min(255, Math.round(r + (gray - r) * factor)));
+    const ng = Math.max(0, Math.min(255, Math.round(g + (gray - g) * factor)));
+    const nb = Math.max(0, Math.min(255, Math.round(b + (gray - b) * factor)));
+    return "#" + ((1 << 24) + (nr << 16) + (ng << 8) + nb).toString(16).slice(1);
+}
+
+// ============================================================================
+// 2. WORLD CONSTANTS & GAME STATE
+// ============================================================================
+const WORLD_W = 1360;
+const WORLD_D = 855; // Expanded 30% between conveyor and train track (+155 units)
+const PLATFORM_H = 18; // Represents 3' elevation above the concrete warehouse floor (roll height = 36)
+const ROLL_RADIUS = 16;
+const ROLL_HEIGHT = 36;
+
+// Vivid, highly saturated roll destination palette for unmistakable identification
+const PALETTE = {
+    yellow: '#ffe234',
+    concrete: '#5b554c',
+    steel: '#4e5256',
+    rust: '#8c4214',
+    paperBody: '#e8dcc5',
+    paperEdge: '#d4c3a3',
+    rollColors: ['#2255FF', '#FFE600', '#FF3B00']
+};
+
+const CONVEYOR_Y = 80;
+const TRACK_Y = 775; // 30% further from conveyor than original 620
+const FLOOR_TOP = 155;
+const FLOOR_BOTTOM = 725;
+const SEMI_ZONE_X = 160;
+const WATER_BOTTOM = TRACK_Y - 40; // 735 (extended 30% with dock)
+const WATER_START_X = 1040;
+const MATRIX_START_X = WATER_START_X - 235;
+const CONVEYOR_END = MATRIX_START_X;
+const MATRIX_START_Y = 60;
+const MATRIX_CELL_SIZE = 50;
+
+// Semi lanes kept at the exact same distances relative to the railroad track as before
+const SEMI_LANE_LOW = TRACK_Y - 140;  // 635 (was 480)
+const SEMI_LANE_MID = TRACK_Y - 260;  // 515 (was 360)
+const SEMI_LANE_HIGH = TRACK_Y - 380; // 395 (was 240)
+
+// Parallel Rail Yard Tracks below the main track
+const YARD_TRACK_COUNT = 6;
+const YARD_TRACK_SPACING = 78;
+
+let matrixSlots = [];
+let gameState = 'MENU';
+let isCleanup = false;
+let conveyorRunning = true;
+let conveyorDirection = 1;
+let truck = null;
+let rolls = [];
+let train = null;
+let ship = null;
+let semis = [];
+let spawnQueue = [];
+let round = 1;
+let score = 0;
+let currentLoad = 0;
+let rollsDelivered = 0;
+let totalRollsInRound = 15;
+let spawnTimer = 0;
+let spawnInterval = 3.5;
+let roundTime = 70.0;
+let gameOverTimer = 0;
+let roundEndTimer = 0;
+let roundOverProcessing = false;
+
+const keys = {
+    ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false,
+    KeyW: false, KeyS: false, KeyA: false, KeyD: false, Space: false
+};
+let spaceLock = false;
+
+// UI DOM References
+const uiRound = document.getElementById('uiRound');
+const uiFloor = document.getElementById('uiFloor');
+const uiScore = document.getElementById('uiScore');
+const uiBank = document.getElementById('uiBank');
+const cleanupMsg = document.getElementById('cleanupModeMsg');
+const roundIntroMsg = document.getElementById('roundIntroMsg');
+const overlay = document.getElementById('overlay');
+const pauseMsg = document.getElementById('pauseMsg');
+const gameOverMsg = document.getElementById('gameOverMsg');
+const hsDisplay = document.getElementById('hsDisplay');
+
+// ============================================================================
+// 3. THREE.JS ISOMETRIC ENGINE & GRITTY PROCEDURAL TEXTURES
+// ============================================================================
+let scene, camera, fpvCamera, renderer;
+let isFirstPerson = false;
+let sharedTextures = {};
+let waterTex1, waterMesh, conveyorRollers = [];
+let skidCanvas, skidCtx, skidTexture;
+let yardTrains = [];
+
+// Isometric Camera Orbit/Zoom Controls
+// camYaw = 0.743 places the horizontal railroad track at a 30-degree angle to the bottom of the screen
+const DEFAULT_YAW = 0.743;
+const DEFAULT_PITCH = 0.68;
+let camYaw = DEFAULT_YAW;
+let camPitch = DEFAULT_PITCH;
+let camZoom = 0.96;
+let targetCamZoom = 0.96;
+let userAdjustedCam = false;
+let isDraggingCam = false;
+let prevMouseX = 0, prevMouseY = 0;
+const CAM_TARGET = new THREE.Vector3(560, 12, 430);
+const TARGET_CAM_TARGET = new THREE.Vector3(560, 12, 430);
+
+function createGrittyTextures() {
+    // 1a. Darker Seamless Concrete Tile Texture (NO oil patch ovals)
+    const fc = document.createElement('canvas');
+    fc.width = 256; fc.height = 256;
+    const fctx = fc.getContext('2d');
+    fctx.fillStyle = '#5b554c';
+    fctx.fillRect(0, 0, 256, 256);
+
+    // Gritty concrete aggregate noise
+    for (let i = 0; i < 7200; i++) {
+        const r = Math.random();
+        if (r < 0.40) fctx.fillStyle = 'rgba(20, 16, 12, 0.22)';
+        else if (r < 0.75) fctx.fillStyle = 'rgba(0, 0, 0, 0.20)';
+        else fctx.fillStyle = 'rgba(220, 210, 195, 0.08)';
+        fctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+
+    // Panel expansion joint lines on perimeter (tiles continuously across entire floor)
+    fctx.strokeStyle = 'rgba(0, 0, 0, 0.52)';
+    fctx.lineWidth = 3;
+    fctx.strokeRect(1.5, 1.5, 253, 253);
+
+    fctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+    fctx.lineWidth = 2;
+    fctx.strokeRect(4, 4, 248, 248);
+
+    const floorTex = new THREE.CanvasTexture(fc);
+    floorTex.wrapS = THREE.RepeatWrapping;
+    floorTex.wrapT = THREE.RepeatWrapping;
+    floorTex.anisotropy = 4;
+
+    // 1b. Transparent Dock Markings Decal Texture (saturated yellow lines, NO oil ovals, clipped strictly to land)
+    const mcDecal = document.createElement('canvas');
+    mcDecal.width = 2048; mcDecal.height = 1024;
+    const dctx = mcDecal.getContext('2d');
+    const decalMinX = -1800;
+    const decalMaxX = 3800;
+    const decalMinZ = -240;
+    const decalMaxZ = 1860;
+    const decalW = decalMaxX - decalMinX;
+    const decalD = decalMaxZ - decalMinZ;
+    const toDecalX = (wx) => ((wx - decalMinX) / decalW) * mcDecal.width;
+    const toDecalZ = (wz) => ((wz - decalMinZ) / decalD) * mcDecal.height;
+
+    dctx.save();
+    dctx.beginPath();
+    dctx.moveTo(toDecalX(decalMinX), toDecalZ(decalMinZ));
+    dctx.lineTo(toDecalX(WATER_START_X), toDecalZ(decalMinZ));
+    dctx.lineTo(toDecalX(WATER_START_X), toDecalZ(WATER_BOTTOM));
+    dctx.lineTo(toDecalX(decalMaxX), toDecalZ(WATER_BOTTOM));
+    dctx.lineTo(toDecalX(decalMaxX), toDecalZ(decalMaxZ));
+    dctx.lineTo(toDecalX(decalMinX), toDecalZ(decalMaxZ));
+    dctx.closePath();
+    dctx.clip();
+
+    // Saturated Yellow Safety Lines & Turning Arcs
+    dctx.strokeStyle = 'rgba(255, 210, 0, 0.78)';
+    dctx.fillStyle = 'rgba(255, 210, 0, 0.78)';
+    dctx.lineWidth = 3.5;
+    dctx.setLineDash([12, 12]);
+    dctx.beginPath();
+    dctx.ellipse(toDecalX(350), toDecalZ(520), (180 / decalW) * mcDecal.width, (180 / decalD) * mcDecal.height, 0, Math.PI * 0.8, Math.PI * 1.8);
+    dctx.stroke();
+    dctx.beginPath();
+    dctx.ellipse(toDecalX(800), toDecalZ(520), (220 / decalW) * mcDecal.width, (220 / decalD) * mcDecal.height, 0, Math.PI, Math.PI * 2.2);
+    dctx.stroke();
+    dctx.setLineDash([]);
+
+    // Truck Spawn Zone Box
+    dctx.strokeRect(
+        toDecalX(400),
+        toDecalZ(310),
+        (200 / decalW) * mcDecal.width,
+        (200 / decalD) * mcDecal.height
+    );
+
+    // Semi Loading Bays aligned to Semi lanes
+    for (let i = SEMI_LANE_HIGH - 60; i <= SEMI_LANE_LOW + 60; i += 120) {
+        dctx.beginPath();
+        dctx.moveTo(toDecalX(-220), toDecalZ(i));
+        dctx.lineTo(toDecalX(230), toDecalZ(i));
+        dctx.stroke();
+    }
+
+    // Loading Zone Stencil
+    dctx.save();
+    dctx.translate(toDecalX(WATER_START_X - 42), toDecalZ(WATER_BOTTOM / 2));
+    dctx.rotate(-Math.PI / 2);
+    dctx.font = "bold 24px 'Impact', sans-serif";
+    dctx.textAlign = "center";
+    dctx.fillText("LOADING ZONE", 0, 0);
+    dctx.restore();
+
+    dctx.restore();
+
+    const dockMarkingsTex = new THREE.CanvasTexture(mcDecal);
+    dockMarkingsTex.anisotropy = 4;
+    dockMarkingsTex.userData = { decalMinX, decalMaxX, decalMinZ, decalMaxZ };
+
+    // 2. Dynamic Tire Skid Overlay Canvas
+    skidCanvas = document.createElement('canvas');
+    skidCanvas.width = 1024; skidCanvas.height = 512;
+    skidCtx = skidCanvas.getContext('2d');
+    skidTexture = new THREE.CanvasTexture(skidCanvas);
+
+    // 3. Hazard Stripe Texture
+    const hc = document.createElement('canvas');
+    hc.width = 64; hc.height = 64;
+    const hctx = hc.getContext('2d');
+    hctx.fillStyle = '#e5b800';
+    hctx.fillRect(0, 0, 64, 64);
+    hctx.fillStyle = '#1b1b1b';
+    hctx.beginPath(); hctx.moveTo(0, 0); hctx.lineTo(32, 0); hctx.lineTo(0, 32); hctx.fill();
+    hctx.beginPath(); hctx.moveTo(32, 64); hctx.lineTo(64, 32); hctx.lineTo(64, 64); hctx.fill();
+    hctx.beginPath(); hctx.moveTo(0, 64); hctx.lineTo(64, 0); hctx.lineTo(64, 32); hctx.lineTo(32, 64); hctx.fill();
+    for (let i = 0; i < 120; i++) {
+        hctx.fillStyle = 'rgba(0,0,0,0.28)';
+        hctx.fillRect(Math.random() * 64, Math.random() * 64, 2, 2);
+    }
+    const hazardTex = new THREE.CanvasTexture(hc);
+    hazardTex.wrapS = THREE.RepeatWrapping;
+    hazardTex.wrapT = THREE.RepeatWrapping;
+    hazardTex.repeat.set(26, 1);
+
+    // 4. Gritty Kraft Paper Cylinder Texture (for 3D Paper Roll Side Wall)
+    const pc = document.createElement('canvas');
+    pc.width = 256; pc.height = 256;
+    const pctx = pc.getContext('2d');
+    pctx.fillStyle = '#e6d8be';
+    pctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 2) {
+        pctx.fillStyle = (y % 16 === 0) ? 'rgba(90,70,45,0.25)' : 'rgba(120,100,75,0.06)';
+        pctx.fillRect(0, y, 256, 1);
+    }
+    for (let i = 0; i < 3500; i++) {
+        pctx.fillStyle = Math.random() > 0.5 ? 'rgba(80,60,40,0.12)' : 'rgba(255,255,255,0.18)';
+        pctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 1);
+    }
+    pctx.fillStyle = 'rgba(60, 45, 30, 0.14)';
+    pctx.fillRect(0, 30, 256, 18);
+    pctx.fillRect(0, 200, 256, 22);
+    const paperBodyTex = new THREE.CanvasTexture(pc);
+
+    // 5. Metallic Grime Texture (for Hull, Truck, Structures)
+    const mc = document.createElement('canvas');
+    mc.width = 256; mc.height = 256;
+    const mctx = mc.getContext('2d');
+    mctx.fillStyle = '#ffffff';
+    mctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4500; i++) {
+        const v = Math.random();
+        mctx.fillStyle = v > 0.45 ? 'rgba(0,0,0,0.16)' : 'rgba(90,65,40,0.12)';
+        mctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    mctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    mctx.lineWidth = 1;
+    for (let i = 0; i < 60; i++) {
+        const sx = Math.random() * 256, sy = Math.random() * 256;
+        mctx.beginPath(); mctx.moveTo(sx, sy); mctx.lineTo(sx + (Math.random() - 0.5) * 35, sy + (Math.random() - 0.5) * 35); mctx.stroke();
+    }
+    const grimeTex = new THREE.CanvasTexture(mc);
+    grimeTex.wrapS = THREE.RepeatWrapping;
+    grimeTex.wrapT = THREE.RepeatWrapping;
+
+    // 5b. Dedicated Weathered Dirt Texture for Semi & Train Flatbed Decks
+    const ddc = document.createElement('canvas');
+    ddc.width = 256; ddc.height = 256;
+    const ddctx = ddc.getContext('2d');
+    ddctx.fillStyle = '#efefef';
+    ddctx.fillRect(0, 0, 256, 256);
+    // Plank/steel deck seam lines
+    ddctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    for (let y = 0; y < 256; y += 16) ddctx.fillRect(0, y, 256, 2);
+    // Heavy cargo dust, scuffing & rust specks
+    for (let i = 0; i < 6200; i++) {
+        const v = Math.random();
+        if (v < 0.45) ddctx.fillStyle = 'rgba(28, 22, 16, 0.24)';
+        else if (v < 0.78) ddctx.fillStyle = 'rgba(75, 52, 32, 0.18)';
+        else ddctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ddctx.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 2, 2);
+    }
+    ddctx.strokeStyle = 'rgba(20, 15, 10, 0.28)';
+    ddctx.lineWidth = 2;
+    for (let i = 0; i < 45; i++) {
+        const sx = Math.random() * 256, sy = Math.random() * 256;
+        ddctx.beginPath(); ddctx.moveTo(sx, sy); ddctx.lineTo(sx + 18 + Math.random() * 35, sy + (Math.random() - 0.5) * 8); ddctx.stroke();
+    }
+    const deckDirtTex = new THREE.CanvasTexture(ddc);
+    deckDirtTex.wrapS = THREE.RepeatWrapping;
+    deckDirtTex.wrapT = THREE.RepeatWrapping;
+
+    // 5c. Weathered Steel & Dirt Texture for Ship Top Deck
+    const sdc = document.createElement('canvas');
+    sdc.width = 256; sdc.height = 256;
+    const sdctx = sdc.getContext('2d');
+    sdctx.fillStyle = '#aeb7bf';
+    sdctx.fillRect(0, 0, 256, 256);
+    // Steel deck plate grid seams
+    sdctx.strokeStyle = 'rgba(20, 25, 30, 0.30)';
+    sdctx.lineWidth = 2;
+    for (let x = 0; x < 256; x += 64) { sdctx.beginPath(); sdctx.moveTo(x, 0); sdctx.lineTo(x, 256); sdctx.stroke(); }
+    for (let y = 0; y < 256; y += 64) { sdctx.beginPath(); sdctx.moveTo(0, y); sdctx.lineTo(256, y); sdctx.stroke(); }
+    // Salt, rust & gritty maritime dirt
+    for (let i = 0; i < 6500; i++) {
+        const v = Math.random();
+        if (v < 0.38) sdctx.fillStyle = 'rgba(35, 30, 25, 0.20)';
+        else if (v < 0.68) sdctx.fillStyle = 'rgba(105, 58, 28, 0.16)';
+        else sdctx.fillStyle = 'rgba(235, 240, 245, 0.12)';
+        sdctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    const shipDeckTex = new THREE.CanvasTexture(sdc);
+    shipDeckTex.wrapS = THREE.RepeatWrapping;
+    shipDeckTex.wrapT = THREE.RepeatWrapping;
+    shipDeckTex.repeat.set(2, 5);
+
+    // 6. Oceanic / Murky Harbor Water Texture
+    const wc = document.createElement('canvas');
+    wc.width = 512; wc.height = 512;
+    const wctx = wc.getContext('2d');
+    wctx.fillStyle = '#0d6f78';
+    wctx.fillRect(0, 0, 512, 512);
+    wctx.strokeStyle = 'rgba(210, 250, 255, 0.22)';
+    wctx.lineWidth = 1.4;
+    for (let i = 0; i < 3200; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512;
+        const r = 2 + Math.random() * 14;
+        const a1 = Math.random() * Math.PI * 2;
+        wctx.beginPath();
+        wctx.arc(x, y, r, a1, a1 + 0.6 + Math.random() * 1.4);
+        wctx.stroke();
+    }
+    waterTex1 = new THREE.CanvasTexture(wc);
+    waterTex1.wrapS = THREE.RepeatWrapping;
+    waterTex1.wrapT = THREE.RepeatWrapping;
+    waterTex1.repeat.set(3, 4);
+
+    // 7. Animated Conveyor Belt Texture
+    const bc = document.createElement('canvas');
+    bc.width = 256; bc.height = 128;
+    const bctx = bc.getContext('2d');
+    bctx.fillStyle = '#1b1d1f';
+    bctx.fillRect(0, 0, 256, 128);
+    for (let i = 0; i < 1800; i++) {
+        bctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.35)';
+        bctx.fillRect(Math.random() * 256, Math.random() * 128, 2, 2);
+    }
+    for (let x = 0; x < 256; x += 32) {
+        bctx.fillStyle = '#383d42';
+        bctx.fillRect(x, 6, 8, 116);
+        bctx.fillStyle = '#565d63';
+        bctx.fillRect(x, 6, 2, 116);
+        bctx.strokeStyle = 'rgba(230, 185, 45, 0.45)';
+        bctx.lineWidth = 3;
+        bctx.beginPath();
+        bctx.moveTo(x + 12, 34);
+        bctx.lineTo(x + 24, 64);
+        bctx.lineTo(x + 12, 94);
+        bctx.stroke();
+    }
+    const beltTex = new THREE.CanvasTexture(bc);
+    beltTex.wrapS = THREE.RepeatWrapping;
+    beltTex.wrapT = THREE.RepeatWrapping;
+    beltTex.repeat.set(16, 1);
+
+    // 8. Light Neutral Grey Corrugated Metal Wall Texture
+    const cc = document.createElement('canvas');
+    cc.width = 256; cc.height = 256;
+    const cctx = cc.getContext('2d');
+    cctx.fillStyle = '#b4b9be';
+    cctx.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 16) {
+        const grad = cctx.createLinearGradient(x, 0, x + 16, 0);
+        grad.addColorStop(0, 'rgba(35, 38, 42, 0.34)');
+        grad.addColorStop(0.25, 'rgba(255, 255, 255, 0.28)');
+        grad.addColorStop(0.55, 'rgba(175, 180, 186, 0.08)');
+        grad.addColorStop(0.85, 'rgba(25, 28, 32, 0.38)');
+        grad.addColorStop(1, 'rgba(35, 38, 42, 0.34)');
+        cctx.fillStyle = grad;
+        cctx.fillRect(x, 0, 16, 256);
+    }
+    cctx.fillStyle = 'rgba(25, 28, 32, 0.35)';
+    cctx.fillRect(0, 126, 256, 4);
+    for (let x = 8; x < 256; x += 32) {
+        cctx.fillStyle = 'rgba(240, 245, 250, 0.5)';
+        cctx.fillRect(x, 121, 3, 3);
+        cctx.fillRect(x, 132, 3, 3);
+    }
+    for (let i = 0; i < 2800; i++) {
+        cctx.fillStyle = Math.random() > 0.5 ? 'rgba(35,30,25,0.08)' : 'rgba(255,255,255,0.08)';
+        cctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 3);
+    }
+    const corrugatedTex = new THREE.CanvasTexture(cc);
+    corrugatedTex.wrapS = THREE.RepeatWrapping;
+    corrugatedTex.wrapT = THREE.RepeatWrapping;
+    corrugatedTex.anisotropy = 4;
+
+    // 9. Flat Gravel-Asphalt Warehouse Roof Texture
+    const rc = document.createElement('canvas');
+    rc.width = 256; rc.height = 256;
+    const rctx = rc.getContext('2d');
+    rctx.fillStyle = '#2d2d2f';
+    rctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 8500; i++) {
+        const v = Math.random();
+        if (v < 0.45) rctx.fillStyle = 'rgba(12, 12, 14, 0.45)';
+        else if (v < 0.80) rctx.fillStyle = 'rgba(72, 70, 68, 0.35)';
+        else rctx.fillStyle = 'rgba(120, 118, 112, 0.22)';
+        rctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    // Tar roll seam lines
+    rctx.fillStyle = 'rgba(10, 10, 12, 0.55)';
+    for (let y = 0; y < 256; y += 64) rctx.fillRect(0, y, 256, 3);
+    const asphaltRoofTex = new THREE.CanvasTexture(rc);
+    asphaltRoofTex.wrapS = THREE.RepeatWrapping;
+    asphaltRoofTex.wrapT = THREE.RepeatWrapping;
+    asphaltRoofTex.anisotropy = 4;
+
+    return { floorTex, dockMarkingsTex, hazardTex, paperBodyTex, grimeTex, deckDirtTex, shipDeckTex, beltTex, corrugatedTex, asphaltRoofTex };
+}
+
+// Generates a gritty paper cylinder side texture with a thin horizontal color stripe along the bottom edge
+const rollSideCache = {};
+function getRollSideTexture(hexColor) {
+    if (rollSideCache[hexColor]) return rollSideCache[hexColor];
+    const pc = document.createElement('canvas');
+    pc.width = 256; pc.height = 256;
+    const pctx = pc.getContext('2d');
+
+    // Base kraft paper body
+    pctx.fillStyle = '#e6d8be';
+    pctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 2) {
+        pctx.fillStyle = (y % 16 === 0) ? 'rgba(90,70,45,0.25)' : 'rgba(120,100,75,0.06)';
+        pctx.fillRect(0, y, 256, 1);
+    }
+    for (let i = 0; i < 3500; i++) {
+        pctx.fillStyle = Math.random() > 0.5 ? 'rgba(80,60,40,0.12)' : 'rgba(255,255,255,0.18)';
+        pctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 1);
+    }
+    pctx.fillStyle = 'rgba(60, 45, 30, 0.14)';
+    pctx.fillRect(0, 30, 256, 18);
+    pctx.fillRect(0, 196, 256, 20);
+
+    // Thin horizontal color stripe around the bottom edge matching the roll end cap
+    const stripeH = 22;
+    const stripeY = 256 - stripeH;
+    pctx.fillStyle = hexColor;
+    pctx.fillRect(0, stripeY, 256, stripeH);
+    pctx.fillStyle = 'rgba(15, 12, 10, 0.65)';
+    pctx.fillRect(0, stripeY - 2, 256, 2);
+
+    const tex = new THREE.CanvasTexture(pc);
+    rollSideCache[hexColor] = tex;
+    return tex;
+}
+
+// Generates a circular top/bottom cap texture for a paper roll with vivid saturated color circle
+const rollCapCache = {};
+function getRollCapTexture(hexColor) {
+    if (rollCapCache[hexColor]) return rollCapCache[hexColor];
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const cx = 128, cy = 128;
+
+    // 1. Paper Roll Outer Ring (Cream/Kraft)
+    ctx.fillStyle = '#ece0c8';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 126, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(95, 75, 50, 0.34)';
+    ctx.lineWidth = 2;
+    for (let r = 82; r <= 122; r += 7) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+    }
+
+    for (let i = 0; i < 800; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 80 + Math.random() * 44;
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(60,45,30,0.14)' : 'rgba(255,255,255,0.20)';
+        ctx.fillRect(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad, 2, 2);
+    }
+
+    // 2. Large, Vivid Color-Coded Circle on Roll End
+    ctx.fillStyle = hexColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 78, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // 3. Central Cardboard Core Hole
+    ctx.fillStyle = '#3d2412';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#180d05';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(c);
+    rollCapCache[hexColor] = tex;
+    return tex;
+}
+
+function initThree() {
+    const canvasEl = document.getElementById('threeCanvas');
+    renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color('#12100e');
+    scene.fog = new THREE.FogExp2('#12100e', 0.00018);
+
+    // Orthographic Isometric Camera
+    const aspect = window.innerWidth / window.innerHeight;
+    const frustumSize = 980;
+    camera = new THREE.OrthographicCamera(
+        (-frustumSize * aspect) / 2,
+        (frustumSize * aspect) / 2,
+        frustumSize / 2,
+        -frustumSize / 2,
+        1,
+        5500
+    );
+    updateCameraTransform();
+
+    // First-Person Cab Perspective Camera (mounted just in front of the truck windscreen)
+    fpvCamera = new THREE.PerspectiveCamera(68, aspect, 1, 5500);
+
+    // Industrial Lighting Setup (main directional light shifted to the left of the camera)
+    const hemiLight = new THREE.HemisphereLight('#fff2dc', '#3d352e', 0.72);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#fff1d6', 1.25);
+    dirLight.position.set(720, 1120, 1520);
+    dirLight.target.position.set(620, 0, 400);
+    scene.add(dirLight.target);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 150;
+    dirLight.shadow.camera.far = 3800;
+    const d = 1650;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    dirLight.shadow.bias = -0.0004;
+    scene.add(dirLight);
+
+    const harborFill = new THREE.DirectionalLight('#7cc6d4', 0.30);
+    harborFill.position.set(1500, 350, 260);
+    scene.add(harborFill);
+
+    sharedTextures = createGrittyTextures();
+    buildEnvironment();
+    setupCameraControls(canvasEl);
+    frameCameraForRound(1, true);
+}
+
+// Dynamically frames the isometric camera so the conveyor opening (x=20, z=115) AND
+// every required transport mode for the active round are fully visible.
+function frameCameraForRound(roundNum, instant = false) {
+    let rType = roundNum;
+    if (roundNum >= 10 && (roundNum - 9) % 9 !== 0) rType = 1 + ((roundNum - 1) % 8);
+    if (roundNum === 9 || (roundNum > 9 && (roundNum - 9) % 9 === 0)) rType = 9;
+
+    const needsTrain = [1, 2, 6, 8, 9].includes(rType);
+    const needsSemis = [3, 5, 8, 9].includes(rType);
+    const needsShip  = [4, 5, 7, 8, 9].includes(rType);
+
+    // Always include the conveyor wall opening (x=20, z=115) and buffer matrix (x=805..1005, z=60..260)
+    const pts = [
+        new THREE.Vector3(-10, 40, 80),
+        new THREE.Vector3(40, 40, 150),
+        new THREE.Vector3(960, 20, 250)
+    ];
+
+    if (needsTrain) {
+        pts.push(new THREE.Vector3(160, 35, TRACK_Y + 45));
+        pts.push(new THREE.Vector3(1020, 35, TRACK_Y + 45));
+    }
+    if (needsSemis) {
+        pts.push(new THREE.Vector3(-60, 35, SEMI_LANE_HIGH - 20));
+        pts.push(new THREE.Vector3(-60, 35, SEMI_LANE_LOW + 35));
+        pts.push(new THREE.Vector3(260, 35, SEMI_LANE_LOW + 35));
+    }
+    if (needsShip) {
+        const shipMaxX = WATER_START_X + 74 + 175;
+        const shipMaxZ = 55 + (WATER_BOTTOM - 20) * 0.78 + 30;
+        pts.push(new THREE.Vector3(shipMaxX, 15, 55));
+        pts.push(new THREE.Vector3(shipMaxX, 15, shipMaxZ));
+        pts.push(new THREE.Vector3(WATER_START_X + 50, -35, shipMaxZ));
+    }
+
+    // Reset default isometric orientation when framing a new round
+    camYaw = DEFAULT_YAW;
+    camPitch = DEFAULT_PITCH;
+    userAdjustedCam = false;
+
+    // Project bounding points onto camera right & up axes to find exact center & zoom
+    const dist = 1350;
+    const forward = new THREE.Vector3(
+        -Math.sin(camYaw) * Math.cos(camPitch),
+        -Math.sin(camPitch),
+        -Math.cos(camYaw) * Math.cos(camPitch)
+    ).normalize();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(forward, worldUp).normalize();
+    const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+
+    let minR = Infinity, maxR = -Infinity;
+    let minU = Infinity, maxU = -Infinity;
+    let avgX = 0, avgZ = 0;
+
+    pts.forEach(p => {
+        const r = p.dot(right);
+        const u = p.dot(up);
+        if (r < minR) minR = r;
+        if (r > maxR) maxR = r;
+        if (u < minU) minU = u;
+        if (u > maxU) maxU = u;
+        avgX += p.x;
+        avgZ += p.z;
+    });
+
+    const midR = (minR + maxR) * 0.5;
+    const midU = (minU + maxU) * 0.5;
+    const spanR = (maxR - minR) + 170;
+    const spanU = (maxU - minU) + 170;
+
+    // Solve for target point on the Y = 12 plane whose projection matches (midR, midU)
+    const refPoint = new THREE.Vector3(avgX / pts.length, 12, avgZ / pts.length);
+    const curR = refPoint.dot(right);
+    const curU = refPoint.dot(up);
+    const shift = new THREE.Vector3()
+        .addScaledVector(right, midR - curR)
+        .addScaledVector(up, midU - curU);
+
+    // Project shift onto horizontal ground plane (Y = 12) along camera view ray
+    if (Math.abs(forward.y) > 0.001) {
+        const t = -shift.y / forward.y;
+        shift.addScaledVector(forward, t);
+    }
+    TARGET_CAM_TARGET.copy(refPoint).add(shift);
+    TARGET_CAM_TARGET.y = 12;
+
+    const aspect = window.innerWidth / window.innerHeight;
+    const requiredFrustumH = Math.max(spanU, spanR / Math.max(aspect, 0.55));
+    const baseFrustum = Math.max(920, 1680 / Math.max(aspect, 0.65));
+    targetCamZoom = Math.max(0.62, Math.min(1.38, baseFrustum / requiredFrustumH));
+
+    if (instant) {
+        CAM_TARGET.copy(TARGET_CAM_TARGET);
+        camZoom = targetCamZoom;
+        updateCameraTransform();
+    }
+}
+
+function updateCameraTransform() {
+    if (!camera) return;
+    const aspect = window.innerWidth / window.innerHeight;
+    const requiredWorldWidth = 1680;
+    const baseFrustum = Math.max(920, requiredWorldWidth / Math.max(aspect, 0.65));
+    const frustumSize = baseFrustum / camZoom;
+    camera.left = (-frustumSize * aspect) / 2;
+    camera.right = (frustumSize * aspect) / 2;
+    camera.top = frustumSize / 2;
+    camera.bottom = -frustumSize / 2;
+    camera.updateProjectionMatrix();
+
+    const dist = 1350;
+    const cx = CAM_TARGET.x + Math.sin(camYaw) * Math.cos(camPitch) * dist;
+    const cy = CAM_TARGET.y + Math.sin(camPitch) * dist;
+    const cz = CAM_TARGET.z + Math.cos(camYaw) * Math.cos(camPitch) * dist;
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(CAM_TARGET);
+}
+
+function setupCameraControls(el) {
+    el.addEventListener('mousedown', e => {
+        if (isFirstPerson) return;
+        isDraggingCam = true;
+        userAdjustedCam = true;
+        prevMouseX = e.clientX;
+        prevMouseY = e.clientY;
+    });
+    window.addEventListener('mousemove', e => {
+        if (!isDraggingCam || isFirstPerson) return;
+        const dx = e.clientX - prevMouseX;
+        const dy = e.clientY - prevMouseY;
+        prevMouseX = e.clientX;
+        prevMouseY = e.clientY;
+        camYaw -= dx * 0.0045;
+        camPitch = Math.max(0.28, Math.min(1.25, camPitch + dy * 0.0045));
+        updateCameraTransform();
+    });
+    window.addEventListener('mouseup', () => { isDraggingCam = false; });
+    el.addEventListener('wheel', e => {
+        if (isFirstPerson) return;
+        e.preventDefault();
+        userAdjustedCam = true;
+        camZoom = Math.max(0.55, Math.min(1.85, camZoom - e.deltaY * 0.0008));
+        targetCamZoom = camZoom;
+        updateCameraTransform();
+    }, { passive: false });
+}
+
+function setCameraMode(fpv) {
+    isFirstPerson = Boolean(fpv);
+    const btn = document.getElementById('camToggleBtn');
+    const hint = document.getElementById('cameraHint');
+    if (btn) {
+        btn.innerText = isFirstPerson ? 'CAM: CAB [V]' : 'CAM: ISO [V]';
+        btn.classList.toggle('active-fpv', isFirstPerson);
+    }
+    if (hint) {
+        hint.innerHTML = isFirstPerson
+            ? 'FIRST-PERSON CAB VIEW &nbsp;|&nbsp; V: SWITCH TO ISOMETRIC &nbsp;|&nbsp; SPACE: CLAMP / DROP'
+            : 'V: CAB / ISO VIEW &nbsp;|&nbsp; DRAG MOUSE: ORBIT ISO VIEW &nbsp;|&nbsp; SCROLL: ZOOM &nbsp;|&nbsp; C: RESET CAMERA';
+    }
+    if (isFirstPerson) {
+        isDraggingCam = false;
+        updateFirstPersonCamera();
+    }
+    if (truck) truck.syncMesh();
+    rolls.forEach(r => r.syncMesh());
+}
+
+function updateFirstPersonCamera() {
+    if (!fpvCamera || !truck) return;
+    // Truck local +X is forward: world forward = (cos(angle), 0, sin(angle))
+    // Windscreen sits at local x = 12.2, so place camera just in front at local x = 14.5, eye height y = 34.0
+    const fwdX = Math.cos(truck.angle);
+    const fwdZ = Math.sin(truck.angle);
+    const camX = truck.x + fwdX * 14.5;
+    const camY = 34.0;
+    const camZ = truck.y + fwdZ * 14.5;
+
+    fpvCamera.position.set(camX, camY, camZ);
+    // Look ahead past the mast and clamps toward the dock floor / targets
+    fpvCamera.lookAt(
+        truck.x + fwdX * 190,
+        18.0,
+        truck.y + fwdZ * 190
+    );
+}
+
+// Helper to build a corrugated warehouse wall segment with equally spaced saturated yellow W-section steel I-beam columns
+function createCorrugatedWallSegment(length, height, x1, z1, x2, z2, options = {}) {
+    const group = new THREE.Group();
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const segLen = Math.hypot(dx, dz);
+    const angle = Math.atan2(dz, dx);
+
+    const wallTex = sharedTextures.corrugatedTex.clone();
+    wallTex.needsUpdate = true;
+    wallTex.wrapS = THREE.RepeatWrapping;
+    wallTex.wrapT = THREE.RepeatWrapping;
+    wallTex.repeat.set(Math.max(1, segLen / 90), height / 90);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+        map: wallTex,
+        color: '#c8cdd2',
+        roughness: 0.72,
+        metalness: 0.28
+    });
+
+    const columnMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.grimeTex,
+        color: '#ffcc00',
+        roughness: 0.45,
+        metalness: 0.35
+    });
+
+    const wallThick = 8;
+    const portalWidth = options.portalWidth || 0;
+    const portalHeight = options.portalHeight || 0;
+
+    if (portalWidth > 0 && portalHeight > 0) {
+        const sideLen = (segLen - portalWidth) / 2;
+        if (sideLen > 2) {
+            const leftPanel = new THREE.Mesh(new THREE.BoxGeometry(sideLen, height, wallThick), wallMat);
+            leftPanel.position.set(-segLen / 2 + sideLen / 2, height / 2, 0);
+            leftPanel.castShadow = true;
+            leftPanel.receiveShadow = true;
+            group.add(leftPanel);
+
+            const rightPanel = new THREE.Mesh(new THREE.BoxGeometry(sideLen, height, wallThick), wallMat);
+            rightPanel.position.set(segLen / 2 - sideLen / 2, height / 2, 0);
+            rightPanel.castShadow = true;
+            rightPanel.receiveShadow = true;
+            group.add(rightPanel);
+        }
+
+        const headerHeight = height - portalHeight;
+        if (headerHeight > 2) {
+            const headerPanel = new THREE.Mesh(new THREE.BoxGeometry(portalWidth, headerHeight, wallThick), wallMat);
+            headerPanel.position.set(0, portalHeight + headerHeight / 2, 0);
+            headerPanel.castShadow = true;
+            headerPanel.receiveShadow = true;
+            group.add(headerPanel);
+        }
+
+        // Yellow steel framing placed cleanly outside the wider & taller conveyor opening
+        const jambL = new THREE.Mesh(new THREE.BoxGeometry(6, portalHeight, 16), columnMat);
+        jambL.position.set(-portalWidth / 2 - 3, portalHeight / 2, 0);
+        jambL.castShadow = true;
+        group.add(jambL);
+
+        const jambR = new THREE.Mesh(new THREE.BoxGeometry(6, portalHeight, 16), columnMat);
+        jambR.position.set(portalWidth / 2 + 3, portalHeight / 2, 0);
+        jambR.castShadow = true;
+        group.add(jambR);
+
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(portalWidth + 16, 7, 18), columnMat);
+        lintel.position.set(0, portalHeight + 3.5, 0);
+        lintel.castShadow = true;
+        group.add(lintel);
+    } else {
+        const panel = new THREE.Mesh(new THREE.BoxGeometry(segLen, height, wallThick), wallMat);
+        panel.position.set(0, height / 2, 0);
+        panel.castShadow = true;
+        panel.receiveShadow = true;
+        group.add(panel);
+    }
+
+    const spacing = 140;
+    const numBays = Math.max(1, Math.round(segLen / spacing));
+    const step = segLen / numBays;
+
+    for (let i = 0; i <= numBays; i++) {
+        const lx = -segLen / 2 + i * step;
+        if (portalWidth > 0 && Math.abs(lx) < portalWidth / 2 + 6) continue;
+
+        const wColumn = new THREE.Group();
+        wColumn.position.set(lx, height / 2, 0);
+
+        const flangeDepth = 16;
+        const flangeWidth = 11;
+        const flangeThick = 2.4;
+        const webThick = 2.4;
+
+        const frontFlange = new THREE.Mesh(new THREE.BoxGeometry(flangeWidth, height, flangeThick), columnMat);
+        frontFlange.position.set(0, 0, flangeDepth / 2);
+        frontFlange.castShadow = true;
+        wColumn.add(frontFlange);
+
+        const backFlange = new THREE.Mesh(new THREE.BoxGeometry(flangeWidth, height, flangeThick), columnMat);
+        backFlange.position.set(0, 0, -flangeDepth / 2);
+        backFlange.castShadow = true;
+        wColumn.add(backFlange);
+
+        const web = new THREE.Mesh(new THREE.BoxGeometry(webThick, height, flangeDepth), columnMat);
+        web.castShadow = true;
+        wColumn.add(web);
+
+        const basePlate = new THREE.Mesh(new THREE.BoxGeometry(16, 2.5, 22), columnMat);
+        basePlate.position.set(0, -height / 2 + 1.25, 0);
+        wColumn.add(basePlate);
+
+        group.add(wColumn);
+    }
+
+    group.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+    group.rotation.y = -angle;
+    return group;
+}
+
+// Flat gravel-asphalt warehouse roof over the enclosed building to the top right & left feed bay
+function buildWarehouseRoof(wallH, convLeftWallX, backWallZ, feedBayZ) {
+    const roofGroup = new THREE.Group();
+
+    const roofShape = new THREE.Shape();
+    const roofMinX = -880;
+    const roofMinZ = -720;
+    roofShape.moveTo(roofMinX, roofMinZ);
+    roofShape.lineTo(WATER_START_X, roofMinZ);
+    roofShape.lineTo(WATER_START_X, backWallZ);
+    roofShape.lineTo(convLeftWallX, backWallZ);
+    roofShape.lineTo(convLeftWallX, feedBayZ);
+    roofShape.lineTo(roofMinX, feedBayZ);
+    roofShape.closePath();
+
+    const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
+        steps: 1,
+        depth: 8,
+        bevelEnabled: false
+    });
+    roofGeo.rotateX(Math.PI / 2);
+
+    const posAttr = roofGeo.attributes.position;
+    const uvAttr = roofGeo.attributes.uv;
+    for (let i = 0; i < posAttr.count; i++) {
+        uvAttr.setXY(i, posAttr.getX(i) / 160, posAttr.getZ(i) / 160);
+    }
+    uvAttr.needsUpdate = true;
+
+    const roofMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.asphaltRoofTex,
+        roughness: 0.96,
+        metalness: 0.04
+    });
+    const roofMesh = new THREE.Mesh(roofGeo, roofMat);
+    roofMesh.position.set(0, wallH + 6, 0);
+    roofMesh.receiveShadow = true;
+    roofMesh.castShadow = true;
+    roofGroup.add(roofMesh);
+
+    // Metal Parapet Coping along exposed roof edges
+    const copingMat = new THREE.MeshStandardMaterial({ color: '#6b7278', roughness: 0.55, metalness: 0.5 });
+    const addCoping = (x1, z1, x2, z2) => {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        const ang = Math.atan2(z2 - z1, x2 - x1);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(len + 10, 10, 12), copingMat);
+        bar.position.set((x1 + x2) / 2, wallH + 8, (z1 + z2) / 2);
+        bar.rotation.y = -ang;
+        bar.castShadow = true;
+        roofGroup.add(bar);
+    };
+    addCoping(convLeftWallX, backWallZ, WATER_START_X, backWallZ);
+    addCoping(WATER_START_X, roofMinZ, WATER_START_X, backWallZ);
+    addCoping(convLeftWallX, backWallZ, convLeftWallX, feedBayZ);
+    addCoping(roofMinX, feedBayZ, convLeftWallX, feedBayZ);
+
+    // Industrial Rooftop HVAC Units & Exhaust Vents
+    const hvacMat = new THREE.MeshStandardMaterial({ map: sharedTextures.grimeTex, color: '#8a9299', roughness: 0.6, metalness: 0.45 });
+    const darkVent = new THREE.MeshStandardMaterial({ color: '#222528', roughness: 0.7, metalness: 0.6 });
+    const hvacSpots = [
+        [240, -140, 68, 26, 48],
+        [520, -160, 82, 30, 56],
+        [810, -130, 64, 24, 46],
+        [-220, -40, 72, 26, 50],
+        [-520, 40, 66, 24, 48]
+    ];
+    hvacSpots.forEach(([hx, hz, hw, hh, hd]) => {
+        const unit = new THREE.Mesh(new THREE.BoxGeometry(hw, hh, hd), hvacMat);
+        unit.position.set(hx, wallH + 6 + hh / 2, hz);
+        unit.castShadow = true;
+        unit.receiveShadow = true;
+        roofGroup.add(unit);
+
+        const fan = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 3, 14), darkVent);
+        fan.position.set(hx - hw * 0.18, wallH + 6 + hh + 1.5, hz);
+        roofGroup.add(fan);
+    });
+
+    scene.add(roofGroup);
+}
+
+function buildEnvironment() {
+    // 1. Single Unified Continuous Concrete Floor Geometry
+    const tileWorldSize = 150;
+    const minX = -1800;
+    const maxX = 3800;
+    const minZ = -240;
+    const maxZ = 1860;
+
+    const floorShape = new THREE.Shape();
+    floorShape.moveTo(minX, minZ);
+    floorShape.lineTo(WATER_START_X, minZ);
+    floorShape.lineTo(WATER_START_X, WATER_BOTTOM);
+    floorShape.lineTo(maxX, WATER_BOTTOM);
+    floorShape.lineTo(maxX, maxZ);
+    floorShape.lineTo(minX, maxZ);
+    floorShape.closePath();
+
+    const floorGeo = new THREE.ExtrudeGeometry(floorShape, {
+        steps: 1,
+        depth: 120,
+        bevelEnabled: false
+    });
+    floorGeo.rotateX(Math.PI / 2);
+
+    const posAttr = floorGeo.attributes.position;
+    const uvAttr = floorGeo.attributes.uv;
+    for (let i = 0; i < posAttr.count; i++) {
+        const wx = posAttr.getX(i);
+        const wz = posAttr.getZ(i);
+        uvAttr.setXY(i, wx / tileWorldSize, wz / tileWorldSize);
+    }
+    uvAttr.needsUpdate = true;
+
+    const floorMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.floorTex,
+        roughness: 0.92,
+        metalness: 0.05
+    });
+    const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+    floorMesh.position.set(0, 0, 0);
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    // Dock Yellow Markings Overlay Plane
+    const dBounds = sharedTextures.dockMarkingsTex.userData;
+    const dW = dBounds.decalMaxX - dBounds.decalMinX;
+    const dD = dBounds.decalMaxZ - dBounds.decalMinZ;
+    const markingsGeo = new THREE.PlaneGeometry(dW, dD);
+    const markingsMat = new THREE.MeshBasicMaterial({
+        map: sharedTextures.dockMarkingsTex,
+        transparent: true,
+        depthWrite: false
+    });
+    const markingsPlane = new THREE.Mesh(markingsGeo, markingsMat);
+    markingsPlane.rotation.x = -Math.PI / 2;
+    markingsPlane.position.set((dBounds.decalMinX + dBounds.decalMaxX) / 2, 0.12, (dBounds.decalMinZ + dBounds.decalMaxZ) / 2);
+    scene.add(markingsPlane);
+
+    // Dynamic Tire Skid Overlay Plane
+    const skidGeo = new THREE.PlaneGeometry(WORLD_W, WORLD_D);
+    const skidMat = new THREE.MeshBasicMaterial({
+        map: skidTexture,
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.85
+    });
+    const skidPlane = new THREE.Mesh(skidGeo, skidMat);
+    skidPlane.rotation.x = -Math.PI / 2;
+    skidPlane.position.set(WORLD_W / 2, 0.18, WORLD_D / 2);
+    scene.add(skidPlane);
+
+    // 2. Quay Hazard Edge Curb & Bollards
+    const quayCurbGeo = new THREE.BoxGeometry(16, 4, WATER_BOTTOM + 240);
+    const quayCurbMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.hazardTex,
+        roughness: 0.7
+    });
+    const quayCurb = new THREE.Mesh(quayCurbGeo, quayCurbMat);
+    quayCurb.position.set(WATER_START_X - 8, 2, (WATER_BOTTOM - 240) / 2);
+    quayCurb.receiveShadow = true;
+    quayCurb.castShadow = true;
+    scene.add(quayCurb);
+
+    const bollardMat = new THREE.MeshStandardMaterial({ color: '#222222', roughness: 0.6, metalness: 0.5 });
+    for (let bz = 40; bz < WATER_BOTTOM - 20; bz += 110) {
+        const bollard = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 10, 10), bollardMat);
+        bollard.position.set(WATER_START_X - 10, 8, bz);
+        bollard.castShadow = true;
+        scene.add(bollard);
+    }
+
+    // 3. Harbor Water Basin (Lowered 4x to Y = -88)
+    const waterGeo = new THREE.PlaneGeometry(2600, 1800);
+    const waterMat = new THREE.MeshStandardMaterial({
+        map: waterTex1,
+        roughness: 0.35,
+        metalness: 0.15,
+        color: '#88e0e8'
+    });
+    waterMesh = new THREE.Mesh(waterGeo, waterMat);
+    waterMesh.rotation.x = -Math.PI / 2;
+    waterMesh.position.set(WATER_START_X + 1250, -88, 320);
+    waterMesh.receiveShadow = true;
+    scene.add(waterMesh);
+
+    const bulkheadMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.grimeTex,
+        color: '#4e4b47',
+        roughness: 0.92
+    });
+    const bulkheadMesh = new THREE.Mesh(new THREE.BoxGeometry(20, 120, WATER_BOTTOM + 240), bulkheadMat);
+    bulkheadMesh.position.set(WATER_START_X - 10, -60, (WATER_BOTTOM - 240) / 2);
+    bulkheadMesh.receiveShadow = true;
+    scene.add(bulkheadMesh);
+
+    const southBulkhead = new THREE.Mesh(new THREE.BoxGeometry(2600, 120, 20), bulkheadMat);
+    southBulkhead.position.set(WATER_START_X + 1290, -60, WATER_BOTTOM + 10);
+    southBulkhead.receiveShadow = true;
+    scene.add(southBulkhead);
+
+    // 4. Tall Corrugated Warehouse Walls + Flat Asphalt Roof
+    const wallH = 325;
+    const convLeftWallX = 20;
+    const backWallZ = 20;
+    const feedBayZ = 210; // Centered on conveyor z=115: (20 + 210) / 2 = 115
+
+    scene.add(createCorrugatedWallSegment(
+        WATER_START_X - convLeftWallX,
+        wallH,
+        convLeftWallX,
+        backWallZ,
+        WATER_START_X,
+        backWallZ
+    ));
+
+    // Left 90-degree Turn centered on conveyor with wider & 20% taller portal opening (108w x 70h)
+    scene.add(createCorrugatedWallSegment(
+        feedBayZ - backWallZ,
+        wallH,
+        convLeftWallX,
+        backWallZ,
+        convLeftWallX,
+        feedBayZ,
+        { portalWidth: 108, portalHeight: 70 }
+    ));
+
+    scene.add(createCorrugatedWallSegment(
+        900,
+        wallH,
+        -880,
+        feedBayZ,
+        convLeftWallX,
+        feedBayZ
+    ));
+
+    scene.add(createCorrugatedWallSegment(
+        740,
+        wallH,
+        WATER_START_X,
+        -720,
+        WATER_START_X,
+        backWallZ
+    ));
+
+    buildWarehouseRoof(wallH, convLeftWallX, backWallZ, feedBayZ);
+
+    // 5. 3-Foot Elevated Metallic Roller Conveyor
+    buildConveyor3D();
+
+    // 6. Main Railroad Track + 6 Parallel Yard Tracks with Parked & Passing Trains
+    buildRailTracks3D();
+    buildBackgroundRailYard();
+
+    // 7. 16-Slot Buffer Matrix Floor Markers
+    matrixSlots = [];
+    const dotGeo = new THREE.CylinderGeometry(6, 6, 0.6, 16);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.14 });
+    for (let i = 0; i < 16; i++) {
+        const row = Math.floor(i / 4);
+        const colInv = i % 4;
+        const col = 3 - colInv;
+        const sx = MATRIX_START_X + (col * MATRIX_CELL_SIZE) + 25;
+        const sz = MATRIX_START_Y + (row * MATRIX_CELL_SIZE) + 25;
+        matrixSlots.push({ index: i, x: sx, y: sz });
+
+        const marker = new THREE.Mesh(dotGeo, dotMat);
+        marker.position.set(sx, 0.3, sz);
+        scene.add(marker);
+    }
+}
+
+function buildConveyor3D() {
+    const convGroup = new THREE.Group();
+    const convStartX = -460;
+    const convWidth = CONVEYOR_END - convStartX;
+    const convCenterX = convStartX + convWidth / 2;
+    const convCenterZ = CONVEYOR_Y + 35; // 115
+
+    const frameMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.grimeTex,
+        color: '#34383c',
+        roughness: 0.55,
+        metalness: 0.72
+    });
+    const legMat = new THREE.MeshStandardMaterial({
+        color: '#222426',
+        roughness: 0.75,
+        metalness: 0.5
+    });
+    const beltMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.beltTex,
+        roughness: 0.85,
+        metalness: 0.1
+    });
+
+    const sideRailGeo = new THREE.BoxGeometry(convWidth, 6, 6);
+    const topRail = new THREE.Mesh(sideRailGeo, frameMat);
+    topRail.position.set(convCenterX, PLATFORM_H - 1, CONVEYOR_Y + 4);
+    topRail.castShadow = true;
+    topRail.receiveShadow = true;
+    convGroup.add(topRail);
+
+    const botRail = new THREE.Mesh(sideRailGeo, frameMat);
+    botRail.position.set(convCenterX, PLATFORM_H - 1, CONVEYOR_Y + 66);
+    botRail.castShadow = true;
+    botRail.receiveShadow = true;
+    convGroup.add(botRail);
+
+    const beltGeo = new THREE.BoxGeometry(convWidth - 4, 2.2, 54);
+    const beltMesh = new THREE.Mesh(beltGeo, beltMat);
+    beltMesh.position.set(convCenterX, PLATFORM_H - 1.1, convCenterZ);
+    beltMesh.receiveShadow = true;
+    convGroup.add(beltMesh);
+
+    const rollerGeo = new THREE.CylinderGeometry(3.6, 3.6, 76, 12);
+    rollerGeo.rotateX(Math.PI / 2);
+    const rollerMat = new THREE.MeshStandardMaterial({
+        color: '#aeb6bf',
+        roughness: 0.3,
+        metalness: 0.88
+    });
+    const bearingMat = new THREE.MeshStandardMaterial({
+        color: '#d4ac0d',
+        roughness: 0.45,
+        metalness: 0.65
+    });
+    const capGeo = new THREE.CylinderGeometry(4.2, 4.2, 1.8, 12);
+    capGeo.rotateX(Math.PI / 2);
+
+    conveyorRollers = [];
+    for (let rx = convStartX + 18; rx < CONVEYOR_END - 8; rx += 22) {
+        const rollerGroup = new THREE.Group();
+        rollerGroup.position.set(rx, PLATFORM_H - 5.2, convCenterZ);
+
+        const roller = new THREE.Mesh(rollerGeo, rollerMat);
+        roller.castShadow = true;
+        rollerGroup.add(roller);
+
+        const capFront = new THREE.Mesh(capGeo, bearingMat);
+        capFront.position.set(0, 0, 38.5);
+        rollerGroup.add(capFront);
+
+        const capBack = new THREE.Mesh(capGeo, bearingMat);
+        capBack.position.set(0, 0, -38.5);
+        rollerGroup.add(capBack);
+
+        convGroup.add(rollerGroup);
+        conveyorRollers.push(rollerGroup);
+    }
+
+    const legGeo = new THREE.BoxGeometry(6, PLATFORM_H - 4, 6);
+    for (let lx = convStartX + 30; lx <= CONVEYOR_END - 20; lx += 130) {
+        const leg1 = new THREE.Mesh(legGeo, legMat);
+        leg1.position.set(lx, (PLATFORM_H - 4) / 2, CONVEYOR_Y + 6);
+        leg1.castShadow = true;
+        convGroup.add(leg1);
+
+        const leg2 = new THREE.Mesh(legGeo, legMat);
+        leg2.position.set(lx, (PLATFORM_H - 4) / 2, CONVEYOR_Y + 64);
+        leg2.castShadow = true;
+        convGroup.add(leg2);
+    }
+
+    scene.add(convGroup);
+}
+
+function buildRailTracks3D() {
+    const trackGroup = new THREE.Group();
+    const tieGeo = new THREE.BoxGeometry(12, 3, 44);
+    const tieMat = new THREE.MeshStandardMaterial({ color: '#4d3728', roughness: 0.95 });
+    const railGeo = new THREE.BoxGeometry(5600, 3.5, 3);
+    const railMat = new THREE.MeshStandardMaterial({ color: '#8a9196', roughness: 0.35, metalness: 0.85 });
+
+    // Main track (row 0) + 6 parallel yard tracks below it (rows 1..6)
+    const totalRows = 1 + YARD_TRACK_COUNT;
+    const totalTies = Math.floor((3800 - (-1800)) / 30) + 1;
+    const tieInst = new THREE.InstancedMesh(tieGeo, tieMat, totalTies * totalRows);
+    tieInst.receiveShadow = true;
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+
+    for (let row = 0; row < totalRows; row++) {
+        const z = TRACK_Y + row * YARD_TRACK_SPACING;
+        for (let tx = -1800; tx <= 3800; tx += 30) {
+            dummy.position.set(tx, 1.5, z);
+            dummy.updateMatrix();
+            tieInst.setMatrixAt(idx++, dummy.matrix);
+        }
+
+        const rail1 = new THREE.Mesh(railGeo, railMat);
+        rail1.position.set(1000, 4.2, z - 14);
+        rail1.receiveShadow = true;
+        trackGroup.add(rail1);
+
+        const rail2 = new THREE.Mesh(railGeo, railMat);
+        rail2.position.set(1000, 4.2, z + 14);
+        rail2.receiveShadow = true;
+        trackGroup.add(rail2);
+    }
+    tieInst.instanceMatrix.needsUpdate = true;
+    trackGroup.add(tieInst);
+    scene.add(trackGroup);
+}
+
+// Helper to create decorative rail yard cars (boxcars, flatbeds, gondolas, or diesel switcher)
+function createYardRailCar(type, colorHex) {
+    const car = new THREE.Group();
+    const darkIron = new THREE.MeshStandardMaterial({ color: '#1d1f22', roughness: 0.78, metalness: 0.65 });
+    const bodyMat = new THREE.MeshStandardMaterial({
+        map: sharedTextures.deckDirtTex,
+        color: colorHex,
+        roughness: 0.76,
+        metalness: 0.18
+    });
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(178, 8, 52), darkIron);
+    frame.position.set(0, 11, 0);
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    car.add(frame);
+
+    const coupler = new THREE.Mesh(new THREE.BoxGeometry(194, 3.5, 7), darkIron);
+    coupler.position.set(0, 10, 0);
+    car.add(coupler);
+
+    if (type === 'boxcar') {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(170, 44, 48), bodyMat);
+        box.position.set(0, 36, 0);
+        box.castShadow = true;
+        box.receiveShadow = true;
+        car.add(box);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(172, 3, 50), darkIron);
+        roof.position.set(0, 59, 0);
+        car.add(roof);
+
+        const door = new THREE.Mesh(new THREE.BoxGeometry(36, 36, 50), darkIron);
+        door.position.set(0, 34, 0);
+        car.add(door);
+    } else if (type === 'gondola') {
+        const wallL = new THREE.Mesh(new THREE.BoxGeometry(170, 18, 3), bodyMat);
+        wallL.position.set(0, 24, -23);
+        wallL.castShadow = true;
+        car.add(wallL);
+        const wallR = new THREE.Mesh(new THREE.BoxGeometry(170, 18, 3), bodyMat);
+        wallR.position.set(0, 24, 23);
+        wallR.castShadow = true;
+        car.add(wallR);
+        const endF = new THREE.Mesh(new THREE.BoxGeometry(3, 18, 48), bodyMat);
+        endF.position.set(-83.5, 24, 0);
+        car.add(endF);
+        const endB = new THREE.Mesh(new THREE.BoxGeometry(3, 18, 48), bodyMat);
+        endB.position.set(83.5, 24, 0);
+        car.add(endB);
+    } else if (type === 'loco') {
+        const hood = new THREE.Mesh(new THREE.BoxGeometry(110, 24, 38), bodyMat);
+        hood.position.set(22, 25, 0);
+        hood.castShadow = true;
+        car.add(hood);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(48, 34, 46), bodyMat);
+        cab.position.set(-54, 30, 0);
+        cab.castShadow = true;
+        car.add(cab);
+        const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(52, 3, 48), darkIron);
+        cabRoof.position.set(-54, 48, 0);
+        car.add(cabRoof);
+    } else {
+        // Flatbed deck
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(172, 3.5, 48), bodyMat);
+        deck.position.set(0, 16.5, 0);
+        deck.receiveShadow = true;
+        car.add(deck);
+    }
+
+    const wheelGeo = new THREE.CylinderGeometry(5.5, 5.5, 4, 10);
+    wheelGeo.rotateX(Math.PI / 2);
+    [-66, -46, 46, 66].forEach(wx => {
+        const w1 = new THREE.Mesh(wheelGeo, darkIron); w1.position.set(wx, 6.5, -16); car.add(w1);
+        const w2 = new THREE.Mesh(wheelGeo, darkIron); w2.position.set(wx, 6.5, 16); car.add(w2);
+    });
+
+    return car;
+}
+
+function buildBackgroundRailYard() {
+    yardTrains = [];
+    const yardColors = ['#7c4434', '#4e606e', '#6f6753', '#566454', '#7a5938', '#52565c', '#8a623c'];
+    const carTypes = ['boxcar', 'flatbed', 'gondola', 'flatbed', 'boxcar'];
+
+    // Rows 1, 3, 5: Parked rail cars & flatbed decks
+    [1, 3, 5].forEach((row, rIdx) => {
+        const z = TRACK_Y + row * YARD_TRACK_SPACING;
+        let xCursor = -620 + rIdx * 170;
+        for (let k = 0; k < 7; k++) {
+            if (Math.random() < 0.25) {
+                xCursor += 220;
+                continue;
+            }
+            const t = carTypes[(k + rIdx) % carTypes.length];
+            const c = yardColors[(k * 3 + rIdx) % yardColors.length];
+            const car = createYardRailCar(t, c);
+            car.position.set(xCursor, 0, z);
+            scene.add(car);
+            xCursor += 192;
+        }
+    });
+
+    // Rows 2, 4, 6: Occasional moving through-trains
+    const movingSpecs = [
+        { row: 2, dir: -1, speed: 125, cars: 6, delay: 4.0, locoColor: '#a85328' },
+        { row: 4, dir: 1,  speed: 105, cars: 5, delay: 14.0, locoColor: '#3f5f78' },
+        { row: 6, dir: -1, speed: 145, cars: 7, delay: 23.0, locoColor: '#8f4725' }
+    ];
+
+    movingSpecs.forEach(spec => {
+        const group = new THREE.Group();
+        const z = TRACK_Y + spec.row * YARD_TRACK_SPACING;
+        const loco = createYardRailCar('loco', spec.locoColor);
+        if (spec.dir === 1) loco.rotation.y = Math.PI;
+        group.add(loco);
+
+        for (let i = 1; i <= spec.cars; i++) {
+            const t = carTypes[(i + spec.row) % carTypes.length];
+            const c = yardColors[(i * 2 + spec.row) % yardColors.length];
+            const car = createYardRailCar(t, c);
+            car.position.set(-spec.dir * i * 192, 0, 0);
+            group.add(car);
+        }
+
+        const startX = spec.dir === -1 ? 2600 : -1500;
+        group.position.set(startX, 0, z);
+        scene.add(group);
+
+        yardTrains.push({
+            group,
+            dir: spec.dir,
+            speed: spec.speed,
+            startX,
+            endX: spec.dir === -1 ? -2200 : 3200,
+            waitTimer: spec.delay
+        });
+    });
+}
+
+// ============================================================================
+// 4. 3D GAME ENTITIES (SHIP, SEMI, CLAMP TRUCK, PAPER ROLLS, TRAIN)
+// ============================================================================
+
+class Ship {
+    constructor(colors) {
+        this.w = 156;
+        this.h = (WATER_BOTTOM - 20) * 0.78;
+        this.x = WORLD_W + 180;
+        this.y = -320;
+        this.targetX = WATER_START_X + 74;
+        this.targetY = 55;
+        this.angle = -0.45;
+        this.state = 'AWAY';
+        this.rolls = new Array(10).fill(null);
+        this.colors = colors || [];
+        this.bridgeH = 80;
+        this.bridgeY = this.h * 0.65;
+        this.bridgeExtended = 0;
+        this.deckColor = '#9aa6ae';
+        this.slots = [];
+        for (let i = 0; i < 10; i++) this.slots.push({ c: this.colors[i % this.colors.length] });
+
+        this.buildMesh();
+    }
+
+    buildMesh() {
+        this.mesh = new THREE.Group();
+        const halfW = this.w / 2;
+        const prowLen = 108;
+        const sternR = halfW;
+        const sternCenterZ = this.h - sternR;
+
+        // Returns 2D outline points (x, z) for a ship cross-section scaled by widthScale & lengthInset
+        const sampleHullRing = (widthScale, bowInset, sternInset, samples = 36) => {
+            const hw = halfW * widthScale;
+            const sr = Math.max(8, sternR * widthScale);
+            const zBow = bowInset;
+            const zMid = Math.max(zBow + 20, prowLen);
+            const zStern = Math.max(zMid + 20, this.h - sternInset - sr);
+            const pts = [];
+
+            // Starboard bow curve (from bow tip to starboard shoulder)
+            const bowSteps = 10;
+            for (let i = 0; i <= bowSteps; i++) {
+                const t = i / bowSteps;
+                const x = hw * Math.sin(t * Math.PI * 0.5);
+                const z = zBow + (zMid - zBow) * (t * t * 0.55 + t * 0.45);
+                pts.push([x, z]);
+            }
+            // Starboard straight mid-body
+            pts.push([hw, zStern]);
+
+            // Rounded stern arc
+            const sternSteps = 12;
+            for (let i = 1; i <= sternSteps; i++) {
+                const a = (i / sternSteps) * Math.PI;
+                pts.push([Math.cos(a) * hw, zStern + Math.sin(a) * sr]);
+            }
+
+            // Port straight mid-body
+            pts.push([-hw, zMid]);
+
+            // Port bow curve back to bow tip
+            for (let i = bowSteps - 1; i >= 1; i--) {
+                const t = i / bowSteps;
+                const x = -hw * Math.sin(t * Math.PI * 0.5);
+                const z = zBow + (zMid - zBow) * (t * t * 0.55 + t * 0.45);
+                pts.push([x, z]);
+            }
+            return pts;
+        };
+
+        // Helper to loft a tapered 3D ship hull band between vertical station rings
+        const buildLoftedHullBand = (stations, material, capBottom = false) => {
+            const rings = stations.map(st => ({
+                y: st.y,
+                pts: sampleHullRing(st.w, st.bow, st.stern)
+            }));
+            const ringLen = rings[0].pts.length;
+            const positions = [];
+            const uvs = [];
+            const indices = [];
+
+            for (let r = 0; r < rings.length; r++) {
+                const v = r / Math.max(1, rings.length - 1);
+                for (let i = 0; i <= ringLen; i++) {
+                    const p = rings[r].pts[i % ringLen];
+                    positions.push(halfW + p[0], rings[r].y, p[1]);
+                    uvs.push((i / ringLen) * 4, v * 2);
+                }
+            }
+
+            const stride = ringLen + 1;
+            for (let r = 0; r < rings.length - 1; r++) {
+                for (let i = 0; i < ringLen; i++) {
+                    const a = r * stride + i;
+                    const b = a + 1;
+                    const c = (r + 1) * stride + i;
+                    const d = c + 1;
+                    indices.push(a, c, b);
+                    indices.push(b, c, d);
+                }
+            }
+
+            if (capBottom) {
+                const lastRing = rings[rings.length - 1];
+                const centerIdx = positions.length / 3;
+                positions.push(halfW, lastRing.y, this.h * 0.52);
+                uvs.push(0.5, 0.5);
+                const baseStart = (rings.length - 1) * stride;
+                for (let i = 0; i < ringLen; i++) {
+                    indices.push(baseStart + i, centerIdx, baseStart + i + 1);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+            geo.setIndex(indices);
+            geo.computeVertexNormals();
+
+            const mesh = new THREE.Mesh(geo, material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return mesh;
+        };
+
+        // 1. Upper Black Steel Freeboard (flares subtly downward toward waterline)
+        const upperHullMat = new THREE.MeshStandardMaterial({
+            map: sharedTextures.grimeTex,
+            color: '#1b1e21',
+            roughness: 0.62,
+            metalness: 0.38,
+            side: THREE.DoubleSide
+        });
+        this.mesh.add(buildLoftedHullBand([
+            { y: 4.5,   w: 1.00, bow: 0,  stern: 0 },
+            { y: -14.0, w: 0.96, bow: 6,  stern: 4 },
+            { y: -36.5, w: 0.90, bow: 14, stern: 10 }
+        ], upperHullMat, false));
+
+        // 2. White Boot-Top Waterline Stripe
+        const bootStripeMat = new THREE.MeshStandardMaterial({
+            color: '#d8dde0',
+            roughness: 0.65,
+            side: THREE.DoubleSide
+        });
+        this.mesh.add(buildLoftedHullBand([
+            { y: -36.5, w: 0.905, bow: 14, stern: 10 },
+            { y: -40.5, w: 0.885, bow: 16, stern: 12 }
+        ], bootStripeMat, false));
+
+        // 3. Tapering Maritime Red Antifouling Lower Hull (narrows gracefully down to keel)
+        const lowerHullMat = new THREE.MeshStandardMaterial({
+            map: sharedTextures.grimeTex,
+            color: '#9e261b',
+            roughness: 0.72,
+            metalness: 0.25,
+            side: THREE.DoubleSide
+        });
+        this.mesh.add(buildLoftedHullBand([
+            { y: -40.5, w: 0.885, bow: 16, stern: 12 },
+            { y: -62.0, w: 0.74,  bow: 28, stern: 22 },
+            { y: -82.0, w: 0.50,  bow: 44, stern: 38 },
+            { y: -93.0, w: 0.22,  bow: 62, stern: 56 }
+        ], lowerHullMat, true));
+
+        // 4. Weathered Grey Steel Cargo Deck with Dirt Texture (flush & cleanly above hull)
+        const deckPts = sampleHullRing(0.95, 5, 5);
+        const deckShape = new THREE.Shape();
+        deckPts.forEach((p, idx) => {
+            if (idx === 0) deckShape.moveTo(p[0], p[1]);
+            else deckShape.lineTo(p[0], p[1]);
+        });
+        deckShape.closePath();
+
+        const deckGeo = new THREE.ShapeGeometry(deckShape);
+        deckGeo.rotateX(Math.PI / 2);
+        const dPos = deckGeo.attributes.position;
+        const dUv = deckGeo.attributes.uv;
+        for (let i = 0; i < dPos.count; i++) {
+            dUv.setXY(i, (dPos.getX(i) + halfW) / this.w, dPos.getZ(i) / this.h);
+        }
+        dUv.needsUpdate = true;
+
+        const deckMat = new THREE.MeshStandardMaterial({
+            map: sharedTextures.shipDeckTex,
+            color: '#b0bac2',
+            roughness: 0.82,
+            metalness: 0.22,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1
+        });
+        const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+        deckMesh.position.set(halfW, 5.2, 0);
+        deckMesh.receiveShadow = true;
+        this.mesh.add(deckMesh);
+
+        // Low Gunwale Coaming Lip along Port & Starboard straight edges
+        const coamingMat = new THREE.MeshStandardMaterial({
+            color: '#2b3036',
+            roughness: 0.6,
+            metalness: 0.45
+        });
+        const portCoaming = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3.2, sternCenterZ - prowLen), coamingMat);
+        portCoaming.position.set(7.5, 6.2, prowLen + (sternCenterZ - prowLen) / 2);
+        this.mesh.add(portCoaming);
+
+        const stbdCoaming = new THREE.Mesh(new THREE.BoxGeometry(3.5, 3.2, sternCenterZ - prowLen), coamingMat);
+        stbdCoaming.position.set(this.w - 7.5, 6.2, prowLen + (sternCenterZ - prowLen) / 2);
+        this.mesh.add(stbdCoaming);
+
+        // 5. Color-Coded Target Pads on Open Deck (Lifted clearly above deck at Y = 6.2)
+        const stripX = 102;
+        const startY = 108;
+        const spacing = (this.h - 140) / 10;
+        const padGeo = new THREE.CylinderGeometry(14.5, 15.5, 2.2, 24);
+        const ringGeo = new THREE.RingGeometry(15.2, 17.5, 24);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMat = new THREE.MeshBasicMaterial({ color: '#111111', side: THREE.DoubleSide });
+
+        for (let i = 0; i < 10; i++) {
+            const dz = startY + (i * spacing);
+            const padColor = this.colors[i % this.colors.length] || '#333';
+            const padMat = new THREE.MeshStandardMaterial({
+                color: padColor,
+                emissive: padColor,
+                emissiveIntensity: 0.14,
+                roughness: 0.42,
+                metalness: 0.08
+            });
+            const pad = new THREE.Mesh(padGeo, padMat);
+            pad.position.set(stripX, 6.2, dz);
+            pad.receiveShadow = true;
+            this.mesh.add(pad);
+
+            const outline = new THREE.Mesh(ringGeo, ringMat);
+            outline.position.set(stripX, 7.35, dz);
+            this.mesh.add(outline);
+        }
+
+        // 3D Extending Steel Gangway Ramp (lighter galvanized steel finish)
+        const rampGeo = new THREE.BoxGeometry(85, 2.5, this.bridgeH - 8);
+        const rampMat = new THREE.MeshStandardMaterial({
+            map: sharedTextures.grimeTex,
+            color: '#c4cbd1',
+            roughness: 0.62,
+            metalness: 0.35
+        });
+        this.bridgeMesh = new THREE.Mesh(rampGeo, rampMat);
+        this.bridgeMesh.castShadow = true;
+        this.bridgeMesh.receiveShadow = true;
+        this.bridgeMesh.visible = false;
+        scene.add(this.bridgeMesh);
+
+        scene.add(this.mesh);
+        this.syncMesh();
+    }
+
+    update() {
+        if (this.state === 'AWAY') {
+            this.syncMesh();
+            return;
+        }
+        if (this.state === 'ARRIVING') {
+            this.x -= (this.x - this.targetX) * 0.018;
+            this.y -= (this.y - this.targetY) * 0.018;
+            this.angle -= (this.angle - 0) * 0.018;
+            if (Math.abs(this.x - this.targetX) < 1 && Math.abs(this.y - this.targetY) < 1) {
+                this.x = this.targetX; this.y = this.targetY; this.angle = 0; this.state = 'DOCKING';
+            }
+        } else if (this.state === 'DOCKING') {
+            this.bridgeExtended += 0.015;
+            if (this.bridgeExtended >= 1) { this.bridgeExtended = 1; this.state = 'DOCKED'; }
+        } else if (this.state === 'UNDOCKING') {
+            if (truck && truck.stuckOnShip) respawnTruck();
+            if (truck && truck.x > WATER_START_X) respawnTruck();
+            this.bridgeExtended -= 0.015;
+            if (this.bridgeExtended <= 0) { this.bridgeExtended = 0; this.state = 'DEPARTING'; }
+        } else if (this.state === 'DEPARTING') {
+            this.y -= 2.4;
+            if (truck && truck.stuckOnShip) { truck.y -= 2.4; if (truck.y < -100) respawnTruck(); }
+            if (this.y < -this.h - 100) {
+                this.rolls.forEach(r => { if (r) { r.alive = false; r.dispose(); } });
+                this.state = 'AWAY';
+                this.dispose();
+                ship = null;
+                return;
+            }
+        }
+
+        // Sync Loaded Rolls with Ship Deck Pads (including immediate 3D mesh position update)
+        const stripX = this.x + 102;
+        const startY = this.y + 108;
+        const spacing = (this.h - 140) / 10;
+        for (let i = 0; i < 10; i++) {
+            const r = this.rolls[i];
+            if (r) {
+                r.x = stripX;
+                r.y = startY + (i * spacing);
+                r.zHeight = 7.1;
+                r.syncMesh();
+            }
+        }
+        this.syncMesh();
+    }
+
+    syncMesh() {
+        if (!this.mesh) return;
+        this.mesh.visible = (this.state !== 'AWAY');
+        const cx = this.x + this.w / 2;
+        const cz = this.y + this.h / 2;
+        this.mesh.position.set(cx, 0, cz);
+        this.mesh.rotation.y = -this.angle;
+
+        if (!this._centered) {
+            this.mesh.children.forEach(ch => {
+                ch.position.x -= this.w / 2;
+                ch.position.z -= this.h / 2;
+            });
+            this._centered = true;
+        }
+
+        if (this.bridgeMesh) {
+            if (this.bridgeExtended > 0 && this.state !== 'AWAY') {
+                this.bridgeMesh.visible = true;
+                const bridgeLen = Math.max(10, (this.x + 12) - WATER_START_X);
+                this.bridgeMesh.scale.x = (bridgeLen * this.bridgeExtended) / 85;
+                this.bridgeMesh.position.set(
+                    WATER_START_X + (bridgeLen * this.bridgeExtended) / 2,
+                    4.5,
+                    this.y + this.bridgeY + this.bridgeH / 2
+                );
+            } else {
+                this.bridgeMesh.visible = false;
+            }
+        }
+    }
+
+    tryLoad(r) {
+        if (this.state !== 'DOCKED') return false;
+        const stripX = this.x + 102;
+        let bestDist = 55;
+        let bestIdx = -1;
+        const startY = this.y + 108;
+        const spacing = (this.h - 140) / 10;
+
+        for (let i = 0; i < 10; i++) {
+            if (this.rolls[i] === null) {
+                const dotY = startY + (i * spacing);
+                const d = Math.hypot(r.x - stripX, r.y - dotY);
+                if (d < bestDist) { bestDist = d; bestIdx = i; }
+            }
+        }
+        if (bestIdx !== -1) {
+            const targetColor = this.colors[bestIdx % this.colors.length];
+            if (r.color !== targetColor) return false;
+            r.x = stripX;
+            r.y = startY + (bestIdx * spacing);
+            r.zHeight = 7.1;
+            r.loaded = true;
+            r.held = false;
+            r.onShip = true;
+            r.syncMesh();
+            this.rolls[bestIdx] = r;
+
+            if (r.lastSource !== 'ship') {
+                score++;
+                rollsDelivered++;
+                checkRoundComplete();
+            }
+
+            if (this.rolls.filter(x => x !== null).length === 10) {
+                if (round === 9 || round === 5) this.state = 'UNDOCKING';
+                else if (round === 4 && rollsDelivered >= totalRollsInRound) this.state = 'UNDOCKING';
+            }
+            return true;
+        }
+        return false;
+    }
+
+    dispose() {
+        if (this.mesh) scene.remove(this.mesh);
+        if (this.bridgeMesh) scene.remove(this.bridgeMesh);
+    }
+}
+
+class Semi {
+    constructor(yPos, color) {
+        this.x = -350;
+        this.y = yPos;
+        this.tx = 150;
+        this.state = 'BACKING_IN';
+        this.slots = [null, null, null, null, null];
+        this.color = color;
+        // Darker weathered semi deck, desaturated 25%
+        this.deckColor = desaturateColor(adjustColor(color, -18), 0.25);
+        this.buildMesh();
+    }
+
+    buildMesh() {
+        this.mesh = new THREE.Group();
+
+        const deckMat = new THREE.MeshStandardMaterial({
+            map: sharedTextures.deckDirtTex,
+            color: this.deckColor,
+            roughness: 0.78,
+            metalness: 0.16
+        });
+        const darkMetal = new THREE.MeshStandardMaterial({ color: '#222426', roughness: 0.7, metalness: 0.6 });
+        const cabMat = new THREE.MeshStandardMaterial({ map: sharedTextures.grimeTex, color: '#ced4d9', roughness: 0.55, metalness: 0.35 });
+        const accentMat = new THREE.MeshStandardMaterial({ color: this.color, roughness: 0.55 });
+
+        // 3' Elevated Flatbed Trailer Deck
+        const bedGeo = new THREE.BoxGeometry(200, 5, 52);
+        const bedMesh = new THREE.Mesh(bedGeo, deckMat);
+        bedMesh.position.set(-20, PLATFORM_H - 2.5, 0);
+        bedMesh.castShadow = true;
+        bedMesh.receiveShadow = true;
+        this.mesh.add(bedMesh);
+
+        const railGeo = new THREE.BoxGeometry(200, 3, 2);
+        const rail1 = new THREE.Mesh(railGeo, darkMetal);
+        rail1.position.set(-20, PLATFORM_H - 1.5, -26);
+        this.mesh.add(rail1);
+        const rail2 = new THREE.Mesh(railGeo, darkMetal);
+        rail2.position.set(-20, PLATFORM_H - 1.5, 26);
+        this.mesh.add(rail2);
+
+        const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(190, 6, 32), darkMetal);
+        frameMesh.position.set(-20, PLATFORM_H - 7, 0);
+        this.mesh.add(frameMesh);
+
+        // Detailed Semi Tractor Cab
+        const cabBody = new THREE.Mesh(new THREE.BoxGeometry(38, 32, 44), cabMat);
+        cabBody.position.set(-146, 21, 0);
+        cabBody.castShadow = true;
+        cabBody.receiveShadow = true;
+        this.mesh.add(cabBody);
+
+        const roofCap = new THREE.Mesh(new THREE.BoxGeometry(34, 5, 42), cabMat);
+        roofCap.position.set(-144, 39.5, 0);
+        roofCap.castShadow = true;
+        this.mesh.add(roofCap);
+
+        const sunVisor = new THREE.Mesh(new THREE.BoxGeometry(5, 2.5, 43), accentMat);
+        sunVisor.position.set(-166, 35, 0);
+        this.mesh.add(sunVisor);
+
+        const cabHood = new THREE.Mesh(new THREE.BoxGeometry(19, 20, 38), cabMat);
+        cabHood.position.set(-170, 15, 0);
+        cabHood.castShadow = true;
+        this.mesh.add(cabHood);
+
+        const chromeMat = new THREE.MeshStandardMaterial({ color: '#d5dce0', roughness: 0.25, metalness: 0.85 });
+        const grille = new THREE.Mesh(new THREE.BoxGeometry(2, 13, 24), chromeMat);
+        grille.position.set(-179.8, 15, 0);
+        this.mesh.add(grille);
+
+        const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(5, 4.5, 44), chromeMat);
+        frontBumper.position.set(-180, 6.5, 0);
+        frontBumper.castShadow = true;
+        this.mesh.add(frontBumper);
+
+        const headlightMat = new THREE.MeshStandardMaterial({ color: '#fff8d6', emissive: '#ffdf73', emissiveIntensity: 0.5 });
+        [-15, 15].forEach(hz => {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3, 5), headlightMat);
+            hl.position.set(-180.2, 10.5, hz);
+            this.mesh.add(hl);
+        });
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(39, 8, 45), accentMat);
+        stripe.position.set(-146, 22, 0);
+        this.mesh.add(stripe);
+
+        const glassMat = new THREE.MeshStandardMaterial({ color: '#15202b', roughness: 0.2, metalness: 0.8 });
+        const windshield = new THREE.Mesh(new THREE.BoxGeometry(3, 10, 38), glassMat);
+        windshield.position.set(-165, 29, 0);
+        this.mesh.add(windshield);
+
+        [-22.2, 22.2].forEach(wz => {
+            const sideWin = new THREE.Mesh(new THREE.BoxGeometry(16, 9, 1.5), glassMat);
+            sideWin.position.set(-152, 29, wz);
+            this.mesh.add(sideWin);
+
+            const mirrorArm = new THREE.Mesh(new THREE.BoxGeometry(2, 1.5, 5), darkMetal);
+            mirrorArm.position.set(-162, 29, wz + (wz > 0 ? 2.5 : -2.5));
+            this.mesh.add(mirrorArm);
+
+            const mirrorPlate = new THREE.Mesh(new THREE.BoxGeometry(2, 8, 1.5), chromeMat);
+            mirrorPlate.position.set(-162, 28, wz + (wz > 0 ? 4.8 : -4.8));
+            this.mesh.add(mirrorPlate);
+
+            const stack = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 34, 10), chromeMat);
+            stack.position.set(-128, 26, wz * 0.92);
+            stack.castShadow = true;
+            this.mesh.add(stack);
+
+            const fuelTank = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 22, 12), chromeMat);
+            fuelTank.rotation.z = Math.PI / 2;
+            fuelTank.position.set(-146, 7.5, wz * 0.94);
+            this.mesh.add(fuelTank);
+        });
+
+        const wheelGeo = new THREE.CylinderGeometry(7.5, 7.5, 5, 14);
+        wheelGeo.rotateX(Math.PI / 2);
+        const tireMat = new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.9 });
+        const wheelPositions = [
+            [56, -24], [56, 24],
+            [26, -24], [26, 24],
+            [-135, -22], [-135, 22],
+            [-168, -22], [-168, 22]
+        ];
+        wheelPositions.forEach(([wx, wz]) => {
+            const w = new THREE.Mesh(wheelGeo, tireMat);
+            w.position.set(wx, 7.5, wz);
+            w.castShadow = true;
+            this.mesh.add(w);
+        });
+
+        scene.add(this.mesh);
+        this.syncMesh();
+    }
+
+    update() {
+        if (this.state === 'BACKING_IN') {
+            this.x += 1.2;
+            if (this.x >= this.tx) { this.x = this.tx; this.state = 'LOADING'; }
+            if (truck && Math.abs(truck.x - this.x) < 135 && Math.abs(truck.y - this.y) < 42) truck.y -= 3;
+        } else if (this.state === 'DRIVING_OUT') {
+            this.x -= 2.4;
+            if (truck && Math.abs(truck.x - this.x) < 135 && Math.abs(truck.y - this.y) < 42) truck.y -= 3;
+        }
+        // Sync loaded rolls immediately so they always travel with the semi
+        this.slots.forEach((r, i) => {
+            if (r) {
+                r.x = this.x - 95 + (i * 36);
+                r.y = this.y;
+                r.zHeight = PLATFORM_H;
+                r.syncMesh();
+            }
+        });
+        this.syncMesh();
+    }
+
+    syncMesh() {
+        if (this.mesh) {
+            this.mesh.position.set(this.x, 0, this.y);
+        }
+    }
+
+    tryLoad(r) {
+        if (this.state !== 'LOADING') return false;
+        if (Math.abs(r.x - this.x) < 165 && Math.abs(r.y - this.y) < 52 && r.color === this.color) {
+            for (let i = 0; i < 5; i++) {
+                if (!this.slots[i]) {
+                    this.slots[i] = r;
+                    r.loaded = true;
+                    r.held = false;
+                    r.zHeight = PLATFORM_H;
+                    r.syncMesh();
+                    if (r.lastSource !== 'semi') {
+                        score++;
+                        rollsDelivered++;
+                        checkRoundComplete();
+                    }
+                    if (this.slots.filter(x => x).length === 5 && round !== 8) this.state = 'DRIVING_OUT';
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    checkCollision(tx, ty) {
+        return (tx > this.x - 180 && tx < this.x + 82 && Math.abs(ty - this.y) < 32);
+    }
+
+    dispose() {
+        if (this.mesh) scene.remove(this.mesh);
+    }
+}
+
+class Truck {
+    constructor() {
+        this.x = 500;
+        this.y = 430;
+        this.angle = -Math.PI / 2;
+        this.speed = 0;
+        this.held = null;
+        this.gap = 45;
+        this.targetGap = 45;
+        this.clampHeight = 0;
+        this.targetClampHeight = 0;
+        this.lastX = this.x;
+        this.lastY = this.y;
+        this.lastAngle = this.angle;
+        this.stuckOnShip = false;
+
+        this.buildMesh();
+    }
+
+    buildMesh() {
+        this.mesh = new THREE.Group();
+
+        const yellowMat = new THREE.MeshStandardMaterial({
+            map: sharedTextures.grimeTex,
+            color: PALETTE.yellow,
+            roughness: 0.45,
+            metalness: 0.25
+        });
+        const darkMetal = new THREE.MeshStandardMaterial({
+            color: '#1f2124',
+            roughness: 0.65,
+            metalness: 0.75
+        });
+        const chromeMat = new THREE.MeshStandardMaterial({
+            color: '#b8c0c8',
+            roughness: 0.25,
+            metalness: 0.9
+        });
+        const tireMat = new THREE.MeshStandardMaterial({
+            color: '#111111',
+            roughness: 0.9
+        });
+
+        const counterWeight = new THREE.Mesh(new THREE.BoxGeometry(20, 22, 34), yellowMat);
+        counterWeight.position.set(-14, 15, 0);
+        counterWeight.castShadow = true;
+        counterWeight.receiveShadow = true;
+        this.mesh.add(counterWeight);
+
+        const grill = new THREE.Mesh(new THREE.BoxGeometry(2, 14, 24), darkMetal);
+        grill.position.set(-24.2, 15, 0);
+        this.mesh.add(grill);
+
+        const chassis = new THREE.Mesh(new THREE.BoxGeometry(28, 12, 36), yellowMat);
+        chassis.position.set(6, 10, 0);
+        chassis.castShadow = true;
+        chassis.receiveShadow = true;
+        this.mesh.add(chassis);
+
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 14), darkMetal);
+        seat.position.set(-2, 19, 0);
+        this.mesh.add(seat);
+
+        const driverBody = new THREE.Mesh(new THREE.BoxGeometry(8, 12, 11), new THREE.MeshStandardMaterial({ color: '#29527a', roughness: 0.8 }));
+        driverBody.position.set(-1, 24, 0);
+        this.mesh.add(driverBody);
+        const hardHat = new THREE.Mesh(new THREE.SphereGeometry(3.8, 12, 10), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 }));
+        hardHat.position.set(0, 32.5, 0);
+        this.mesh.add(hardHat);
+
+        const postGeo = new THREE.CylinderGeometry(1.1, 1.1, 24, 8);
+        [[-12, -13], [-12, 13], [12, -13], [12, 13]].forEach(([px, pz]) => {
+            const post = new THREE.Mesh(postGeo, darkMetal);
+            post.position.set(px, 28, pz);
+            post.castShadow = true;
+            this.mesh.add(post);
+        });
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(28, 2, 28), darkMetal);
+        roof.position.set(0, 40, 0);
+        roof.castShadow = true;
+        this.mesh.add(roof);
+
+        // Front Cab Windscreen Glass Pane (mounted between the front guard pillars at x = 12.2)
+        const windscreenMat = new THREE.MeshStandardMaterial({
+            color: '#9ec5d8',
+            transparent: true,
+            opacity: 0.28,
+            roughness: 0.15,
+            metalness: 0.4
+        });
+        const windscreen = new THREE.Mesh(new THREE.BoxGeometry(0.8, 20, 24), windscreenMat);
+        windscreen.position.set(12.2, 29, 0);
+        this.mesh.add(windscreen);
+
+        const frontWheelGeo = new THREE.CylinderGeometry(7.5, 7.5, 6, 16);
+        frontWheelGeo.rotateX(Math.PI / 2);
+        const rearWheelGeo = new THREE.CylinderGeometry(6, 6, 5, 16);
+        rearWheelGeo.rotateX(Math.PI / 2);
+
+        const fwL = new THREE.Mesh(frontWheelGeo, tireMat); fwL.position.set(13, 7.5, -19); fwL.castShadow = true; this.mesh.add(fwL);
+        const fwR = new THREE.Mesh(frontWheelGeo, tireMat); fwR.position.set(13, 7.5, 19);  fwR.castShadow = true; this.mesh.add(fwR);
+        const rwL = new THREE.Mesh(rearWheelGeo, tireMat);  rwL.position.set(-14, 6, -17);  rwL.castShadow = true; this.mesh.add(rwL);
+        const rwR = new THREE.Mesh(rearWheelGeo, tireMat);  rwR.position.set(-14, 6, 17);   rwR.castShadow = true; this.mesh.add(rwR);
+
+        const mastRailGeo = new THREE.BoxGeometry(4, 58, 3.5);
+        const mastL = new THREE.Mesh(mastRailGeo, darkMetal);
+        mastL.position.set(22, 31, -12);
+        mastL.castShadow = true;
+        this.mesh.add(mastL);
+
+        const mastR = new THREE.Mesh(mastRailGeo, darkMetal);
+        mastR.position.set(22, 31, 12);
+        mastR.castShadow = true;
+        this.mesh.add(mastR);
+
+        // Twin Side-Mounted Hydraulic Lift Cylinders (wide-view mast keeps first-person sightline clear)
+        const cylGeo = new THREE.CylinderGeometry(1.5, 1.5, 52, 10);
+        const cylL = new THREE.Mesh(cylGeo, chromeMat);
+        cylL.position.set(21, 28, -9.2);
+        this.mesh.add(cylL);
+        const cylR = new THREE.Mesh(cylGeo, chromeMat);
+        cylR.position.set(21, 28, 9.2);
+        this.mesh.add(cylR);
+
+        this.clampCarriage = new THREE.Group();
+        this.clampCarriage.position.set(24, 0, 0);
+
+        const backPlate = new THREE.Mesh(new THREE.BoxGeometry(3.5, 22, 34), darkMetal);
+        backPlate.position.set(0, 15, 0);
+        backPlate.castShadow = true;
+        this.clampCarriage.add(backPlate);
+        this.clampBackPlate = backPlate;
+
+        const rotator = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 3, 16), chromeMat);
+        rotator.rotation.z = Math.PI / 2;
+        rotator.position.set(2, 15, 0);
+        this.clampCarriage.add(rotator);
+        this.clampRotator = rotator;
+
+        const createClampArm = (side) => {
+            const armGroup = new THREE.Group();
+            const shank = new THREE.Mesh(new THREE.BoxGeometry(20, 18, 3.2), yellowMat);
+            shank.position.set(11, 15, 0);
+            shank.castShadow = true;
+            armGroup.add(shank);
+
+            const jaw = new THREE.Mesh(new THREE.BoxGeometry(16, 20, 2.8), darkMetal);
+            jaw.position.set(24, 15, -side * 3.5);
+            jaw.rotation.y = side * 0.38;
+            jaw.castShadow = true;
+            armGroup.add(jaw);
+
+            return armGroup;
+        };
+
+        this.leftClampArm = createClampArm(-1);
+        this.rightClampArm = createClampArm(1);
+        this.clampCarriage.add(this.leftClampArm);
+        this.clampCarriage.add(this.rightClampArm);
+
+        this.mesh.add(this.clampCarriage);
+        scene.add(this.mesh);
+        this.syncMesh();
+    }
+
+    update() {
+        if (gameState === 'PAUSED' || gameState === 'GAMEOVER_ANIM') return;
+        if (this.stuckOnShip) return;
+        this.lastX = this.x;
+        this.lastY = this.y;
+        const turnRate = Math.abs(this.angle - this.lastAngle);
+        this.lastAngle = this.angle;
+
+        if (keys.ArrowUp || keys.KeyW) this.speed += 0.3;
+        else if (keys.ArrowDown || keys.KeyS) this.speed -= 0.3;
+        else this.speed *= 0.9;
+
+        if (keys.ArrowLeft || keys.KeyA) this.angle -= 0.048;
+        if (keys.ArrowRight || keys.KeyD) this.angle += 0.048;
+
+        Sounds.setEngine(this.speed, this.held !== null);
+        this.speed = Math.max(-3.6, Math.min(4.8, this.speed));
+        if (Math.abs(this.speed) < 0.03) this.speed = 0;
+
+        if (Math.abs(this.speed) > 0.5 && skidCtx) {
+            const slip = (Math.abs(this.speed) > 4 && turnRate > 0.04) ? 0.55 : 0.14;
+            skidCtx.strokeStyle = `rgba(10, 10, 10, ${slip})`;
+            skidCtx.lineWidth = 3;
+            const ca = Math.cos(this.angle), sa = Math.sin(this.angle);
+            const rx = -14, ry = 17;
+            const sx = skidCanvas.width / WORLD_W;
+            const sy = skidCanvas.height / WORLD_D;
+
+            skidCtx.beginPath();
+            skidCtx.moveTo((this.lastX + rx * ca - ry * sa) * sx, (this.lastY + rx * sa + ry * ca) * sy);
+            skidCtx.lineTo((this.x + rx * ca - ry * sa) * sx, (this.y + rx * sa + ry * ca) * sy);
+            skidCtx.stroke();
+
+            skidCtx.beginPath();
+            skidCtx.moveTo((this.lastX + rx * ca + ry * sa) * sx, (this.lastY + rx * sa - ry * ca) * sy);
+            skidCtx.lineTo((this.x + rx * ca + ry * sa) * sx, (this.y + rx * sa - ry * ca) * sy);
+            skidCtx.stroke();
+            skidTexture.needsUpdate = true;
+        }
+
+        const vx = Math.cos(this.angle) * this.speed;
+        const vy = Math.sin(this.angle) * this.speed;
+
+        const moveRolls = rolls.filter(r => !r.loaded && !r.held && !r.onShip && !r.sliding);
+        moveRolls.forEach(r => {
+            if (r.onConveyor) return;
+            const dx = r.x - this.x, dy = r.y - this.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 60) r.ignoreTruck = false;
+
+            // Only push non-static loose floor rolls; static matrix rolls restrict entry below
+            if (dist < 40 && !r.isStatic) {
+                if (r.ignoreTruck) return;
+                const ang = Math.atan2(dy, dx);
+                const overlap = 40 - dist;
+                r.x += Math.cos(ang) * overlap;
+                r.y += Math.sin(ang) * overlap;
+                if (r.y < FLOOR_TOP && r.x < CONVEYOR_END) r.y = FLOOR_TOP;
+                if (r.y > FLOOR_BOTTOM) r.y = FLOOR_BOTTOM;
+                if (r.x < SEMI_ZONE_X && r.y > 400) r.x = SEMI_ZONE_X;
+                if (r.x > WATER_START_X - 20) r.x = WATER_START_X - 20;
+                Sounds.playCollision();
+                this.speed *= 0.9;
+            }
+        });
+
+        let tryX = this.x + vx;
+        let tryY = this.y + vy;
+        let hitWallX = false;
+        let hitWallY = false;
+
+        if (tryY < 60) hitWallY = true;
+        if (tryY < CONVEYOR_Y + 70 && tryX < CONVEYOR_END) hitWallY = true;
+        if (tryY < FLOOR_TOP && tryX < CONVEYOR_END) hitWallY = true;
+        if (tryY > FLOOR_BOTTOM) hitWallY = true;
+        if (tryX < 35) hitWallX = true;
+
+        if (tryX > WATER_START_X - 20) {
+            if (ship && ship.state === 'DOCKED') {
+                const bridgeTop = ship.y + ship.bridgeY;
+                const bridgeBot = bridgeTop + ship.bridgeH;
+                if (this.x <= ship.x + 12) {
+                    if (this.y < bridgeTop + 15 || this.y > bridgeBot - 15) {
+                        hitWallX = true;
+                    } else {
+                        if (tryY < bridgeTop + 15) tryY = bridgeTop + 15;
+                        if (tryY > bridgeBot - 15) tryY = bridgeBot - 15;
+                    }
+                } else {
+                    if (tryX > ship.x + 82) hitWallX = true;
+                    if (tryX <= ship.x + 12 && (this.y < bridgeTop + 15 || this.y > bridgeBot - 15)) {
+                        hitWallX = true;
+                    }
+                    const spacing = (ship.h - 140) / 10;
+                    const minY = ship.y + 108 + 20;
+                    const maxY = ship.y + 108 + 9 * spacing - 20;
+                    if (tryY < minY) tryY = minY;
+                    if (tryY > maxY) tryY = maxY;
+                }
+            } else {
+                hitWallX = true;
+            }
+        }
+
+        if (!hitWallX) this.x = tryX;
+        if (!hitWallY) this.y = tryY;
+
+        // Restrict the clamp truck from driving into or overlapping static rolls at the end of the conveyor
+        const staticRolls = rolls.filter(r => r.alive && r.isStatic && !r.loaded && !r.held && !r.onShip);
+        const minRollClearance = 38;
+        for (const r of staticRolls) {
+            const dx = this.x - r.x;
+            const dy = this.y - r.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist < minRollClearance) {
+                const prevDist = Math.hypot(this.lastX - r.x, this.lastY - r.y);
+                // Block movement that brings the truck closer into the static roll
+                if (dist < prevDist) {
+                    const nx = dist > 0.001 ? dx / dist : -1;
+                    const ny = dist > 0.001 ? dy / dist : 0;
+                    this.x = r.x + nx * minRollClearance;
+                    this.y = r.y + ny * minRollClearance;
+                    this.speed = 0;
+                }
+            }
+        }
+
+        semis.forEach(s => {
+            if (s.checkCollision(this.x, this.y)) {
+                this.x = this.lastX;
+                this.y = this.lastY;
+                this.speed *= -0.5;
+            }
+        });
+
+        if (this.y < 160 && this.x < CONVEYOR_END) this.y = 160;
+        const trainZoneY = TRACK_Y - 50;
+        if (this.y > trainZoneY && train && train.checkCollision(this.x)) {
+            this.y = trainZoneY;
+            this.speed *= 0.5;
+        }
+
+        this.updateDynamicClampHeight();
+        this.clampHeight += (this.targetClampHeight - this.clampHeight) * 0.18;
+
+        this.targetGap = this.held ? 31 : 46;
+        this.gap += (this.targetGap - this.gap) * 0.22;
+
+        if (this.held) {
+            this.held.x = this.x + Math.cos(this.angle) * 42;
+            this.held.y = this.y + Math.sin(this.angle) * 42;
+            this.held.zHeight = this.clampHeight;
+        }
+
+        this.syncMesh();
+    }
+
+    updateDynamicClampHeight() {
+        const reach = 48;
+        const probeX = this.x + Math.cos(this.angle) * reach;
+        const probeY = this.y + Math.sin(this.angle) * reach;
+
+        const nearConveyor = (probeY < CONVEYOR_Y + 95 && probeX < CONVEYOR_END + 20);
+        const nearTrain = (train && train.state === 'WAITING' && probeY > TRACK_Y - 75 && train.checkCollision(probeX));
+        let nearSemi = false;
+        for (const s of semis) {
+            if (s.state === 'LOADING' && Math.abs(probeX - s.x) < 175 && Math.abs(probeY - s.y) < 62) {
+                nearSemi = true;
+                break;
+            }
+        }
+        let nearElevatedRoll = false;
+        for (const r of rolls) {
+            if (!r.held && r.zHeight > 8 && Math.hypot(r.x - probeX, r.y - probeY) < 55) {
+                nearElevatedRoll = true;
+                break;
+            }
+        }
+
+        if (nearConveyor || nearTrain || nearSemi || nearElevatedRoll) {
+            this.targetClampHeight = PLATFORM_H;
+        } else if (this.held) {
+            this.targetClampHeight = 4;
+        } else {
+            this.targetClampHeight = 0;
+        }
+    }
+
+    syncMesh() {
+        if (!this.mesh) return;
+        this.mesh.position.set(this.x, 0, this.y);
+        this.mesh.rotation.y = -this.angle;
+
+        if (this.clampCarriage) {
+            this.clampCarriage.position.y = this.clampHeight;
+            this.leftClampArm.position.z = -this.gap / 2;
+            this.rightClampArm.position.z = this.gap / 2;
+        }
+        // Make the clamp back plate (and center hub) fully transparent in first-person view
+        if (this.clampBackPlate) this.clampBackPlate.visible = !isFirstPerson;
+        if (this.clampRotator) this.clampRotator.visible = !isFirstPerson;
+    }
+
+    interact() {
+        if (this.held) this.drop();
+        else this.grab();
+    }
+
+    grab() {
+        let reach = 46;
+        if (this.x > 900) reach = 20;
+        const grabX = this.x + Math.cos(this.angle) * reach;
+        const grabY = this.y + Math.sin(this.angle) * reach;
+
+        if (round === 6 && train && train.state === 'WAITING') {
+            for (const fb of train.flatbeds) {
+                for (let i = 0; i < 5; i++) {
+                    const r = fb.slots[i];
+                    if (r && Math.hypot(r.x - grabX, r.y - grabY) < 62) {
+                        fb.slots[i] = null;
+                        this.held = r;
+                        r.held = true;
+                        r.loaded = false;
+                        r.lastSource = 'train';
+                        this.clampHeight = PLATFORM_H;
+                        Sounds.playLift('up');
+                        return;
+                    }
+                }
+            }
+        }
+
+        if ((round === 7 || round === 8 || round === 9) && ship && ship.state === 'DOCKED') {
+            for (let i = 0; i < 10; i++) {
+                const r = ship.rolls[i];
+                if (r && Math.hypot(r.x - grabX, r.y - grabY) < 62) {
+                    ship.rolls[i] = null;
+                    this.held = r;
+                    r.held = true;
+                    r.loaded = false;
+                    r.onShip = false;
+                    r.lastSource = 'ship';
+                    this.clampHeight = 6;
+                    Sounds.playLift('up');
+                    return;
+                }
+            }
+            const loose = rolls.find(r => r.onShip && !r.held && Math.hypot(r.x - grabX, r.y - grabY) < 55);
+            if (loose) {
+                this.held = loose;
+                loose.held = true;
+                loose.onShip = true;
+                loose.lastSource = 'ship';
+                this.clampHeight = 6;
+                Sounds.playLift('up');
+                return;
+            }
+        }
+
+        for (const s of semis) {
+            if (s.state === 'LOADING') {
+                for (let i = 0; i < 5; i++) {
+                    const r = s.slots[i];
+                    if (r && Math.hypot(r.x - grabX, r.y - grabY) < 62) {
+                        s.slots[i] = null;
+                        this.held = r;
+                        r.held = true;
+                        r.loaded = false;
+                        r.lastSource = 'semi';
+                        this.clampHeight = PLATFORM_H;
+                        Sounds.playLift('up');
+                        return;
+                    }
+                }
+            }
+        }
+
+        let closest = null;
+        let minD = 54;
+        const targets = rolls.filter(r => !r.loaded && !r.sliding && (!r.onShip || (ship && ship.state === 'DOCKED')));
+        targets.forEach(r => {
+            const d = Math.hypot(r.x - grabX, r.y - grabY);
+            if (d < minD) { minD = d; closest = r; }
+        });
+
+        if (closest) {
+            this.clampHeight = closest.onConveyor ? PLATFORM_H : 0;
+            this.held = closest;
+            closest.held = true;
+            closest.onConveyor = false;
+            closest.inMatrix = false;
+            closest.isStatic = false;
+            closest.matrixIndex = -1;
+            closest.lastSource = 'floor';
+            closest.onShip = Boolean(ship && ship.state === 'DOCKED' && closest.x > ship.x);
+            Sounds.playLift('up');
+        }
+    }
+
+    drop() {
+        if (!this.held) return;
+
+        if (conveyorDirection === -1) {
+            if (Math.abs(this.y - (CONVEYOR_Y + 35)) < 85 && this.x > CONVEYOR_END - 50) {
+                this.held.held = false;
+                this.held.onConveyor = true;
+                this.held.vx = -3.6;
+                this.held.y = 115;
+                this.held.zHeight = PLATFORM_H;
+                this.held.onShip = false;
+                this.held.loaded = false;
+                this.held = null;
+                score++;
+                Sounds.playLift('down');
+                return;
+            }
+        }
+
+        if (this.x > WATER_START_X - 50 && (!ship || ship.state !== 'DOCKED')) return;
+
+        let loaded = false;
+
+        if (ship && ship.state === 'DOCKED') {
+            if (this.x > ship.x && this.x < ship.x + 150 && this.y > ship.y && this.y < ship.y + ship.h) {
+                loaded = ship.tryLoad(this.held);
+                if (!loaded) {
+                    this.held.x = this.x + Math.cos(this.angle) * 32;
+                    this.held.y = this.y + Math.sin(this.angle) * 32;
+                    if (this.held.x < ship.x + 12) this.held.x = ship.x + 12;
+                    if (this.held.x > ship.x + 88) this.held.x = ship.x + 88;
+                    this.held.zHeight = 7.1;
+                    this.held.onShip = true;
+                    this.held.loaded = false;
+                    this.held.held = false;
+                    this.held = null;
+                    Sounds.playLift('down');
+                    return;
+                }
+            }
+        }
+
+        if (!loaded && train) loaded = train.tryLoad(this.held);
+
+        if (!loaded) {
+            for (const s of semis) {
+                if (s.tryLoad(this.held)) { loaded = true; break; }
+            }
+        }
+
+        if (!loaded) {
+            this.held.held = false;
+            this.held.inMatrix = false;
+            this.held.onShip = false;
+            this.held.zHeight = 0;
+            if (this.held.y < FLOOR_TOP && this.held.x < CONVEYOR_END) {
+                this.held.y = FLOOR_TOP;
+            }
+            this.held.ignoreTruck = true;
+            this.held = null;
+            Sounds.playLift('down');
+        } else {
+            this.held = null;
+            Sounds.playLift('down');
+        }
+    }
+
+    dispose() {
+        if (this.mesh) scene.remove(this.mesh);
+    }
+}
+
+// Called ONLY when a roll actively moving off the conveyor into its matrix slot collides with the truck.
+// Pushes the truck directly along the roll's motion; if that pushes the truck into another roll,
+// moves the truck toward the bottom-left open warehouse floor until no longer overlapping any roll.
+function pushTruckClearOfExitRoll(exitRoll, stepDx, stepDy) {
+    if (!truck || truck.stuckOnShip) return;
+
+    const minClear = 42;
+    const dx = truck.x - exitRoll.x;
+    const dy = truck.y - exitRoll.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist >= minClear) return;
+
+    const minSafeX = 55;
+    const maxSafeX = WATER_START_X - 42;
+    const minSafeY = FLOOR_TOP + 10;
+    const maxSafeY = TRACK_Y - 70;
+
+    // 1. Push truck smoothly away from the moving exit roll
+    const overlap = minClear - dist + 2;
+    let pushX = stepDx;
+    let pushY = stepDy;
+    if (Math.hypot(pushX, pushY) < 0.05) {
+        pushX = dist > 0.01 ? dx : -0.7;
+        pushY = dist > 0.01 ? dy : 0.7;
+    }
+    const pLen = Math.hypot(pushX, pushY) || 1;
+    truck.x = Math.max(minSafeX, Math.min(maxSafeX, truck.x + (pushX / pLen) * overlap));
+    truck.y = Math.max(minSafeY, Math.min(maxSafeY, truck.y + (pushY / pLen) * overlap));
+
+    // 2. Check if pushing the truck caused it to overlap with another roll
+    const overlapsAnyOtherRoll = () => {
+        for (const r of rolls) {
+            if (!r.alive || r.loaded || r.held || r.onShip || r === exitRoll) continue;
+            if (Math.hypot(truck.x - r.x, truck.y - r.y) < minClear) return true;
+        }
+        return false;
+    };
+
+    const overlapsAnyRollOrObstacle = () => {
+        for (const r of rolls) {
+            if (!r.alive || r.loaded || r.held || r.onShip) continue;
+            if (Math.hypot(truck.x - r.x, truck.y - r.y) < minClear) return true;
+        }
+        if (truck.x < CONVEYOR_END + 24 && truck.y < CONVEYOR_Y + 86) return true;
+        for (const s of semis) {
+            if (s.checkCollision(truck.x, truck.y)) return true;
+        }
+        return false;
+    };
+
+    // If pushed into another roll, slide toward bottom-left (-X, +Z) until completely clear
+    if (overlapsAnyOtherRoll()) {
+        const blX = -0.7071;
+        const blY = 0.7071;
+        for (let step = 0; step < 90; step++) {
+            if (!overlapsAnyRollOrObstacle()) break;
+            const nextX = Math.max(minSafeX, Math.min(maxSafeX, truck.x + blX * 5));
+            const nextY = Math.max(minSafeY, Math.min(maxSafeY, truck.y + blY * 5));
+            if (Math.abs(nextX - truck.x) < 0.1 && Math.abs(nextY - truck.y) < 0.1) break;
+            truck.x = nextX;
+            truck.y = nextY;
+        }
+    }
+
+    truck.speed = 0;
+    truck.syncMesh();
+}
+
+class Roll {
+    constructor(c) {
+        this.color = c || '#fff';
+        this.x = -50;
+        this.y = 115;
+        if (conveyorDirection === -1) this.x = CONVEYOR_END + 50;
+        this.vx = 3.6 * conveyorDirection;
+        this.vy = 0;
+        this.zHeight = PLATFORM_H;
+        this.alive = true;
+        this.onConveyor = true;
+        this.inMatrix = false;
+        this.matrixIndex = -1;
+        this.targetX = 0;
+        this.targetY = 0;
+        this.sliding = false;
+        this.loaded = false;
+        this.held = false;
+        this.r = Math.random() * 6;
+        this.onShip = false;
+        this.isStatic = false;
+        this.lastSource = null;
+        this.ignoreTruck = false;
+        this._isGhost = false;
+
+        this.buildMesh();
+    }
+
+    buildMesh() {
+        const geo = new THREE.CylinderGeometry(ROLL_RADIUS, ROLL_RADIUS, ROLL_HEIGHT, 24);
+        const sideTex = getRollSideTexture(this.color);
+        const sideMat = new THREE.MeshStandardMaterial({
+            map: sideTex,
+            roughness: 0.85,
+            metalness: 0.04
+        });
+        const capTex = getRollCapTexture(this.color);
+        const capMat = new THREE.MeshStandardMaterial({
+            map: capTex,
+            emissive: '#ffffff',
+            emissiveMap: capTex,
+            emissiveIntensity: 0.22,
+            roughness: 0.62,
+            metalness: 0.04
+        });
+
+        this.sideMat = sideMat;
+        this.capMat = capMat;
+        this.mesh = new THREE.Mesh(geo, [sideMat, capMat, capMat]);
+        this.mesh.castShadow = true;
+        this.mesh.receiveShadow = true;
+        scene.add(this.mesh);
+        this.syncMesh();
+    }
+
+    update() {
+        if (this.loaded || this.held) {
+            this.syncMesh();
+            return;
+        }
+
+        if (this.onShip) {
+            if (ship && ship.state === 'DEPARTING') this.y -= 2.4;
+            this.syncMesh();
+            return;
+        }
+
+        if (this.x > WATER_START_X - 20) {
+            this.x = WATER_START_X - 20;
+            this.vx = 0;
+            this.sliding = false;
+        }
+
+        if (this.onConveyor) {
+            this.x += this.vx;
+            this.y = 115;
+            this.zHeight = PLATFORM_H;
+
+            if (conveyorDirection === 1) {
+                if (this.x > CONVEYOR_END) {
+                    let targetIdx = -1;
+                    for (let i = 0; i < 16; i++) {
+                        const occupied = rolls.some(r => r.alive && r.inMatrix && r.matrixIndex === i);
+                        if (!occupied) { targetIdx = i; break; }
+                    }
+                    if (targetIdx !== -1) {
+                        this.onConveyor = false;
+                        this.inMatrix = true;
+                        this.matrixIndex = targetIdx;
+                        this.targetX = matrixSlots[targetIdx].x;
+                        this.targetY = matrixSlots[targetIdx].y;
+                        this.isStatic = true;
+                        this.ignoreTruck = true;
+                        pushTruckClearOfExitRoll(this, this.targetX - this.x, this.targetY - this.y);
+                    } else {
+                        this.x = CONVEYOR_END;
+                    }
+                }
+            } else {
+                if (this.x < -420) {
+                    this.alive = false;
+                    if (round === 6 || round === 7) {
+                        rollsDelivered++;
+                        checkRoundComplete();
+                    }
+                }
+            }
+        } else if (this.inMatrix) {
+            const dx = this.targetX - this.x;
+            const dy = this.targetY - this.y;
+            const isMovingToSlot = (Math.abs(dx) > 1.2 || Math.abs(dy) > 1.2);
+            if (isMovingToSlot) {
+                const stepX = dx * 0.1;
+                const stepY = dy * 0.1;
+                this.x += stepX;
+                this.y += stepY;
+                pushTruckClearOfExitRoll(this, stepX, stepY);
+            } else {
+                this.x = this.targetX;
+                this.y = this.targetY;
+            }
+            this.zHeight += (0 - this.zHeight) * 0.18;
+            this.r = 0;
+        } else if (this.sliding) {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vx *= 0.9;
+            this.vy *= 0.9;
+            if (Math.hypot(this.vx, this.vy) < 0.1) this.sliding = false;
+            if (this.x < 30) this.x = 30;
+            if (this.x > WORLD_W - 30) this.x = WORLD_W - 30;
+            if (this.y > FLOOR_BOTTOM) this.y = FLOOR_BOTTOM;
+            if (this.y < FLOOR_TOP) this.y = FLOOR_TOP;
+            this.zHeight = 0;
+        } else {
+            this.zHeight = 0;
+            if (this.y < FLOOR_TOP) this.y = FLOOR_TOP;
+            if (this.y > FLOOR_BOTTOM) this.y = FLOOR_BOTTOM;
+            if (this.x < SEMI_ZONE_X && this.y > 400) this.x = SEMI_ZONE_X;
+
+            const others = rolls.filter(r => !r.onConveyor && !r.inMatrix && !r.loaded && !r.held && !r.onShip && r !== this);
+            others.forEach(other => {
+                const dx = this.x - other.x;
+                const dy = this.y - other.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist < 32 && dist > 0.001) {
+                    const ang = Math.atan2(dy, dx);
+                    const push = (32 - dist) / 2;
+                    this.x += Math.cos(ang) * push;
+                    this.y += Math.sin(ang) * push;
+                    other.x -= Math.cos(ang) * push;
+                    other.y -= Math.sin(ang) * push;
+                }
+            });
+        }
+
+        this.syncMesh();
+    }
+
+    syncMesh() {
+        if (!this.mesh) return;
+        this.mesh.visible = this.alive;
+        this.mesh.position.set(this.x, this.zHeight + ROLL_HEIGHT / 2, this.y);
+        const rotY = (this.held && truck) ? -truck.angle : -this.r;
+        this.mesh.rotation.y = rotY;
+
+        // In first-person view, leave the carried roll's side wall 90% transparent while keeping
+        // the top and bottom caps (with color spot) opaque and double-sided so both surfaces are visible
+        const shouldBeGhost = Boolean(isFirstPerson && this.held);
+        if (shouldBeGhost !== this._isGhost) {
+            this._isGhost = shouldBeGhost;
+            if (this.sideMat) {
+                this.sideMat.transparent = shouldBeGhost;
+                this.sideMat.opacity = shouldBeGhost ? 0.1 : 1.0;
+                this.sideMat.depthWrite = !shouldBeGhost;
+                this.sideMat.needsUpdate = true;
+            }
+            if (this.capMat) {
+                this.capMat.transparent = false;
+                this.capMat.opacity = 1.0;
+                this.capMat.depthWrite = true;
+                this.capMat.side = shouldBeGhost ? THREE.DoubleSide : THREE.FrontSide;
+                this.capMat.emissiveIntensity = shouldBeGhost ? 0.45 : 0.22;
+                this.capMat.needsUpdate = true;
+            }
+            this.mesh.castShadow = !shouldBeGhost;
+        }
+    }
+
+    dispose() {
+        if (this.mesh) scene.remove(this.mesh);
+    }
+}
+
+class Train {
+    constructor(colors) {
+        this.x = WORLD_W + 250;
+        this.y = TRACK_Y;
+        this.tx = WORLD_W - 700;
+        this.state = 'ARRIVING';
+        this.flatbeds = colors.map((c, i) => ({ c: c, off: (i - 1) * 190, slots: [0, 0, 0, 0, 0] }));
+        this.bounds = { min: -475, max: 285 };
+
+        this.buildMesh();
+    }
+
+    buildMesh() {
+        this.mesh = new THREE.Group();
+
+        const darkIron = new THREE.MeshStandardMaterial({ color: '#1b1d1f', roughness: 0.75, metalness: 0.7 });
+        const orangeLoco = new THREE.MeshStandardMaterial({ map: sharedTextures.grimeTex, color: '#FF7700', roughness: 0.55, metalness: 0.3 });
+        const yellowStripe = new THREE.MeshStandardMaterial({ color: '#FFD600', roughness: 0.5 });
+
+        const locoGroup = new THREE.Group();
+        locoGroup.position.set(-380, 0, 0);
+
+        const chromeTrim = new THREE.MeshStandardMaterial({ color: '#cfd6dc', roughness: 0.3, metalness: 0.8 });
+        const glassMat = new THREE.MeshStandardMaterial({ color: '#141f29', roughness: 0.2, metalness: 0.85 });
+        const beaconMat = new THREE.MeshStandardMaterial({ color: '#ffaa00', emissive: '#ff8800', emissiveIntensity: 0.7 });
+
+        const locoChassis = new THREE.Mesh(new THREE.BoxGeometry(188, 7, 56), darkIron);
+        locoChassis.position.set(0, 9.5, 0);
+        locoChassis.castShadow = true;
+        locoGroup.add(locoChassis);
+
+        const frontPilot = new THREE.Mesh(new THREE.BoxGeometry(12, 11, 52), darkIron);
+        frontPilot.position.set(-92, 8.5, 0);
+        locoGroup.add(frontPilot);
+
+        const rearPilot = new THREE.Mesh(new THREE.BoxGeometry(12, 11, 52), darkIron);
+        rearPilot.position.set(92, 8.5, 0);
+        locoGroup.add(rearPilot);
+
+        const fuelTank = new THREE.Mesh(new THREE.BoxGeometry(68, 9, 36), darkIron);
+        fuelTank.position.set(-4, 5.5, 0);
+        locoGroup.add(fuelTank);
+
+        const locoHood = new THREE.Mesh(new THREE.BoxGeometry(116, 24, 40), orangeLoco);
+        locoHood.position.set(22, 24, 0);
+        locoHood.castShadow = true;
+        locoHood.receiveShadow = true;
+        locoGroup.add(locoHood);
+
+        const brakeBlister = new THREE.Mesh(new THREE.BoxGeometry(34, 6, 44), orangeLoco);
+        brakeBlister.position.set(6, 31, 0);
+        locoGroup.add(brakeBlister);
+
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(118, 6, 42), yellowStripe);
+        stripe.position.set(22, 22, 0);
+        locoGroup.add(stripe);
+
+        [-21, 21].forEach(rz => {
+            const radiator = new THREE.Mesh(new THREE.BoxGeometry(36, 13, 1.5), darkIron);
+            radiator.position.set(58, 27, rz);
+            locoGroup.add(radiator);
+
+            const handrail = new THREE.Mesh(new THREE.BoxGeometry(176, 1.2, 1.2), yellowStripe);
+            handrail.position.set(0, 22, rz * 1.26);
+            locoGroup.add(handrail);
+
+            for (let sx = -82; sx <= 82; sx += 27) {
+                const post = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 10, 6), yellowStripe);
+                post.position.set(sx, 17, rz * 1.26);
+                locoGroup.add(post);
+            }
+        });
+
+        [44, 66].forEach(fx => {
+            const fanHousing = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 8, 2.5, 14), darkIron);
+            fanHousing.position.set(fx, 37, 0);
+            locoGroup.add(fanHousing);
+        });
+
+        const locoCab = new THREE.Mesh(new THREE.BoxGeometry(52, 34, 48), orangeLoco);
+        locoCab.position.set(-56, 29, 0);
+        locoCab.castShadow = true;
+        locoGroup.add(locoCab);
+
+        const cabStripe = new THREE.Mesh(new THREE.BoxGeometry(53, 6, 49), yellowStripe);
+        cabStripe.position.set(-56, 22, 0);
+        locoGroup.add(cabStripe);
+
+        const frontCabWin = new THREE.Mesh(new THREE.BoxGeometry(1.5, 10, 38), glassMat);
+        frontCabWin.position.set(-82.2, 37, 0);
+        locoGroup.add(frontCabWin);
+
+        [-24.2, 24.2].forEach(cz => {
+            const sideCabWin = new THREE.Mesh(new THREE.BoxGeometry(32, 9, 1.5), glassMat);
+            sideCabWin.position.set(-56, 37, cz);
+            locoGroup.add(sideCabWin);
+        });
+
+        const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(56, 3, 52), darkIron);
+        cabRoof.position.set(-56, 47, 0);
+        locoGroup.add(cabRoof);
+
+        const horn = new THREE.Mesh(new THREE.BoxGeometry(8, 2.5, 4), chromeTrim);
+        horn.position.set(-64, 49.5, -8);
+        locoGroup.add(horn);
+
+        const beacon = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 3.5, 10), beaconMat);
+        beacon.position.set(-50, 50, 0);
+        locoGroup.add(beacon);
+
+        [-7, 7].forEach(ez => {
+            const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3, 8, 10), darkIron);
+            exhaust.position.set(26, 39, ez);
+            locoGroup.add(exhaust);
+        });
+
+        [-52, 48].forEach(bx => {
+            [-21, 21].forEach(bz => {
+                const bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(46, 5, 3), darkIron);
+                bogieFrame.position.set(bx, 7.5, bz);
+                locoGroup.add(bogieFrame);
+            });
+        });
+
+        const wheelGeo = new THREE.CylinderGeometry(5.5, 5.5, 4, 12);
+        wheelGeo.rotateX(Math.PI / 2);
+        [-65, -40, 35, 60].forEach(wx => {
+            const w1 = new THREE.Mesh(wheelGeo, darkIron); w1.position.set(wx, 6.5, -16); locoGroup.add(w1);
+            const w2 = new THREE.Mesh(wheelGeo, darkIron); w2.position.set(wx, 6.5, 16);  locoGroup.add(w2);
+        });
+
+        this.mesh.add(locoGroup);
+
+        // 3 Color-Coded Flatbed Rail Cars (3' deck height = PLATFORM_H = 18)
+        this.flatbeds.forEach(fb => {
+            const carGroup = new THREE.Group();
+            carGroup.position.set(fb.off, 0, 0);
+
+            const coupler = new THREE.Mesh(new THREE.BoxGeometry(24, 4, 8), darkIron);
+            coupler.position.set(-100, 10, 0);
+            carGroup.add(coupler);
+
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(180, 8, 54), darkIron);
+            frame.position.set(0, 11, 0);
+            frame.castShadow = true;
+            frame.receiveShadow = true;
+            carGroup.add(frame);
+
+            // Darker weathered flatbed deck, desaturated 25%
+            const deckMat = new THREE.MeshStandardMaterial({
+                map: sharedTextures.deckDirtTex,
+                color: desaturateColor(adjustColor(fb.c, -18), 0.25),
+                roughness: 0.78,
+                metalness: 0.16
+            });
+            const deck = new THREE.Mesh(new THREE.BoxGeometry(172, 3.5, 50), deckMat);
+            deck.position.set(0, PLATFORM_H - 1.75, 0);
+            deck.receiveShadow = true;
+            carGroup.add(deck);
+
+            [-68, -48, 48, 68].forEach(wx => {
+                const w1 = new THREE.Mesh(wheelGeo, darkIron); w1.position.set(wx, 6.5, -16); carGroup.add(w1);
+                const w2 = new THREE.Mesh(wheelGeo, darkIron); w2.position.set(wx, 6.5, 16);  carGroup.add(w2);
+            });
+
+            this.mesh.add(carGroup);
+        });
+
+        scene.add(this.mesh);
+        this.syncMesh();
+    }
+
+    update() {
+        if (this.state === 'ARRIVING') {
+            if (this.x > this.tx) this.x -= 4.8;
+            else { this.x = this.tx; this.state = 'WAITING'; }
+        } else if (this.state === 'DEPARTING') {
+            this.x -= 6.0;
+            if (this.x < -1500) {
+                this.flatbeds.forEach(fb => {
+                    fb.slots.forEach(r => { if (r) { r.alive = false; r.dispose(); } });
+                });
+                this.state = 'GONE';
+                this.dispose();
+                train = null;
+                return;
+            }
+        }
+
+        // Sync loaded rolls immediately so they always travel with the train
+        this.flatbeds.forEach(fb => {
+            fb.slots.forEach((r, i) => {
+                if (r) {
+                    r.x = this.x + fb.off - 70 + (i * 35);
+                    r.y = this.y;
+                    r.zHeight = PLATFORM_H;
+                    r.syncMesh();
+                }
+            });
+        });
+
+        this.syncMesh();
+    }
+
+    syncMesh() {
+        if (this.mesh) {
+            this.mesh.position.set(this.x, 0, this.y);
+        }
+    }
+
+    checkCollision(tx) {
+        const tMin = this.x + this.bounds.min;
+        const tMax = this.x + this.bounds.max;
+        return (tx > tMin && tx < tMax);
+    }
+
+    tryLoad(r) {
+        if (this.state !== 'WAITING') return false;
+        for (const fb of this.flatbeds) {
+            const fbx = this.x + fb.off;
+            if (Math.abs(r.x - fbx) < 95 && Math.abs(r.y - this.y) < 62 && r.color === fb.c) {
+                for (let i = 0; i < 5; i++) {
+                    if (!fb.slots[i]) {
+                        fb.slots[i] = r;
+                        r.loaded = true;
+                        r.held = false;
+                        r.zHeight = PLATFORM_H;
+                        r.syncMesh();
+
+                        if (r.lastSource !== 'train') {
+                            score++;
+                            rollsDelivered++;
+                            checkRoundComplete();
+                        }
+
+                        if (currentLoad >= 15) this.state = 'DEPARTING';
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    dispose() {
+        if (this.mesh) scene.remove(this.mesh);
+    }
+}
+
+// ============================================================================
+// 5. ROUND MANAGEMENT, SCORING & GAME LOOP
+// ============================================================================
+
+function getHighScore() {
+    try {
+        const saved = localStorage.getItem('pp_highscore_3d');
+        return saved ? JSON.parse(saved) : { score: 0, round: 1 };
+    } catch (e) {
+        return { score: 0, round: 1 };
+    }
+}
+
+function saveHighScore() {
+    try {
+        const current = getHighScore();
+        if (score > current.score) {
+            localStorage.setItem('pp_highscore_3d', JSON.stringify({ score: score, round: round }));
+        }
+    } catch (e) {}
+}
+
+function updateHighScoreDisplay() {
+    const hs = getHighScore();
+    hsDisplay.innerText = `${hs.score} ROLLS (R${hs.round})`;
+}
+
+function clearSceneEntities() {
+    rolls.forEach(r => r.dispose());
+    rolls = [];
+    if (train) { train.dispose(); train = null; }
+    if (ship) { ship.dispose(); ship = null; }
+    semis.forEach(s => s.dispose());
+    semis = [];
+}
+
+function resetGame() {
+    saveHighScore();
+    gameState = 'MENU';
+    setCameraMode(false);
+    overlay.style.display = 'flex';
+    clearSceneEntities();
+    if (truck) { truck.dispose(); truck = null; }
+    spawnQueue = [];
+    round = 1;
+    score = 0;
+    currentLoad = 0;
+    if (skidCtx) {
+        skidCtx.clearRect(0, 0, skidCanvas.width, skidCanvas.height);
+        skidTexture.needsUpdate = true;
+    }
+    pauseMsg.style.display = 'none';
+    gameOverMsg.style.display = 'none';
+    cleanupMsg.style.display = 'none';
+    roundIntroMsg.style.display = 'none';
+    Sounds.stopAll();
+    isCleanup = false;
+    updateHighScoreDisplay();
+}
+
+function startGame() {
+    round = 1;
+    score = 0;
+    if (skidCtx) {
+        skidCtx.clearRect(0, 0, skidCanvas.width, skidCanvas.height);
+        skidTexture.needsUpdate = true;
+    }
+    clearSceneEntities();
+    currentLoad = 0;
+    startRound();
+}
+
+function checkRoundComplete() {
+    if (rollsDelivered >= totalRollsInRound) {
+        score += Math.ceil(roundTime);
+        endRound("SUCCESS");
+    }
+}
+
+function endRound(reason) {
+    if (roundOverProcessing) return;
+    roundOverProcessing = true;
+
+    if (train) train.state = 'DEPARTING';
+    if (ship) ship.state = 'UNDOCKING';
+    semis.forEach(s => s.state = 'DRIVING_OUT');
+
+    if (truck && truck.x > WATER_START_X) respawnTruck();
+
+    if (reason === "TIME") {
+        const missed = totalRollsInRound - rollsDelivered;
+        score -= missed;
+        cleanupMsg.innerText = "TIME'S UP\n-" + missed + " POINTS";
+    } else {
+        cleanupMsg.innerText = "ALL ROLLS PLACED!\n+" + Math.ceil(roundTime) + " POINTS";
+    }
+
+    roundTime = 0.0;
+    cleanupMsg.style.display = 'block';
+    gameState = 'ROUND_END_ANIM';
+    roundEndTimer = 4.0;
+}
+
+function respawnTruck() {
+    if (!truck) return;
+    truck.x = 500;
+    truck.y = 430;
+    truck.stuckOnShip = false;
+    truck.held = null;
+    truck.syncMesh();
+}
+
+function startRound() {
+    if (!truck) truck = new Truck();
+    if (truck.stuckOnShip || truck.x > WATER_START_X) respawnTruck();
+
+    currentLoad = 0;
+    rollsDelivered = 0;
+    isCleanup = false;
+    cleanupMsg.style.display = 'none';
+    conveyorRunning = true;
+    conveyorDirection = 1;
+    clearSceneEntities();
+    spawnQueue = [];
+    roundTime = 70.0;
+    roundOverProcessing = false;
+
+    let rType = round;
+    if (round >= 10 && (round - 9) % 9 !== 0) rType = 1 + Math.floor(Math.random() * 8);
+    if (round === 9 || (round > 9 && (round - 9) % 9 === 0)) rType = 9;
+
+    const allColors = [...PALETTE.rollColors];
+    allColors.sort(() => Math.random() - 0.5);
+    const roundColors = allColors.slice(0, 3);
+
+    let introText = "ROUND " + round + "\n";
+
+    if (rType === 1 || rType === 2) {
+        introText += "Load the Train!";
+        totalRollsInRound = 15;
+        train = new Train(roundColors);
+        spawnInterval = (rType === 1) ? 6.6 : 5.0;
+        roundColors.forEach(c => { for (let i = 0; i < 5; i++) spawnQueue.push(c); });
+    } else if (rType === 3) {
+        introText += "Load 3 Semis!";
+        totalRollsInRound = 15;
+        semis.push(new Semi(SEMI_LANE_LOW, roundColors[0]));
+        semis.push(new Semi(SEMI_LANE_MID, roundColors[1]));
+        semis.push(new Semi(SEMI_LANE_HIGH, roundColors[2]));
+        spawnInterval = 5.0;
+        roundColors.forEach(c => { for (let i = 0; i < 5; i++) spawnQueue.push(c); });
+    } else if (rType === 4) {
+        introText += "Load the Ship!";
+        totalRollsInRound = 10;
+        ship = new Ship(roundColors);
+        ship.state = 'ARRIVING';
+        spawnInterval = 5.8;
+        for (let i = 0; i < 10; i++) spawnQueue.push(roundColors[i % 3]);
+    } else if (rType === 5) {
+        introText += "Ship & Semi!";
+        totalRollsInRound = 15;
+        ship = new Ship([roundColors[0], roundColors[1]]);
+        ship.state = 'ARRIVING';
+        semis.push(new Semi(SEMI_LANE_LOW, roundColors[2]));
+        spawnInterval = 5.8;
+        for (let i = 0; i < 10; i++) spawnQueue.push(roundColors[i % 2]);
+        for (let i = 0; i < 5; i++) spawnQueue.push(roundColors[2]);
+    } else if (rType === 6) {
+        introText += "Unload Train -> Conveyor";
+        totalRollsInRound = 15;
+        conveyorDirection = -1;
+        conveyorRunning = true;
+        train = new Train(roundColors);
+        train.tx = 500;
+        train.state = 'ARRIVING';
+        train.flatbeds.forEach(fb => {
+            for (let i = 0; i < 5; i++) {
+                const r = new Roll(fb.c);
+                r.onConveyor = false;
+                r.inMatrix = false;
+                r.loaded = true;
+                r.zHeight = PLATFORM_H;
+                fb.slots[i] = r;
+                rolls.push(r);
+            }
+        });
+    } else if (rType === 7) {
+        introText += "Unload Ship -> Conveyor";
+        totalRollsInRound = 10;
+        conveyorDirection = -1;
+        conveyorRunning = true;
+        ship = new Ship(roundColors);
+        ship.state = 'ARRIVING';
+
+        for (let i = 0; i < 10; i++) {
+            const r = new Roll(ship.slots[i].c);
+            r.loaded = true;
+            r.onShip = true;
+            r.zHeight = 7.1;
+            ship.rolls[i] = r;
+            rolls.push(r);
+        }
+    } else if (rType === 8) {
+        introText += "Unload Ship/Semi -> Load Train";
+        totalRollsInRound = 15;
+        conveyorRunning = false;
+        train = new Train(roundColors);
+        ship = new Ship(roundColors);
+        ship.state = 'ARRIVING';
+
+        const cargoPool = [];
+        roundColors.forEach(c => { for (let k = 0; k < 5; k++) cargoPool.push(c); });
+        cargoPool.sort(() => Math.random() - 0.5);
+
+        const shipCargo = cargoPool.slice(0, 10);
+        const semiCargo = cargoPool.slice(10, 15);
+
+        for (let i = 0; i < 10; i++) {
+            const r = new Roll(shipCargo[i]);
+            r.loaded = true;
+            r.onShip = true;
+            r.zHeight = 7.1;
+            ship.rolls[i] = r;
+            rolls.push(r);
+        }
+
+        const s = new Semi(SEMI_LANE_LOW, roundColors[0]);
+        s.state = 'LOADING';
+        s.x = 150;
+        for (let i = 0; i < 5; i++) {
+            const r = new Roll(semiCargo[i]);
+            r.loaded = true;
+            r.zHeight = PLATFORM_H;
+            s.slots[i] = r;
+            rolls.push(r);
+        }
+        semis.push(s);
+    } else if (rType === 9) {
+        introText += "MEGA ROUND!";
+        totalRollsInRound = 40;
+        roundTime = 150.0;
+        train = new Train(roundColors);
+        ship = new Ship(roundColors);
+        ship.state = 'ARRIVING';
+        semis.push(new Semi(SEMI_LANE_LOW, roundColors[0]));
+        semis.push(new Semi(SEMI_LANE_HIGH, roundColors[1]));
+        semis.push(new Semi(SEMI_LANE_MID, roundColors[2]));
+
+        for (let i = 0; i < 14; i++) spawnQueue.push(roundColors[0]);
+        for (let i = 0; i < 13; i++) spawnQueue.push(roundColors[1]);
+        for (let i = 0; i < 13; i++) spawnQueue.push(roundColors[2]);
+        spawnInterval = 3.3;
+    }
+
+    if (spawnQueue.length > 0) spawnQueue.sort(() => Math.random() - 0.5);
+
+    // Automatically frame camera for this round's active transport modes + conveyor door
+    frameCameraForRound(rType, false);
+
+    gameState = 'ROUND_INTRO';
+    roundIntroMsg.innerText = introText;
+    roundIntroMsg.style.display = 'block';
+    setTimeout(() => {
+        roundIntroMsg.style.display = 'none';
+        if (gameState === 'ROUND_INTRO') gameState = 'PLAYING';
+    }, 2600);
+
+    updateUI();
+}
+
+function update() {
+    if (gameState === 'GAMEOVER_ANIM') {
+        gameOverTimer -= (1 / 60);
+        if (gameOverTimer <= 0) resetGame();
+        return;
+    }
+    if (gameState === 'LIFE_LOST_PAUSE') return;
+    if (gameState === 'ROUND_INTRO') {
+        if (truck) truck.update();
+        return;
+    }
+
+    if (gameState === 'ROUND_END_ANIM') {
+        if (truck) truck.update();
+        if (train) train.update();
+        if (ship) ship.update();
+        semis.forEach(s => s.update());
+        // Keep rolls synced with departing vehicles during round-end transition
+        rolls.forEach(r => r.syncMesh());
+
+        roundEndTimer -= (1 / 60);
+        if (roundEndTimer <= 0) {
+            cleanupMsg.style.display = 'none';
+            round++;
+            startRound();
+        }
+        return;
+    }
+
+    if (skidCtx && Math.random() < 0.08) {
+        skidCtx.fillStyle = 'rgba(0,0,0,0.012)';
+        skidCtx.globalCompositeOperation = 'destination-out';
+        skidCtx.fillRect(0, 0, skidCanvas.width, skidCanvas.height);
+        skidCtx.globalCompositeOperation = 'source-over';
+        skidTexture.needsUpdate = true;
+    }
+
+    if (truck) truck.update();
+    if (train) train.update();
+    if (ship) ship.update();
+    semis.forEach(s => s.update());
+
+    if (gameState === 'PLAYING') {
+        if (!roundOverProcessing) roundTime -= (0.6 / 60);
+        if (roundTime <= 0 && !roundOverProcessing) {
+            endRound("TIME");
+        }
+    }
+
+    const occupiedMatrix = rolls.filter(r => r.inMatrix && r.isStatic).length;
+    if (occupiedMatrix >= 16 && !roundOverProcessing) {
+        endRound("TIME");
+    }
+
+    if (spawnQueue.length > 0) {
+        spawnTimer++;
+        if (spawnTimer > spawnInterval * 60) {
+            spawnTimer = 0;
+            const r = new Roll(spawnQueue.pop());
+            rolls.push(r);
+        }
+    }
+
+    for (let i = rolls.length - 1; i >= 0; i--) {
+        const r = rolls[i];
+        r.update();
+        if (!r.alive) {
+            r.dispose();
+            rolls.splice(i, 1);
+        }
+    }
+}
+
+function animateEnvironment(dt) {
+    if (waterTex1) {
+        waterTex1.offset.x = (waterTex1.offset.x + dt * 0.018) % 1;
+        waterTex1.offset.y = (waterTex1.offset.y + dt * 0.012) % 1;
+    }
+    if (conveyorRunning && gameState !== 'PAUSED') {
+        if (sharedTextures && sharedTextures.beltTex) {
+            sharedTextures.beltTex.offset.x = (sharedTextures.beltTex.offset.x - dt * 0.87 * conveyorDirection) % 1;
+        }
+        conveyorRollers.forEach(roller => {
+            roller.rotation.z -= dt * 3.6 * conveyorDirection;
+        });
+    }
+
+    // Smooth camera interpolation toward active round framing (unless user manually orbited/zoomed)
+    if (!userAdjustedCam && !isDraggingCam && !isFirstPerson) {
+        const lerpRate = Math.min(1, dt * 3.5);
+        CAM_TARGET.lerp(TARGET_CAM_TARGET, lerpRate);
+        camZoom += (targetCamZoom - camZoom) * lerpRate;
+        updateCameraTransform();
+    }
+
+    // Animate occasional passing rail yard trains on parallel tracks
+    if (gameState !== 'PAUSED') {
+        yardTrains.forEach(yt => {
+            if (yt.waitTimer > 0) {
+                yt.waitTimer -= dt;
+                return;
+            }
+            yt.group.position.x += yt.dir * yt.speed * dt;
+            if ((yt.dir === -1 && yt.group.position.x < yt.endX) ||
+                (yt.dir === 1 && yt.group.position.x > yt.endX)) {
+                yt.group.position.x = yt.startX;
+                yt.waitTimer = 14 + Math.random() * 18;
+            }
+        });
+    }
+}
+
+function updateUI() {
+    uiRound.innerText = round;
+    uiBank.innerText = Math.ceil(Math.max(0, roundTime));
+    uiFloor.innerText = rollsDelivered + "/" + totalRollsInRound;
+    uiScore.innerText = score;
+}
+
+function handleResize() {
+    if (!renderer || !camera) return;
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    if (fpvCamera) {
+        fpvCamera.aspect = window.innerWidth / window.innerHeight;
+        fpvCamera.updateProjectionMatrix();
+    }
+    if (!userAdjustedCam) frameCameraForRound(round, true);
+    else updateCameraTransform();
+}
+
+let lastFrameTime = performance.now();
+function loop(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+
+    if (
+        gameState === 'PLAYING' ||
+        gameState === 'GAMEOVER_ANIM' ||
+        gameState === 'LIFE_LOST_PAUSE' ||
+        gameState === 'ROUND_INTRO' ||
+        gameState === 'ROUND_END_ANIM'
+    ) {
+        update();
+    }
+    animateEnvironment(dt);
+    updateUI();
+    if (isFirstPerson && truck) {
+        updateFirstPersonCamera();
+        renderer.render(scene, fpvCamera);
+    } else {
+        renderer.render(scene, camera);
+    }
+    requestAnimationFrame(loop);
+}
+
+function setupTouchControls() {
+    const bindHold = (id, keyName) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('touchstart', e => { e.preventDefault(); keys[keyName] = true; });
+        el.addEventListener('touchend', e => { e.preventDefault(); keys[keyName] = false; });
+    };
+    bindHold('btnUp', 'ArrowUp');
+    bindHold('btnDown', 'ArrowDown');
+    bindHold('btnLeft', 'ArrowLeft');
+    bindHold('btnRight', 'ArrowRight');
+
+    const btnSpace = document.getElementById('btnSpace');
+    if (btnSpace) {
+        btnSpace.addEventListener('touchstart', e => {
+            e.preventDefault();
+            if (truck && !spaceLock) { truck.interact(); spaceLock = true; }
+        });
+        btnSpace.addEventListener('touchend', e => {
+            e.preventDefault();
+            spaceLock = false;
+        });
+    }
+}
+
+window.onload = function() {
+    updateHighScoreDisplay();
+    initThree();
+    setupTouchControls();
+    window.addEventListener('resize', handleResize);
+
+    const startBtn = document.getElementById('startBtn');
+    startBtn.onclick = () => {
+        try { Sounds.init(); } catch (e) {}
+        overlay.style.display = 'none';
+        startGame();
+    };
+
+    const camToggleBtn = document.getElementById('camToggleBtn');
+    if (camToggleBtn) {
+        camToggleBtn.onclick = (e) => {
+            e.target.blur();
+            setCameraMode(!isFirstPerson);
+        };
+    }
+
+    window.onkeydown = e => {
+        if (e.code === 'Space') keys.Space = true;
+        if (e.code === 'ArrowUp') keys.ArrowUp = true;
+        if (e.code === 'ArrowDown') keys.ArrowDown = true;
+        if (e.code === 'ArrowLeft') keys.ArrowLeft = true;
+        if (e.code === 'ArrowRight') keys.ArrowRight = true;
+        if (e.code === 'KeyW') keys.KeyW = true;
+        if (e.code === 'KeyA') keys.KeyA = true;
+        if (e.code === 'KeyS') keys.KeyS = true;
+        if (e.code === 'KeyD') keys.KeyD = true;
+
+        if (e.key === 'c' || e.key === 'C') {
+            if (isFirstPerson) setCameraMode(false);
+            frameCameraForRound(round, true);
+            return;
+        }
+
+        if (e.key === 'v' || e.key === 'V') {
+            setCameraMode(!isFirstPerson);
+            return;
+        }
+
+        if (e.key >= '1' && e.key <= '9') {
+            round = parseInt(e.key, 10);
+            overlay.style.display = 'none';
+            startRound();
+            return;
+        }
+
+        if (e.key === 'q' || e.key === 'Q') {
+            resetGame();
+            return;
+        }
+
+        if (e.key === 'r' || e.key === 'R') {
+            if (gameState === 'PLAYING') endRound("TIME");
+        }
+
+        if ((e.key === 't' || e.key === 'T') && gameState === 'PLAYING' && train && train.state === 'WAITING') {
+            train.state = 'DEPARTING';
+        }
+
+        if ((e.key === 'b' || e.key === 'B') && gameState === 'PLAYING') {
+            if (!ship) {
+                ship = new Ship([PALETTE.rollColors[0]]);
+                ship.state = 'ARRIVING';
+            } else if (ship.state === 'DOCKED') {
+                ship.state = 'UNDOCKING';
+            }
+        }
+
+        if (e.code === 'Space' && truck) {
+            e.preventDefault();
+            if (!spaceLock) {
+                truck.interact();
+                spaceLock = true;
+            }
+        }
+
+        if (e.code === 'KeyP' && gameState !== 'MENU') {
+            gameState = (gameState === 'PLAYING') ? 'PAUSED' : 'PLAYING';
+            pauseMsg.style.display = (gameState === 'PAUSED') ? 'block' : 'none';
+        }
+    };
+
+    window.onkeyup = e => {
+        if (e.code === 'Space') { keys.Space = false; spaceLock = false; }
+        if (e.code === 'ArrowUp') keys.ArrowUp = false;
+        if (e.code === 'ArrowDown') keys.ArrowDown = false;
+        if (e.code === 'ArrowLeft') keys.ArrowLeft = false;
+        if (e.code === 'ArrowRight') keys.ArrowRight = false;
+        if (e.code === 'KeyW') keys.KeyW = false;
+        if (e.code === 'KeyA') keys.KeyA = false;
+        if (e.code === 'KeyS') keys.KeyS = false;
+        if (e.code === 'KeyD') keys.KeyD = false;
+    };
+
+    requestAnimationFrame(loop);
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Trajectory</title>
+<style>
+body, html {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #000;
+    overflow: hidden;
+    font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-weight: 300;
+    color: #fff;
+    touch-action: none;
+}
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+#mobile-controls {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: none;
+    pointer-events: none;
+    z-index: 15;
+}
+.mob-quad {
+    position: absolute;
+    bottom: 0;
+    width: 50%;
+    height: 25%;
+    display: flex;
+    align-items: flex-end;
+    padding: 30px;
+    box-sizing: border-box;
+    font-size: 50px;
+    color: rgba(255, 255, 255, 0.4);
+    pointer-events: auto;
+    user-select: none;
+}
+#mob-left {
+    left: 0;
+    justify-content: flex-start;
+}
+#mob-right {
+    right: 0;
+    justify-content: flex-end;
+}
+#mob-pause-btn {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 24px;
+    color: rgba(255, 255, 255, 0.4);
+    pointer-events: auto;
+    user-select: none;
+    background: none;
+    border: none;
+    outline: none;
+}
+#mob-pause-btn:active, .mob-quad:active {
+    color: rgba(255, 255, 255, 0.8);
+}
+#game-over {
+    position: absolute;
+    background: transparent;
+    padding: 0;
+    border: none;
+    text-align: center;
+    display: none;
+    z-index: 30;
+    pointer-events: auto;
+    width: 150px;
+    height: 150px;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+}
+#game-over h2 { margin: 0; color: #fff; font-size: 20px; font-weight: 300; text-transform: uppercase; letter-spacing: 2px; }
+#game-over p { font-size: 12px; color: #aaa; font-weight: 300; margin: 8px 0 0 0; }
+#intro-text {
+    position: absolute;
+    bottom: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 22px;
+    color: rgba(255, 255, 255, 0.8);
+    text-align: center;
+    pointer-events: none;
+    z-index: 20;
+    font-weight: 300;
+    width: 90%;
+}
+</style>
+</head>
+<body>
+<div id="rounds-val" style="position: absolute; top: 15px; left: 20px; font-size: 28px; z-index: 10; font-weight: 300;">0</div>
+<div id="intro-text">use the arrow keys to jump to adjacent orbit paths - avoid the moons - capture the diamonds</div>
+
+<div id="mobile-controls">
+<div id="mob-left" class="mob-quad" ontouchstart="attemptJump(-1); event.preventDefault();" onclick="attemptJump(-1);">◁</div>
+<div id="mob-right" class="mob-quad" ontouchstart="attemptJump(1); event.preventDefault();" onclick="attemptJump(1);">▷</div>
+<button id="mob-pause-btn" ontouchstart="togglePause(); event.preventDefault();" onclick="togglePause();">P/S</button>
+</div>
+
+<div id="game-over" onclick="resetGame(true);" ontouchstart="resetGame(true); event.preventDefault();" style="cursor: pointer;">
+<h2>GAME OVER</h2>
+<p id="go-rounds">0 ROUNDS</p>
+</div>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const BASE_SHIP_SPEED = 200;
+const PATH_COLORS = ['#FF3366', '#33CCFF', '#33FF66', '#FFCC33', '#CC33FF', '#FF9933', '#33FFCC', '#FFFFFF', '#FF66B2'];
+let JUMP_BRIDGE_RADIUS = 40;
+let scale = 1;
+let width, height;
+let timeScale = 1.0;
+let planetSpeedMultiplier = 1.0;
+let collisionsEnabled = true;
+let lastTime = 0;
+let starRotation = 0;
+let currentPlanetCount = 3;
+let roundsCompleted = 0;
+let collectibles = [];
+let isPaused = true;
+let planets = [];
+let tracks = [];
+let moons = [];
+let stars = [];
+let particles = [];
+let gameOverState = { x: 0, y: 0, vx: 0, vy: 0, tail: [] };
+let isReadyState = true;
+let gameStarted = false;
+let isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+let mobMult = isMobile ? 2.0 : 1.0;
+let spaceship = {
+    trackIdx: 0,
+    s: 0,
+    speed: BASE_SHIP_SPEED * 0.8,
+    width: 16 * mobMult,
+    length: 24 * mobMult,
+    lives: 3,
+    isDead: false,
+    deathTimer: 0,
+    jumpBlend: 0,
+    jumpStartX: 0,
+    jumpStartY: 0,
+    invincibleTimer: 1.5
+};
+
+function createNoisePattern(colorR, colorG, colorB, alphaMult) {
+    let pCanv = document.createElement('canvas');
+    pCanv.width = 64; pCanv.height = 64;
+    let pCtx = pCanv.getContext('2d');
+    let imgData = pCtx.createImageData(64, 64);
+    for(let i=0; i<imgData.data.length; i+=4) {
+        let noise = Math.random();
+        imgData.data[i] = colorR;
+        imgData.data[i+1] = colorG;
+        imgData.data[i+2] = colorB;
+        imgData.data[i+3] = noise * 255 * alphaMult;
+    }
+    pCtx.putImageData(imgData, 0, 0);
+    return pCanv;
+}
+const craterPatternCanvas = createNoisePattern(0, 0, 0, 0.4);
+const cloudPatternCanvas = createNoisePattern(255, 255, 255, 0.8);
+const cloudPattern = ctx.createPattern(cloudPatternCanvas, 'repeat');
+const craterPattern = ctx.createPattern(craterPatternCanvas, 'repeat');
+
+function distToSegmentSquared(p, v, w) {
+    let l2 = (w.x - v.x) * (w.x - v.x) + (w.y - v.y) * (w.y - v.y);
+    if (l2 === 0) return (p.x - v.x) * (p.x - v.x) + (p.y - v.y) * (p.y - v.y);
+    let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return (p.x - (v.x + t * (w.x - v.x))) * (p.x - (v.x + t * (w.x - v.x))) +
+    (p.y - (v.y + t * (w.y - v.y))) * (p.y - (v.y + t * (w.y - v.y)));
+}
+
+class Track {
+    constructor(color, idx, points) {
+        this.color = color;
+        this.idx = idx;
+        this.points = points;
+        this.distances = [0];
+        let len = 0;
+        for(let i=0; i<points.length; i++) {
+            let p1 = points[i];
+            let p2 = points[(i+1) % points.length];
+            len += Math.hypot(p2.x - p1.x, p2.y - p1.y);
+            this.distances.push(len);
+        }
+        this.totalLength = len;
+    }
+
+    getPointAndTangent(s) {
+        if (this.totalLength === 0 || this.points.length === 0) return { x: 0, y: 0, tx: 1, ty: 0 };
+        s = (s % this.totalLength + this.totalLength) % this.totalLength;
+        let idx = 0;
+        while (idx < this.points.length && this.distances[idx+1] <= s) {
+            idx++;
+        }
+        if (idx >= this.points.length) idx = this.points.length - 1;
+
+        let p1 = this.points[idx];
+        let p2 = this.points[(idx+1) % this.points.length];
+        let segLen = this.distances[idx+1] - this.distances[idx];
+        let t = segLen === 0 ? 0 : (s - this.distances[idx]) / segLen;
+
+        let x = p1.x + (p2.x - p1.x) * t;
+        let y = p1.y + (p2.y - p1.y) * t;
+        let tx = p2.x - p1.x;
+        let ty = p2.y - p1.y;
+        let dLen = Math.hypot(tx, ty);
+        if (dLen > 0) { tx /= dLen; ty /= dLen; }
+        else { tx = 1; ty = 0; }
+        return { x, y, tx, ty };
+    }
+}
+
+window.addEventListener('resize', () => {
+    let oldWidth = width || window.innerWidth;
+    let oldHeight = height || window.innerHeight;
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    scale = Math.max(0.4, Math.min(width, height) / 1000);
+    JUMP_BRIDGE_RADIUS = 45 * scale;
+    if (planets && planets.length > 0) {
+        let scaleX = width / oldWidth;
+        let scaleY = height / oldHeight;
+        let oldCx = oldWidth / 2;
+        let oldCy = oldHeight / 2;
+        let cx = width / 2;
+        let cy = height / 2;
+        for (let p of planets) {
+            p.x = cx + (p.x - oldCx) * scaleX;
+            p.y = cy + (p.y - oldCy) * scaleY;
+        }
+        generateTracksAndMoons();
+    } else {
+        resetGame(true);
+    }
+});
+
+window.resetGame = function(fullReset = false) {
+    document.getElementById('game-over').style.display = 'none';
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    scale = Math.max(0.4, Math.min(width, height) / 1000);
+    JUMP_BRIDGE_RADIUS = 45 * scale;
+    if (fullReset) {
+        spaceship.lives = 3;
+        currentPlanetCount = 3;
+        roundsCompleted = 0;
+        document.getElementById('rounds-val').innerText = roundsCompleted;
+        gameOverState.tail = [];
+        if(!gameStarted) {
+            document.getElementById('intro-text').style.display = 'block';
+        }
+    }
+    spaceship.speed = BASE_SHIP_SPEED * 0.8;
+    spaceship.trackIdx = 0;
+    spaceship.s = 0;
+    spaceship.jumpBlend = 0;
+    spaceship.isDead = false;
+    spaceship.invincibleTimer = 1.5;
+    isPaused = true;
+    isReadyState = true;
+    generateStars();
+    planets = [];
+    addPlanets(currentPlanetCount);
+};
+
+function addPlanets(count) {
+    const planetColorList = [
+        { base: '#e08c38', dark: '#5c3109', type: 'desert' },
+        { base: '#4b90c2', dark: '#112b40', type: 'water' },
+        { base: '#c24b4b', dark: '#420f0f', type: 'desert' },
+        { base: '#a3c24b', dark: '#2d3b0c', type: 'water' },
+        { base: '#9b4bc2', dark: '#2a0d3b', type: 'desert' },
+        { base: '#38e0b6', dark: '#0a4738', type: 'water' }
+    ];
+
+    let maxTrackOffset = 40 * scale;
+    let marginX = maxTrackOffset + 30 * scale;
+    let marginYTop = maxTrackOffset + 80 * scale;
+    let marginYBot = maxTrackOffset + 180 * scale;
+
+    let safeW = Math.max(10, width - marginX * 2);
+    let safeH = Math.max(10, height - marginYTop - marginYBot);
+
+    for (let i = 0; i < count; i++) {
+        let placed = false;
+        let attempts = 0;
+        while (!placed && attempts < 2000) {
+            let rRadius = (Math.random() * 16 + 22) * scale * 1.5;
+            // Maintain slightly larger visual sun size
+            if (i === 0) rRadius = 35 * scale * 1.5;
+            let x = Math.random() * safeW + marginX;
+            let y = Math.random() * safeH + marginYTop;
+            
+            // Edge biasing to spread them out
+            if (i > 0 && Math.random() < 0.6) {
+                let side = Math.floor(Math.random() * 4);
+                let edgeDepth = 40 * scale + (Math.random() * 60 * scale);
+                if (side === 0) { x = marginX + edgeDepth; y = marginYTop + Math.random() * safeH; } // Left
+                else if (side === 1) { x = width - marginX - edgeDepth; y = marginYTop + Math.random() * safeH; } // Right
+                else if (side === 2) { x = marginX + Math.random() * safeW; y = marginYTop + edgeDepth; } // Top
+                else { x = marginX + Math.random() * safeW; y = height - marginYBot - edgeDepth; } // Bottom
+            }
+            let safe = true;
+            // Exclude the center 25% of the screen (i.e. middle 50% width and middle 50% height)
+            let inCenter = (x > width * 0.25 && x < width * 0.75 && y > height * 0.25 && y < height * 0.75);
+            if (inCenter) {
+                safe = false;
+            }
+            // Keep planets appropriately separated
+            let reqGap = 80 * scale;
+            if (safe) {
+                for (let p of planets) {
+                    if (Math.hypot(p.x - x, p.y - y) < p.radius + rRadius + reqGap) {
+                        safe = false; break;
+                    }
+                }
+            }
+            // Force accept if attempts are high, BUT firmly enforce the center void unless strictly impossible
+            if (safe || (attempts > 1800 && !inCenter) || attempts > 1950) {
+                if (i === 0) {
+                    let sunFeatures = [];
+                    for(let j=0; j<450; j++) {
+                        sunFeatures.push({
+                            xOff: (Math.random() - 0.5) * 1.9,
+                            yOff: (Math.random() - 0.5) * 1.9,
+                            baseR: (Math.random() * 0.08 + 0.02),
+                            pulseSpeed: Math.random() * 0.005 + 0.002,
+                            phase: Math.random() * Math.PI * 2,
+                            rgb: '255, ' + Math.floor(120 + Math.random() * 110) + ', 0',
+                            maxAlpha: Math.random() * 0.6 + 0.1
+                        });
+                    }
+                    planets.push({
+                        x: x, y: y, radius: rRadius,
+                        type: 'sun',
+                        features: sunFeatures,
+                        dots: [],
+                        rotSpeed: 0
+                    });
+                } else {
+                    let theme = planetColorList[planets.length % planetColorList.length];
+                    let features = [];
+                    let dots = [];
+                    let numFeatures = Math.floor((Math.random() * 4) + 2);
+                    for(let j=0; j<numFeatures; j++) {
+                        features.push({
+                            phaseX: Math.random() * 2,
+                            yOff: (Math.random() - 0.5) * 1.4,
+                            r: (Math.random() * 0.4 + 0.1) * 0.75,
+                            op: Math.random() * 0.5 + 0.5
+                        });
+                    }
+
+                    let numDots = Math.floor(Math.random() * 20) + 15;
+                    numDots *= 4;
+                    for(let j=0; j<numDots; j++) {
+                        dots.push({
+                            phaseX: Math.random() * 2,
+                            yOff: (Math.random() - 0.5) * 1.8,
+                            r: (Math.random() * 0.15 + 0.02) * 0.75,
+                            alpha: Math.random() * 0.6 + 0.2
+                        });
+                    }
+
+                    planets.push({
+                        x: x, y: y, radius: rRadius,
+                        color1: theme.base,
+                        color2: theme.dark,
+                        type: theme.type,
+                        features: features,
+                        dots: dots,
+                        rotSpeed: (Math.random() > 0.5 ? 1 : -1) * (0.0002 + Math.random() * 0.0003)
+                    });
+                }
+                placed = true;
+            }
+            attempts++;
+        }
+    }
+    generateTracksAndMoons();
+}
+
+function generateStars() {
+    stars = [];
+    let maxRadius = Math.max(window.innerWidth, window.innerHeight);
+    for (let i = 0; i < 840; i++) {
+        let angle = Math.random() * Math.PI * 2;
+        let r = Math.random() * maxRadius;
+        stars.push({
+            x: Math.cos(angle) * r,
+            y: Math.sin(angle) * r,
+            radius: Math.random() * 1.5 + 0.5,
+            baseAlpha: Math.random() * 0.5 + 0.1,
+            phase: Math.random() * Math.PI * 2,
+            speed: Math.random() * 0.003 + 0.001
+        });
+    }
+}
+
+function generateTracksAndMoons() {
+    let oldLengths = tracks.map(t => t ? t.totalLength : 0);
+    tracks = [];
+    moons = [];
+    collectibles = [];
+
+    let numPaths = planets.length;
+    if (planets.length < 2) return;
+
+    let shuffledPlanets = [...planets];
+    for (let i = shuffledPlanets.length - 1; i > 0; i--) {
+        let k = Math.floor(Math.random() * (i + 1));
+        [shuffledPlanets[i], shuffledPlanets[k]] = [shuffledPlanets[k], shuffledPlanets[i]];
+    }
+
+    let layoutOk = false;
+    let attempts = 0;
+    let rawTracks = [];
+
+    while (!layoutOk && attempts < 300) {
+        layoutOk = true;
+        rawTracks = [];
+        let trackColorIndex = 0;
+
+        for (let j = 0; j < numPaths; j++) {
+            let p1 = shuffledPlanets[j];
+            let p2 = shuffledPlanets[(j + 1) % numPaths];
+
+            let dx = p2.x - p1.x;
+            let dy = p2.y - p1.y;
+            let d = Math.hypot(dx, dy);
+            if (d === 0) { dx = 0.1; dy = 0.1; d = 0.14; }
+
+            // Fixed 20 and 40 pixel offsets to maintain constant clear lanes
+            let r1 = p1.radius + 20 * scale;
+            let r2 = p2.radius + 40 * scale;
+
+            // Anti-kink constraint: Planets must be strictly separated
+            if (d < r1 + r2 + 10 * scale) {
+                let pushAng = Math.atan2(dy, dx);
+                let pushForce = (r1 + r2 + 20 * scale - d) * 0.5;
+                p1.x -= Math.cos(pushAng) * pushForce;
+                p1.y -= Math.sin(pushAng) * pushForce;
+                p2.x += Math.cos(pushAng) * pushForce;
+                p2.y += Math.sin(pushAng) * pushForce;
+                layoutOk = false;
+            }
+
+            // LINE-SEGMENT DISTANCE CHECK: Ensure paths don't cross planets
+            for (let k = 0; k < planets.length; k++) {
+                let p3 = planets[k];
+                if (p3 === p1 || p3 === p2) continue; // Don't check against track's anchor planets
+
+                let distSq = distToSegmentSquared(p3, p1, p2);
+                let dist = Math.sqrt(distSq);
+
+                let requiredGap = p3.radius + 40 * scale + 15 * scale;
+                if (dist < requiredGap) {
+                    layoutOk = false;
+
+                    // CALCULATE PERPENDICULAR VECTOR AND FORCEFULLY SHOVE P3
+                    let l2 = (p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y);
+                    let t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p3.x - p1.x) * (p2.x - p1.x) + (p3.y - p1.y) * (p2.y - p1.y)) / l2));
+                    let nearX = p1.x + t * (p2.x - p1.x);
+                    let nearY = p1.y + t * (p2.y - p1.y);
+
+                    let pushDx = p3.x - nearX;
+                    let pushDy = p3.y - nearY;
+                    let pushDist = Math.hypot(pushDx, pushDy);
+
+                    if (pushDist === 0) {
+                        pushDx = (Math.random() - 0.5) * 2;
+                        pushDy = (Math.random() - 0.5) * 2;
+                        pushDist = Math.hypot(pushDx, pushDy);
+                    }
+
+                    // Apply shoving force so next loop attempt is successful
+                    let pushForce = (requiredGap - pushDist) * 0.5 + 2; 
+                    p3.x += (pushDx / pushDist) * pushForce;
+                    p3.y += (pushDy / pushDist) * pushForce;
+
+                    // Fallback: Connect orbits around adjacent planets avoiding interior intersection
+                    let cx = width / 2;
+                    let cy = height / 2;
+                    shuffledPlanets.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+                    break;
+                }
+            }
+            if (!layoutOk) break;
+
+            let trackColor = PATH_COLORS[trackColorIndex % PATH_COLORS.length];
+            trackColorIndex++;
+
+            let tangentRatio = (r1 + r2) / d;
+            if (tangentRatio > 0.98) tangentRatio = 0.98;
+            if (isNaN(tangentRatio)) tangentRatio = 0;
+
+            let theta = Math.atan2(dy, dx);
+            let alpha = Math.acos(tangentRatio);
+
+            let steps = 40;
+            let rawPoints = [];
+
+            // ARC A
+            let startA = theta + alpha;
+            let endA = theta - alpha;
+            let sweepA = (endA + 2 * Math.PI) - startA;
+            if (sweepA < 0) sweepA += 2 * Math.PI;
+
+            for (let i = 0; i <= steps; i++) {
+                let a = startA + (sweepA * (i / steps));
+                rawPoints.push({ x: p1.x + Math.cos(a) * r1, y: p1.y + Math.sin(a) * r1 });
+            }
+            let pA_end = rawPoints[rawPoints.length - 1];
+            let startB = theta - alpha + Math.PI;
+            let pB_start = { x: p2.x + Math.cos(startB) * r2, y: p2.y + Math.sin(startB) * r2 };
+            let dAB = Math.hypot(pB_start.x - pA_end.x, pB_start.y - pA_end.y);
+            let stepsAB = Math.ceil(dAB / (12 * scale));
+            for(let i = 1; i < stepsAB; i++) {
+                rawPoints.push({
+                    x: pA_end.x + (pB_start.x - pA_end.x) * (i/stepsAB),
+                    y: pA_end.y + (pB_start.y - pA_end.y) * (i/stepsAB)
+                });
+            }
+
+            // ARC B
+            let endB = theta + alpha + Math.PI;
+            let sweepB = (endB - 2 * Math.PI) - startB;
+            if (sweepB > 0) sweepB -= 2 * Math.PI;
+
+            for (let i = 0; i <= steps; i++) {
+                let a = startB + (sweepB * (i / steps));
+                rawPoints.push({ x: p2.x + Math.cos(a) * r2, y: p2.y + Math.sin(a) * r2 });
+            }
+
+            let pB_end = rawPoints[rawPoints.length - 1];
+            let pA_start = { x: p1.x + Math.cos(startA) * r1, y: p1.y + Math.sin(startA) * r1 };
+            let dBA = Math.hypot(pA_start.x - pB_end.x, pA_start.y - pB_end.y);
+            let stepsBA = Math.ceil(dBA / (12 * scale));
+            for(let i = 1; i < stepsBA; i++) {
+                rawPoints.push({
+                    x: pB_end.x + (pA_start.x - pB_end.x) * (i/stepsBA),
+                    y: pB_end.y + (pA_start.y - pB_end.y) * (i/stepsBA)
+                });
+            }
+
+            rawTracks.push({ trackColor: trackColor, points: rawPoints });
+        }
+        attempts++;
+    }
+
+    for (let j = 0; j < numPaths; j++) {
+        let trk = rawTracks[j];
+        if(!trk) continue;
+        let smoothedPoints = [];
+        for (let i = 0; i < trk.points.length; i++) {
+            let prev = trk.points[(i - 1 + trk.points.length) % trk.points.length];
+            let curr = trk.points[i];
+            let next = trk.points[(i + 1) % trk.points.length];
+            smoothedPoints.push({
+                x: prev.x * 0.25 + curr.x * 0.5 + next.x * 0.25,
+                y: prev.y * 0.25 + curr.y * 0.5 + next.y * 0.25
+            });
+        }
+
+        tracks.push(new Track(trk.trackColor, j, smoothedPoints));
+        let currentTrackIdx = j;
+        let currentTrack = tracks[currentTrackIdx];
+
+        let moonCount = 0;
+        if (roundsCompleted === 1) moonCount = j < 1 ? 1 : 0;
+        if (roundsCompleted === 2) moonCount = j < 2 ? 1 : 0;
+        if (roundsCompleted >= 3) moonCount = 1;
+
+        let finalMoonRadius = 6 * scale * 2.0 * 0.7 * mobMult;
+
+        for(let m=0; m<moonCount; m++) {
+            moons.push({
+                trackIdx: currentTrackIdx,
+                s: Math.random() * currentTrack.totalLength,
+                speed: BASE_SHIP_SPEED * 0.8,
+                color: trk.trackColor,
+                radius: finalMoonRadius
+            });
+        }
+
+        let orbSpeed = 0;
+        if (roundsCompleted >= 4) orbSpeed = -(BASE_SHIP_SPEED * 0.8) * 0.35;
+        let orbCount = roundsCompleted >= 9 ? 2 : 1;
+        for(let o=0; o<orbCount; o++) {
+            collectibles.push({
+                trackIdx: currentTrackIdx,
+                s: Math.random() * currentTrack.totalLength,
+                color: trk.trackColor,
+                active: true,
+                speed: orbSpeed,
+                pulseTime: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    if (tracks.length > 0 && oldLengths.length > 0) {
+        let oldLen = oldLengths[spaceship.trackIdx] || 1;
+        let newLen = tracks[spaceship.trackIdx] ? tracks[spaceship.trackIdx].totalLength : 1;
+        spaceship.s = (spaceship.s / oldLen) * newLen;
+        if(isNaN(spaceship.s)) spaceship.s = 0;
+        spaceship.trackIdx = Math.min(spaceship.trackIdx, tracks.length - 1);
+    }
+}
+
+window.adjustSpeed = function(delta) {
+    spaceship.speed = Math.max(BASE_SHIP_SPEED * 0.3, Math.min(BASE_SHIP_SPEED * 2.2, spaceship.speed + delta));
+};
+
+window.togglePause = function() {
+    if (spaceship.lives <= 0) return;
+    if (!gameStarted) {
+        gameStarted = true;
+        document.getElementById('intro-text').style.display = 'none';
+    }
+    if (isReadyState) {
+        isPaused = false;
+        isReadyState = false;
+    } else {
+        isPaused = !isPaused;
+    }
+};
+
+window.startGameInteraction = function() {
+    if (!gameStarted) {
+        gameStarted = true;
+        document.getElementById('intro-text').style.display = 'none';
+    }
+    if (isPaused && spaceship.lives > 0 && isReadyState) {
+        isPaused = false;
+        isReadyState = false;
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    let key = e.key.toLowerCase();
+    
+    if (key === ' ' && spaceship.lives <= 0) {
+        resetGame(true);
+        return;
+    }
+    if (key === 'p' || key === ' ') {
+        if (spaceship.lives > 0) {
+            if (isReadyState) {
+                startGameInteraction();
+            } else {
+                isPaused = !isPaused;
+            }
+        }
+        return;
+    }
+    if (isPaused && spaceship.lives > 0 && key !== 'q') {
+        startGameInteraction();
+    }
+    
+    // NUMBER KEY CHECK: Skip to specific round
+    if (key >= '1' && key <= '9') {
+        let targetRound = parseInt(key);
+        roundsCompleted = targetRound - 1;
+        // Dynamically recalculate planet count based on targeted round level
+        currentPlanetCount = Math.min(8, 3 + Math.max(0, targetRound - 3));
+        document.getElementById('rounds-val').innerText = roundsCompleted;
+        resetGame(false); // Clean track reset without wiping variables
+        return;
+    }
+
+    if (e.key === 'ArrowUp') {
+        startGameInteraction();
+        attemptJump(-1);
+    } else if (e.key === 'ArrowDown') {
+        startGameInteraction();
+        attemptJump(1);
+    } else if (e.key === 'ArrowLeft') {
+        startGameInteraction();
+        attemptJump(-1);
+    } else if (e.key === 'ArrowRight') {
+        startGameInteraction();
+        attemptJump(1);
+    } else if (key === '-' || key === '_') {
+        timeScale = Math.max(0.1, timeScale - 0.1);
+    } else if (key === '=' || key === '+') {
+        timeScale = Math.min(3.0, timeScale + 0.1);
+    } else if (key === 'q') {
+        resetGame(true);
+    } else if (key === 'c') {
+        collisionsEnabled = !collisionsEnabled;
+    } else if (key === 'l') {
+        if (currentPlanetCount < 8) {
+            currentPlanetCount++;
+            resetGame(false);
+        }
+    }
+});
+
+function getClosestPointOnTrack(pt, targetTrack) {
+    if (!targetTrack || targetTrack.totalLength === 0) return { s: 0, dist: Infinity, p: {x:0, y:0, tx:1, ty:0} };
+    let minD = Infinity;
+    let bestS = 0;
+    let checkStep = Math.max(10, targetTrack.totalLength / 100);
+    for(let s = 0; s < targetTrack.totalLength; s += checkStep) {
+        let p = targetTrack.getPointAndTangent(s);
+        let d = Math.hypot(p.x - pt.x, p.y - pt.y);
+        if (d < minD) { minD = d; bestS = s; }
+    }
+    let localMinD = minD;
+    let refinedS = bestS;
+    for(let s = bestS - checkStep; s <= bestS + checkStep; s += 2) {
+        let rs = (s + targetTrack.totalLength) % targetTrack.totalLength;
+        let p = targetTrack.getPointAndTangent(rs);
+        let d = Math.hypot(p.x - pt.x, p.y - pt.y);
+        if (d < localMinD) { localMinD = d; refinedS = rs; }
+    }
+    return { s: refinedS, dist: localMinD, p: targetTrack.getPointAndTangent(refinedS) };
+}
+
+window.attemptJump = function(direction) {
+    startGameInteraction();
+    if(spaceship.isDead || tracks.length === 0) return;
+    let currTrack = tracks[spaceship.trackIdx];
+    let currState = currTrack.getPointAndTangent(spaceship.s);
+    let bestTarget = null;
+    let minDist = JUMP_BRIDGE_RADIUS;
+    for (let i = 0; i < tracks.length; i++) {
+        if (i === spaceship.trackIdx) continue;
+        let closest = getClosestPointOnTrack(currState, tracks[i]);
+        if (closest.dist < minDist) {
+            minDist = closest.dist;
+            bestTarget = { idx: i, s: closest.s, p: closest.p };
+        }
+    }
+    if (bestTarget) {
+        let dotProduct = currState.tx * bestTarget.p.tx + currState.ty * bestTarget.p.ty;
+        if (dotProduct < 0) {
+            spaceship.speed *= -1;
+        }
+        spaceship.jumpStartX = currState.x;
+        spaceship.jumpStartY = currState.y;
+        spaceship.jumpBlend = 1.0;
+        spaceship.trackIdx = bestTarget.idx;
+        spaceship.s = bestTarget.s;
+    }
+}
+
+function triggerCrash() {
+    if(spaceship.isDead) return;
+    spaceship.lives--;
+    spaceship.isDead = true;
+    spaceship.deathTimer = 100;
+    let trk = tracks[spaceship.trackIdx];
+    if (trk) {
+        let pt = trk.getPointAndTangent(spaceship.s);
+        createExplosion(pt.x, pt.y);
+    }
+    if(spaceship.lives <= 0) {
+        document.getElementById('go-rounds').innerText = roundsCompleted + " ROUNDS";
+        let goEl = document.getElementById('game-over');
+        goEl.style.display = 'flex';
+        gameOverState.x = canvas.width / 2;
+        gameOverState.y = canvas.height / 2;
+        gameOverState.vx = (Math.random() > 0.5 ? 1 : -1) * (Math.random() * 50 + 80) * scale;
+        gameOverState.vy = (Math.random() > 0.5 ? 1 : -1) * (Math.random() * 50 + 80) * scale;
+        gameOverState.tail = [];
+    }
+}
+
+function createExplosion(x, y) {
+    for(let i = 0; i < 40; i++) {
+        particles.push({
+            x: x, y: y,
+            vx: (Math.random() - 0.5) * 8 * scale,
+            vy: (Math.random() - 0.5) * 8 * scale,
+            life: 1.0,
+            color: Math.random() > 0.5 ? '#ffaa00' : '#ffffff'
+        });
+    }
+}
+
+function drawSpaceship(pt, color) {
+    if (spaceship.invincibleTimer > 0 && !spaceship.isDead) {
+        if (Math.floor(Date.now() / 150) % 2 === 0) return;
+    }
+
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(Math.atan2(pt.ty, pt.tx));
+    if (spaceship.speed < 0) ctx.rotate(Math.PI);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(spaceship.length/2 * scale, 0);
+    ctx.lineTo(-spaceship.length/2 * scale, spaceship.width/2 * scale);
+    ctx.lineTo(-spaceship.length/4 * scale, 0);
+    ctx.lineTo(-spaceship.length/2 * scale, -spaceship.width/2 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#ffaa00';
+    ctx.beginPath();
+    ctx.moveTo(-spaceship.length/4 * scale - 2, 0);
+    ctx.lineTo(-spaceship.length/2 * scale - Math.random()*12*scale*mobMult, -spaceship.width/4 * scale);
+    ctx.lineTo(-spaceship.length * scale - Math.random()*15*scale*mobMult, 0);
+    ctx.lineTo(-spaceship.length/2 * scale - Math.random()*12*scale*mobMult, spaceship.width/4 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+}
+
+function loop(timestamp) {
+    let dt = (timestamp - lastTime) / 1000;
+    if (dt > 0.1) dt = 0.1;
+    lastTime = timestamp;
+
+    let activeDt = dt * timeScale;
+    if (isPaused) activeDt = 0;
+
+    if (tracks.length > 0) {
+        if (spaceship.isDead) {
+            spaceship.deathTimer--;
+            if(spaceship.deathTimer <= 0 && spaceship.lives > 0) {
+                spaceship.isDead = false;
+                spaceship.invincibleTimer = 1.5;
+            }
+        } else {
+            if (spaceship.invincibleTimer > 0 && !isPaused) {
+                spaceship.invincibleTimer -= dt;
+            }
+            let currentTrack = tracks[spaceship.trackIdx];
+            if (currentTrack) {
+                spaceship.s += spaceship.speed * activeDt;
+                spaceship.s = (spaceship.s % currentTrack.totalLength + currentTrack.totalLength) % currentTrack.totalLength;
+            }
+        }
+
+        for(let moon of moons) {
+            moon.s += moon.speed * planetSpeedMultiplier * activeDt;
+            let moonTrack = tracks[moon.trackIdx];
+            if(moonTrack) {
+                moon.s = (moon.s % moonTrack.totalLength + moonTrack.totalLength) % moonTrack.totalLength;
+            }
+        }
+        for(let c of collectibles) {
+            if (c.active && c.speed !== 0) {
+                c.s += c.speed * planetSpeedMultiplier * activeDt;
+                let cTrack = tracks[c.trackIdx];
+                if(cTrack) {
+                    c.s = (c.s % cTrack.totalLength + cTrack.totalLength) % cTrack.totalLength;
+                }
+            }
+        }
+    }
+
+    ctx.fillStyle = '#050510';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    starRotation += activeDt * 0.05;
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(starRotation);
+
+    let timeNow = Date.now();
+    for(let star of stars) {
+        let intensity = star.baseAlpha + Math.sin(timeNow * star.speed + star.phase) * 0.3;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(0, Math.min(1, intensity))})`;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    if (tracks.length === 0) { requestAnimationFrame(loop); return; }
+
+    for(let p of planets) {
+        ctx.save();
+        if (p.type === 'sun') {
+            ctx.shadowColor = '#FFaa00';
+            ctx.shadowBlur = 40 * scale;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+            ctx.fillStyle = p.color1;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.clip();
+
+            let sunGrad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius);
+            sunGrad.addColorStop(0, '#FFD700');
+            sunGrad.addColorStop(0.3, '#FF9900');
+            sunGrad.addColorStop(0.8, '#FF4500');
+            sunGrad.addColorStop(1, '#cc2200');
+            ctx.fillStyle = sunGrad;
+            ctx.fillRect(p.x - p.radius, p.y - p.radius, p.radius*2, p.radius*2);
+
+            for (let f of p.features) {
+                let pulse = Math.sin(timeNow * f.pulseSpeed + f.phase) * 0.5 + 0.5;
+                let r = f.baseR * p.radius;
+                ctx.fillStyle = `rgba(${f.rgb}, ${f.maxAlpha * pulse})`;
+                ctx.beginPath();
+                ctx.arc(p.x + f.xOff * p.radius, p.y + f.yOff * p.radius, r, 0, Math.PI*2);
+                ctx.fill();
+            }
+
+            ctx.strokeStyle = 'rgba(255, 200, 0, 0.5)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+            ctx.stroke();
+
+            ctx.restore();
+            continue;
+        }
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+        ctx.clip();
+        let grad = ctx.createRadialGradient(p.x + p.radius*0.3, p.y + p.radius*0.3, p.radius*0.1, p.x, p.y, p.radius);
+        grad.addColorStop(0, p.color1);
+        grad.addColorStop(1, p.color2);
+        ctx.fillStyle = grad;
+        ctx.fillRect(p.x - p.radius, p.y - p.radius, p.radius*2, p.radius*2);
+        ctx.fillStyle = p.color2;
+        for (let d of p.dots) {
+            let curX = (d.phaseX + timeNow * p.rotSpeed) % 2;
+            if (curX < 0) curX += 2;
+            let finalXOff = curX - 1;
+            let warp = Math.sqrt(Math.max(0.01, 1 - finalXOff * finalXOff));
+            ctx.globalAlpha = d.alpha;
+            ctx.beginPath();
+            ctx.ellipse(p.x + finalXOff * p.radius, p.y + d.yOff * p.radius, d.r * p.radius * warp, d.r * p.radius, 0, 0, Math.PI*2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1.0;
+
+        for (let f of p.features) {
+            let curX = (f.phaseX + timeNow * p.rotSpeed) % 2;
+            if (curX < 0) curX += 2;
+            let finalXOff = curX - 1;
+            let warp = Math.sqrt(Math.max(0.01, 1 - finalXOff * finalXOff));
+            let cx = p.x + finalXOff * p.radius;
+            let cy = p.y + f.yOff * p.radius;
+            let rx = f.r * p.radius * warp;
+            let ry = f.r * p.radius;
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (p.type === 'water') {
+                ctx.fillStyle = cloudPattern;
+            } else {
+                ctx.fillStyle = craterPattern;
+            }
+            ctx.globalAlpha = f.op;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+            let dupXOff = finalXOff > 0 ? finalXOff - 2 : finalXOff + 2;
+            let dupWarp = Math.sqrt(Math.max(0.01, 1 - dupXOff * dupXOff));
+            let dcx = p.x + dupXOff * p.radius;
+            ctx.save();
+            ctx.translate(dcx, cy);
+            if (p.type === 'water') {
+                ctx.fillStyle = cloudPattern;
+            } else {
+                ctx.fillStyle = craterPattern;
+            }
+            ctx.globalAlpha = f.op;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, f.r * p.radius * dupWarp, ry, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+        }
+        let shadowGrad = ctx.createRadialGradient(p.x + p.radius*0.3, p.y + p.radius*0.3, p.radius*0.1, p.x, p.y, p.radius);
+        shadowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.1)');
+        shadowGrad.addColorStop(0.4, 'rgba(0, 0, 0, 0)');
+        shadowGrad.addColorStop(0.8, 'rgba(0, 0, 0, 0.6)');
+        shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0.95)');
+        ctx.fillStyle = shadowGrad;
+        ctx.fillRect(p.x - p.radius, p.y - p.radius, p.radius*2, p.radius*2);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI*2);
+        ctx.stroke();
+    }
+
+    for(let i=0; i<tracks.length; i++) {
+        let t = tracks[i];
+        if(!t || t.totalLength === 0) continue;
+        let isActive = (!spaceship.isDead && i === spaceship.trackIdx);
+        ctx.strokeStyle = t.color;
+        ctx.lineWidth = isActive ? 3 : 1.5;
+        ctx.globalAlpha = isActive ? 1.0 : 0.45;
+        if (isActive) {
+            ctx.shadowColor = t.color;
+            ctx.shadowBlur = 15;
+        } else {
+            ctx.shadowBlur = 0;
+        }
+        ctx.beginPath();
+        ctx.moveTo(t.points[0].x, t.points[0].y);
+        for(let k=1; k<t.points.length; k++) {
+            ctx.lineTo(t.points[k].x, t.points[k].y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+    ctx.globalAlpha = 1.0;
+
+    let shipTrack = tracks[spaceship.trackIdx];
+    let sX = 0, sY = 0;
+
+    if (shipTrack && shipTrack.totalLength > 0) {
+        let targetState = shipTrack.getPointAndTangent(spaceship.s);
+        if (!spaceship.isDead) {
+            if (spaceship.jumpBlend > 0.01) {
+                sX = targetState.x + (spaceship.jumpStartX - targetState.x) * spaceship.jumpBlend;
+                sY = targetState.y + (spaceship.jumpStartY - targetState.y) * spaceship.jumpBlend;
+                spaceship.jumpBlend *= 0.85;
+            } else {
+                sX = targetState.x;
+                sY = targetState.y;
+                spaceship.jumpBlend = 0;
+            }
+            let visualShipState = { x: sX, y: sY, tx: targetState.tx, ty: targetState.ty };
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            for(let idx = 0; idx < tracks.length; idx++) {
+                if (idx === spaceship.trackIdx) continue;
+                let targetTrack = tracks[idx];
+                let closest = getClosestPointOnTrack(targetState, targetTrack);
+                if (closest.dist <= JUMP_BRIDGE_RADIUS) {
+                    ctx.strokeStyle = targetTrack.color;
+                    ctx.globalAlpha = 0.8;
+                    ctx.beginPath();
+                    ctx.moveTo(targetState.x, targetState.y);
+                    ctx.lineTo(closest.p.x, closest.p.y);
+                    ctx.stroke();
+                }
+            }
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 1.0;
+
+            drawSpaceship(visualShipState, shipTrack.color);
+        }
+    }
+    
+    let activeOrbs = 0;
+    for(let i=0; i<collectibles.length; i++) {
+        let c = collectibles[i];
+        if(!c.active) continue;
+        activeOrbs++;
+        let t = tracks[c.trackIdx];
+        if(!t) continue;
+        let p = t.getPointAndTangent(c.s);
+        c.pulseTime += activeDt * 5;
+        let pulseAnim = Math.sin(c.pulseTime) * 1.5 * scale;
+        let diaR = Math.max(2, (6 * scale * mobMult) + pulseAnim);
+
+        ctx.shadowColor = c.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - diaR);
+        ctx.lineTo(p.x + diaR, p.y);
+        ctx.lineTo(p.x, p.y + diaR);
+        ctx.lineTo(p.x - diaR, p.y);
+        ctx.closePath();
+        ctx.strokeStyle = c.color;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        if(!spaceship.isDead && c.trackIdx === spaceship.trackIdx && spaceship.jumpBlend < 0.1) {
+            let s1 = c.s;
+            let s2 = spaceship.s;
+            let trackLen = t.totalLength;
+            let dist1 = Math.abs(s1 - s2);
+            let dist2 = trackLen - dist1;
+            let shortestDist = Math.min(dist1, dist2);
+            if(shortestDist < 15 * scale * mobMult) {
+                c.active = false;
+                activeOrbs--;
+            }
+        }
+    }
+
+    if(activeOrbs === 0 && collectibles.length > 0 && !spaceship.isDead) {
+        if (currentPlanetCount < 8 && roundsCompleted >= 3) {
+            currentPlanetCount++;
+        }
+        roundsCompleted++;
+        document.getElementById('rounds-val').innerText = roundsCompleted;
+        if (roundsCompleted > 0 && roundsCompleted % 4 === 0) {
+            spaceship.lives++;
+        }
+        resetGame(false);
+        requestAnimationFrame(loop);
+        return;
+    }
+
+    for(let moon of moons) {
+        let moonTrack = tracks[moon.trackIdx];
+        if (!moonTrack || moonTrack.totalLength === 0) continue;
+        let moonPt = moonTrack.getPointAndTangent(moon.s);
+        let visR = moon.radius * 1.25;
+        let mGrad = ctx.createRadialGradient(moonPt.x + visR*0.3, moonPt.y + visR*0.3, visR*0.1, moonPt.x, moonPt.y, visR);
+        mGrad.addColorStop(0, '#ffffff');
+        mGrad.addColorStop(0.4, moon.color);
+        mGrad.addColorStop(1, '#111111');
+        ctx.fillStyle = mGrad;
+        ctx.shadowColor = moon.color;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(moonPt.x, moonPt.y, visR, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        if(!spaceship.isDead && collisionsEnabled && spaceship.invincibleTimer <= 0) {
+            if (moon.trackIdx === spaceship.trackIdx && spaceship.jumpBlend < 0.1) {
+                let trackLen = moonTrack.totalLength;
+                let dist1 = Math.abs(moon.s - spaceship.s);
+                let shortestDist = Math.min(dist1, trackLen - dist1);
+                if (shortestDist < 40 * scale * mobMult) {
+                    let collisionRadius = moon.radius + ((spaceship.length/2)*scale);
+                    if (shortestDist < collisionRadius) {
+                        triggerCrash();
+                    }
+                }
+            }
+        }
+    }
+
+    particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = p.life;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 3*scale, 0, Math.PI*2); ctx.fill();
+        p.x += p.vx * activeDt * 60;
+        p.y += p.vy * activeDt * 60;
+        p.life -= 0.02 * (activeDt * 60);
+    });
+    particles = particles.filter(p => p.life > 0);
+    ctx.globalAlpha = 1.0;
+
+    for(let i=0; i<spaceship.lives; i++) {
+        let lx = canvas.width - 30 - (i * 25);
+        let ly = 30;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(-Math.PI / 2);
+        ctx.scale(0.8, 0.8);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(spaceship.length/2 * scale, 0);
+        ctx.lineTo(-spaceship.length/2 * scale, spaceship.width/2 * scale);
+        ctx.lineTo(-spaceship.length/4 * scale, 0);
+        ctx.lineTo(-spaceship.length/2 * scale, -spaceship.width/2 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffaa00';
+        ctx.beginPath();
+        ctx.moveTo(-spaceship.length/4 * scale - 2, 0);
+        ctx.lineTo(-spaceship.length/2 * scale - Math.random()*8*scale, -spaceship.width/4 * scale);
+        ctx.lineTo(-spaceship.length * scale - Math.random()*10*scale, 0);
+        ctx.lineTo(-spaceship.length/2 * scale - Math.random()*8*scale, spaceship.width/4 * scale);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    if (spaceship.lives <= 0) {
+        let goRad = 75;
+        gameOverState.x += gameOverState.vx * dt;
+        gameOverState.y += gameOverState.vy * dt;
+        if (gameOverState.x < goRad) { gameOverState.x = goRad; gameOverState.vx *= -1; }
+        if (gameOverState.x > canvas.width - goRad) { gameOverState.x = canvas.width - goRad; gameOverState.vx *= -1; }
+        if (gameOverState.y < goRad) { gameOverState.y = goRad; gameOverState.vy *= -1; }
+        if (gameOverState.y > canvas.height - goRad) { gameOverState.y = canvas.height - goRad; gameOverState.vy *= -1; }
+        let goEl = document.getElementById('game-over');
+        goEl.style.left = gameOverState.x + 'px';
+        goEl.style.top = gameOverState.y + 'px';
+        goEl.style.bottom = 'auto';
+        goEl.style.transform = 'translate(-50%, -50%)';
+
+        let goX = gameOverState.x;
+        let goY = gameOverState.y;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(goX, goY, goRad, 0, Math.PI*2);
+        ctx.stroke();
+
+        let orbTime = timeNow * 0.0015;
+        let orbX = goX + Math.cos(orbTime) * goRad;
+        let orbY = goY + Math.sin(orbTime) * goRad;
+        let pulse = Math.sin(timeNow * 0.005) * 2;
+        let r = 6 * scale + pulse;
+        if (!gameOverState.tail) gameOverState.tail = [];
+        gameOverState.tail.push({x: orbX, y: orbY});
+        if (gameOverState.tail.length > 180) gameOverState.tail.shift();
+        ctx.beginPath();
+        for(let i=0; i<gameOverState.tail.length; i++) {
+            let pt = gameOverState.tail[i];
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.shadowColor = '#fff';
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(orbX, orbY - r);
+        ctx.lineTo(orbX + r, orbY);
+        ctx.lineTo(orbX, orbY + r);
+        ctx.lineTo(orbX - r, orbY);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+
+    if (isPaused && spaceship.lives > 0) {
+        if (isReadyState && gameStarted) {
+            ctx.fillStyle = '#fff';
+            ctx.font = `300 ${24 * scale}px 'Helvetica Neue', Helvetica, Arial, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText("READY - TAP OR PRESS KEY", canvas.width / 2, canvas.height / 2 - 60 * scale);
+        } else if (!isReadyState && gameStarted) {
+            let pX = canvas.width / 2;
+            let pY = canvas.height / 2;
+            let pRad = 75;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(pX, pY, pRad, 0, Math.PI*2);
+            ctx.stroke();
+
+            let orbTime = timeNow * 0.0015;
+            let orbX = pX + Math.cos(orbTime) * pRad;
+            let orbY = pY + Math.sin(orbTime) * pRad;
+            let pulse = Math.sin(timeNow * 0.005) * 2;
+            let r = 6 * scale + pulse;
+            ctx.shadowColor = '#fff';
+            ctx.shadowBlur = 10;
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(orbX, orbY - r);
+            ctx.lineTo(orbX + r, orbY);
+            ctx.lineTo(orbX, orbY + r);
+            ctx.lineTo(orbX - r, orbY);
+            ctx.closePath();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#fff';
+            ctx.font = `300 ${20 * scale}px 'Helvetica Neue', Helvetica, Arial, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.fillText("PAUSED", pX, pY + 6 * scale);
+        }
+    }
+
+    requestAnimationFrame(loop);
+}
+
+window.onload = () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    if (isMobile) {
+        document.getElementById('mobile-controls').style.display = 'block';
+    }
+    resetGame(true);
+    requestAnimationFrame(loop);
+};
+
+</script>
+</body>
+</html>

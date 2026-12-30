@@ -1,0 +1,3556 @@
+<!DOCTYPE html>
+<html lang="en" data-device="desktop" data-orientation="landscape">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tune Studio — Braun-Inspired Guitar Tab &amp; Fretboard</title>
+
+  <!-- Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          },
+          colors: {
+            braun: {
+              bg: '#e7e5e0',
+              chassis: '#f4f3ef',
+              panel: '#fbfaf7',
+              recess: '#e3e1db',
+              border: '#d1cec6',
+              ink: '#1f1e1c',
+              muted: '#6c6861',
+              orange: '#ea580c',
+              teal: '#0d9488',
+              amber: '#d97706',
+              wood: '#33302c',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Tone.js for Transport Timing & Audio Context -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <style>
+    /* Braun Industrial Design Details */
+    body {
+      background-color: #e7e5e0;
+      color: #1f1e1c;
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
+    }
+
+    .braun-grille {
+      background-image: radial-gradient(#a8a29e 1.15px, transparent 1.15px);
+      background-size: 6px 6px;
+    }
+
+    /* Custom Range Slider (Braun Tactile Fader) */
+    input[type="range"].braun-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #d6d3cd;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].braun-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #1f1e1c;
+      border: 2px solid #fbfaf7;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    input[type="range"].braun-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #1f1e1c;
+      border: 2px solid #fbfaf7;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+
+    /* Scrolling Tab Viewport (GPU-accelerated for smooth mobile scrubbing & playback) */
+    #tabViewport {
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+    #tabViewport.is-dragging {
+      cursor: grabbing;
+    }
+    #tabTrack {
+      will-change: transform;
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    /* Interactive Fretboard Zone Sliding */
+    #fretboardContainer {
+      cursor: ew-resize;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: pan-y;
+    }
+    #fretboardContainer.is-sliding {
+      cursor: grabbing;
+    }
+
+    /* Hide scrollbar cleanly */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Tactile Braun Pill Buttons */
+    .layer-pill {
+      transition: all 0.15s ease;
+    }
+    .layer-pill[data-active="true"] {
+      background-color: #1f1e1c;
+      color: #fbfaf7;
+      border-color: #1f1e1c;
+    }
+    .layer-pill[data-active="false"] {
+      background-color: #fbfaf7;
+      color: #6c6861;
+      border-color: #d1cec6;
+    }
+
+    /* Mobile Portrait Adaptations (iPhone Portrait) */
+    html[data-device="mobile"][data-orientation="portrait"] .mobile-stack {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    html[data-device="mobile"][data-orientation="portrait"] .chord-slot-card {
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+
+    /* Mobile Landscape Adaptations (iPhone Landscape: compact vertical chrome so Chords + Live Fretboard fit together) */
+    html[data-device="mobile"][data-orientation="landscape"] body {
+      padding: 6px !important;
+    }
+    html[data-device="mobile"][data-orientation="landscape"] .hardware-header {
+      padding-top: 6px !important;
+      padding-bottom: 6px !important;
+    }
+    html[data-device="mobile"][data-orientation="landscape"] .transport-deck {
+      padding-top: 6px !important;
+      padding-bottom: 6px !important;
+    }
+    html[data-device="mobile"][data-orientation="landscape"] .tab-main {
+      padding-top: 6px !important;
+      padding-bottom: 6px !important;
+    }
+    html[data-device="mobile"][data-orientation="landscape"] .fretboard-section {
+      padding-top: 8px !important;
+      padding-bottom: 8px !important;
+    }
+    html[data-device="mobile"][data-orientation="landscape"] .hide-in-mobile-landscape {
+      display: none !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-2 sm:p-4 md:p-6 font-sans selection:bg-braun-orange selection:text-white overflow-x-hidden">
+
+  <!-- Main Braun Chassis Container -->
+  <div class="max-w-7xl mx-auto bg-braun-chassis border border-braun-border rounded-2xl shadow-xl overflow-hidden">
+
+    <!-- ================= HARDWARE HEADER & AUDIO LAYERS ================= -->
+    <header class="hardware-header bg-braun-panel border-b border-braun-border px-3 sm:px-6 py-3.5 sm:py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
+
+        <!-- Brand + Song & Key Selectors -->
+        <div class="flex flex-wrap items-center gap-3 sm:gap-4">
+          <div class="flex items-center gap-3">
+            <!-- Braun minimalist speaker grille emblem -->
+            <div class="w-10 h-10 rounded-xl bg-braun-recess border border-braun-border braun-grille flex items-center justify-center shrink-0">
+              <div class="w-2.5 h-2.5 rounded-full bg-braun-orange shadow-sm"></div>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 hide-in-mobile-landscape">
+                <span class="text-[11px] font-mono uppercase tracking-widest text-braun-muted">Model TP-6</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-braun-recess text-braun-ink font-semibold">JAZZ STUDY</span>
+              </div>
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-braun-ink leading-tight">
+                Tune Studio
+              </h1>
+            </div>
+          </div>
+
+          <div class="h-8 w-px bg-braun-border hidden sm:block"></div>
+
+          <!-- Repertoire Selector -->
+          <div class="flex items-center gap-2">
+            <label for="songSelect" class="text-[11px] font-mono uppercase tracking-wider text-braun-muted font-semibold">Tune</label>
+            <select id="songSelect" class="bg-braun-chassis border border-braun-border text-braun-ink text-sm font-semibold rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-braun-orange cursor-pointer">
+            </select>
+          </div>
+
+          <!-- Key Selector (defaults to song's standard key) -->
+          <div class="flex items-center gap-2">
+            <label for="keySelect" class="text-[11px] font-mono uppercase tracking-wider text-braun-muted font-semibold">Key</label>
+            <select id="keySelect" class="bg-braun-chassis border border-braun-border text-braun-ink text-sm font-mono font-semibold rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-braun-orange cursor-pointer">
+            </select>
+          </div>
+        </div>
+
+        <!-- Audio Layers & Swing Control (Arp Guide toggle removed) -->
+        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <span class="text-[10px] font-mono uppercase tracking-wider text-braun-muted mr-1 hidden sm:inline">Audio</span>
+          <button id="toggleChords" class="layer-pill text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer" data-active="true">Chords</button>
+          <button id="toggleMelody" class="layer-pill text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer" data-active="true">Melody</button>
+          <button id="toggleBass" class="layer-pill text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer" data-active="true">Bass</button>
+          <button id="toggleMetro" class="layer-pill text-xs font-medium px-2.5 py-1.5 rounded-lg border cursor-pointer" data-active="true">Metronome</button>
+
+          <div class="flex items-center gap-1.5 ml-1 pl-2 border-l border-braun-border">
+            <label for="swingSelect" class="text-[10px] font-mono uppercase tracking-wider text-braun-muted">Swing</label>
+            <select id="swingSelect" class="bg-braun-chassis border border-braun-border text-braun-ink text-xs font-mono font-semibold rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-braun-orange cursor-pointer">
+              <option value="0">Straight</option>
+              <option value="0.18">Light</option>
+              <option value="0.33" selected>Jazz Med</option>
+              <option value="0.46">Heavy</option>
+            </select>
+          </div>
+        </div>
+
+      </div>
+    </header>
+
+    <!-- ================= TRANSPORT & TAB CONTROLS (DIRECTLY ABOVE TAB) ================= -->
+    <section class="transport-deck bg-braun-chassis border-b border-braun-border px-3 sm:px-6 py-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4">
+
+        <!-- Left: Tab Title + Play/Stop + Tempo -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <h2 class="text-sm font-mono uppercase tracking-widest font-bold text-braun-ink mr-1">Tab</h2>
+
+          <button id="playBtn" class="inline-flex items-center gap-1.5 bg-braun-orange hover:bg-orange-700 active:scale-95 text-white font-semibold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow-sm transition cursor-pointer">
+            <svg id="playIcon" class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <span id="playBtnText">Play</span>
+          </button>
+
+          <button id="stopBtn" class="inline-flex items-center gap-1.5 bg-braun-panel hover:bg-braun-recess active:scale-95 text-braun-ink border border-braun-border font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+            <span>Stop</span>
+          </button>
+
+          <!-- Tempo Control -->
+          <div class="flex items-center gap-2 bg-braun-panel border border-braun-border rounded-xl px-2.5 py-1.5">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-braun-muted">BPM</span>
+            <input id="bpmSlider" type="range" min="55" max="200" value="120" class="braun-slider w-20 sm:w-28" />
+            <span id="bpmDisplay" class="text-xs font-mono font-bold text-braun-ink w-8 text-right">120</span>
+          </div>
+        </div>
+
+        <!-- Right: Section Loop + Melody Tab Toggle + Drag Hint -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <!-- Section Loop Selector -->
+          <div class="flex items-center gap-1.5">
+            <label for="loopSelect" class="text-[10px] font-mono uppercase tracking-wider text-braun-muted">Loop</label>
+            <select id="loopSelect" class="bg-braun-panel border border-braun-border text-braun-ink text-xs font-mono font-semibold rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-braun-orange cursor-pointer">
+            </select>
+          </div>
+
+          <!-- Melody Tab Toggle (Default: Closed/Hidden) -->
+          <button id="toggleMelodyTabBtn" class="inline-flex items-center gap-1.5 bg-braun-panel hover:bg-braun-recess text-braun-ink border border-braun-border text-xs font-medium px-3 py-1.5 rounded-xl transition cursor-pointer">
+            <span id="melodyTabDot" class="w-2 h-2 rounded-full bg-braun-muted"></span>
+            <span id="melodyTabBtnText">Melody Tab: Hidden</span>
+          </button>
+
+          <span class="hidden xl:inline text-[11px] font-mono text-braun-muted">Drag tab to scrub</span>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ================= SCROLLING TAB (CHORD GRAPHICS + OPTIONAL MELODY TAB) ================= -->
+    <section class="tab-main relative bg-braun-panel border-b border-braun-border px-2 sm:px-4 py-3">
+      <!-- Fixed Braun-Orange Playhead Indicator -->
+      <div class="relative rounded-xl border border-braun-border bg-braun-chassis overflow-hidden">
+        <div id="playheadLine" class="pointer-events-none absolute top-0 bottom-0 z-20 w-0.5 bg-braun-orange shadow-[0_0_8px_rgba(234,88,12,0.55)]" style="left: 110px;">
+          <div class="w-3 h-3 -ml-[5px] -mt-0.5 rounded-full bg-braun-orange border-2 border-white shadow"></div>
+        </div>
+
+        <!-- Horizontally Scrollable / Draggable Tab Track (GPU translate3d) -->
+        <div id="tabViewport" class="relative w-full overflow-hidden">
+          <div id="tabTrack" class="relative flex flex-col">
+            <!-- Lane 1: Chord Graphics + Per-Chord Voicing Dropdowns -->
+            <div id="chordLane" class="flex items-stretch border-b border-braun-border/80 bg-braun-panel"></div>
+
+            <!-- Lane 2: Collapsible Melody Tab (Hidden by default) -->
+            <div id="melodyLaneWrapper" class="hidden bg-braun-chassis/70 border-t border-braun-border/50">
+              <div class="px-3 py-1 text-[10px] font-mono uppercase tracking-widest text-braun-muted bg-braun-recess/60 border-b border-braun-border/60">
+                Melody Tablature
+              </div>
+              <div id="melodyLane" class="flex items-stretch"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= STATIONARY LIVE FRETBOARD MAP (LIGHT BACKGROUND) ================= -->
+    <section class="fretboard-section bg-braun-chassis px-3 sm:px-6 py-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 mb-3">
+
+        <!-- Left: Live Fretboard Title + Active Chord Badge -->
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h2 class="text-sm font-mono uppercase tracking-widest font-bold text-braun-ink">Live Fretboard Map</h2>
+          <span id="fretboardChordBadge" class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-braun-ink text-braun-panel">Cm7 • m.1</span>
+          <span id="fretboardArpTones" class="text-xs font-mono text-braun-muted hidden sm:inline">C – Eb – G – Bb</span>
+        </div>
+
+        <!-- Right: Per-Chord Scale/Arp Selector + Apply All + View Toggles -->
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Scale / Arpeggio Dropdown for the Active Chord -->
+          <div class="flex items-center gap-1.5">
+            <label for="activeScaleSelect" class="text-[10px] font-mono uppercase tracking-wider text-braun-muted">Scale/Arp</label>
+            <select id="activeScaleSelect" class="bg-braun-panel border border-braun-border text-braun-ink text-xs font-semibold rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-braun-orange cursor-pointer max-w-[200px] sm:max-w-[240px]">
+            </select>
+            <button id="applyScaleAllBtn" title="Apply this scale/arpeggio to every occurrence of this chord in the song" class="text-[11px] font-mono font-semibold px-2 py-1.5 rounded-lg bg-braun-panel hover:bg-braun-recess border border-braun-border text-braun-ink transition cursor-pointer">
+              All
+            </button>
+          </div>
+
+          <!-- Scale+Arp vs Arp Only Toggle -->
+          <div class="inline-flex rounded-lg border border-braun-border bg-braun-panel p-0.5 text-[11px] font-mono">
+            <button id="modeScaleArpBtn" class="px-2 py-1 rounded-md font-semibold bg-braun-ink text-white cursor-pointer">Scale+Arp</button>
+            <button id="modeArpOnlyBtn" class="px-2 py-1 rounded-md font-semibold text-braun-muted hover:text-braun-ink cursor-pointer">Arp Only</button>
+          </div>
+
+          <!-- Notes vs Scale Numbers Toggle -->
+          <div class="inline-flex rounded-lg border border-braun-border bg-braun-panel p-0.5 text-[11px] font-mono">
+            <button id="labelNotesBtn" class="px-2 py-1 rounded-md font-semibold bg-braun-ink text-white cursor-pointer">Notes</button>
+            <button id="labelDegreesBtn" class="px-2 py-1 rounded-md font-semibold text-braun-muted hover:text-braun-ink cursor-pointer">Scale #</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fretboard SVG Container (Light Braun Surface, slide horizontally to shift orange fret zone) -->
+      <div class="bg-braun-panel border border-braun-border rounded-xl p-2 sm:p-3 overflow-x-auto">
+        <div id="fretboardContainer" class="w-full min-w-[640px]"></div>
+      </div>
+
+      <!-- Compact Legend & Soloing Tip -->
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-braun-muted">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-braun-orange inline-block"></span> Root (1)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-braun-teal inline-block"></span> Guide (3 / 7)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-braun-ink inline-block"></span> Chord Tone (5 / 6)</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-stone-200 border border-stone-400 inline-block"></span> Scale Passing</span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded bg-orange-200/80 border border-orange-400 inline-block"></span>
+            <span>Active Chord Zone (slide neck)</span>
+            <button id="resetZoneBtn" title="Snap orange fret zone back to active chord" class="hidden ml-1 px-1.5 py-0.5 rounded bg-braun-panel hover:bg-braun-recess border border-braun-border text-[10px] font-semibold text-braun-ink cursor-pointer">Auto</button>
+          </span>
+        </div>
+        <div id="fretboardTip" class="text-braun-ink font-sans text-xs italic"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- =========================================================================
+       APPLICATION SCRIPT
+       ========================================================================= -->
+  <script>
+    /**
+     * =========================================================================
+     * 1. MUSIC THEORY CONSTANTS & TRANSPOSITION HELPERS
+     * =========================================================================
+     */
+    const OPEN_STRINGS_MIDI = [64, 59, 55, 50, 45, 40]; // [e(0), B(1), G(2), D(3), A(4), E(5)]
+    const STRING_NAMES = ['e', 'B', 'G', 'D', 'A', 'E'];
+    const NOTE_NAMES_FLAT  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+    const NOTE_NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const SHARP_MINOR_KEYS = new Set([4, 11, 6, 1, 8, 9]); // Em, Bm, F#m, C#m, G#m, Am
+    const SHARP_MAJOR_KEYS = new Set([7, 2, 9, 4, 11, 6]); // G, D, A, E, B, F#
+    const SCALE_DEGREE_NAMES = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', 'b6', '6', 'b7', '7'];
+    const PIXELS_PER_BEAT = 54; // Width per beat in scrolling tab
+    const PLAYHEAD_X = 110;     // Horizontal offset of the fixed playhead
+
+    const MINOR_KEY_LIST = [
+      { pc: 7,  label: 'G minor (Std)' },
+      { pc: 4,  label: 'E minor' },
+      { pc: 9,  label: 'A minor' },
+      { pc: 2,  label: 'D minor' },
+      { pc: 0,  label: 'C minor' },
+      { pc: 5,  label: 'F minor' },
+      { pc: 10, label: 'Bb minor' },
+      { pc: 3,  label: 'Eb minor' },
+      { pc: 8,  label: 'Ab minor' },
+      { pc: 1,  label: 'C# minor' },
+      { pc: 6,  label: 'F# minor' },
+      { pc: 11, label: 'B minor' }
+    ];
+
+    function pc(n) {
+      return ((n % 12) + 12) % 12;
+    }
+
+    function useSharpsForCurrentKey() {
+      const song = getCurrentSong();
+      const targetKeyPc = pc(song.defaultKeyPc + state.transpose);
+      return song.defaultKeyMode === 'major'
+        ? SHARP_MAJOR_KEYS.has(targetKeyPc)
+        : SHARP_MINOR_KEYS.has(targetKeyPc);
+    }
+
+    function pcToNoteName(pitchClass, forceSharps = null) {
+      const sharps = forceSharps !== null ? forceSharps : useSharpsForCurrentKey();
+      return (sharps ? NOTE_NAMES_SHARP : NOTE_NAMES_FLAT)[pc(pitchClass)];
+    }
+
+    function fretToMidi(stringIdx, fret) {
+      return OPEN_STRINGS_MIDI[stringIdx] + fret;
+    }
+
+    function parseRootPc(symbol) {
+      const m = symbol.match(/^([A-G])([b#]?)/);
+      if (!m) return 0;
+      const base = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]];
+      const acc = m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0;
+      return pc(base + acc);
+    }
+
+    function transposeChordSymbol(symbol, semitones) {
+      if (!semitones) return symbol;
+      const m = symbol.match(/^([A-G][b#]?)(.*)$/);
+      if (!m) return symbol;
+      const newRoot = pcToNoteName(parseRootPc(m[1]) + semitones);
+      return newRoot + m[2];
+    }
+
+    function transposeLabel(label, semitones) {
+      if (!semitones) return label;
+      return label.replace(/\b([A-G][b#]?)(?=\s|m|M|dim|aug|7|9|6|maj|\b)/g, (match) => {
+        return pcToNoteName(parseRootPc(match) + semitones);
+      });
+    }
+
+    /**
+     * Transpose a 6-string voicing array [e, B, G, D, A, E] by semitones,
+     * wrapping cleanly into a comfortable playable guitar fret range (0..13).
+     */
+    function transposeVoicing(baseFrets, semitones) {
+      if (!semitones) return baseFrets.slice();
+      let shifted = baseFrets.map(f => (f === null ? null : f + semitones));
+      const played = shifted.filter(f => f !== null);
+      if (!played.length) return shifted;
+      const minFret = Math.min(...played);
+      const maxFret = Math.max(...played);
+      if (minFret < 0) {
+        shifted = shifted.map(f => (f === null ? null : f + 12));
+      } else if (maxFret > 13 && minFret >= 12) {
+        shifted = shifted.map(f => (f === null ? null : f - 12));
+      }
+      return shifted;
+    }
+
+    /**
+     * Transpose a melody tab note {s, f} by semitones, keeping frets within 0..17.
+     */
+    function transposeTabPos(s, f, semitones) {
+      let nf = f + semitones;
+      if (nf < 0) nf += 12;
+      if (nf > 17) nf -= 12;
+      return { s, f: nf };
+    }
+
+    /**
+     * =========================================================================
+     * 2. CHORD VOICING LIBRARY (MULTIPLE ALTERNATE SHAPES PER CHORD)
+     *    Fret arrays are ordered [e(0), B(1), G(2), D(3), A(4), E(5)]
+     * =========================================================================
+     */
+    const CHORD_VOICING_OPTIONS = {
+      'Gm7': [
+        { name: '6th-Str Shell (3fr)', frets: [null, 3, 3, 3, null, 3] },
+        { name: '5th-Str Drop-2 (10fr)', frets: [null, 11, 10, 12, 10, null] },
+        { name: '4th-Str Root (5fr)', frets: [6, 6, 7, 5, null, null] }
+      ],
+      'Gm': [
+        { name: '6th-Str Triad (3fr)', frets: [null, 3, 3, 5, null, 3] },
+        { name: '4th-Str Close (5fr)', frets: [3, 3, 3, 5, null, null] },
+        { name: '5th-Str Barre (10fr)', frets: [10, 11, 12, 12, 10, null] }
+      ],
+      'Gm(maj7)': [
+        { name: '6th-Str Cliché (3fr)', frets: [null, 3, 3, 4, null, 3] },
+        { name: '4th-Str Noir (4fr)', frets: [6, 7, 7, 5, null, null] },
+        { name: '5th-Str Spread (10fr)', frets: [null, 11, 11, 12, 10, null] }
+      ],
+      'Gm6': [
+        { name: '6th-Str Jazz (3fr)', frets: [null, 3, 3, 2, null, 3] },
+        { name: '5th-Str Drop-2 (8fr)', frets: [null, 8, 9, 8, 10, null] },
+        { name: '4th-Str Shell (5fr)', frets: [6, 5, 7, 5, null, null] }
+      ],
+      'Cm7': [
+        { name: '6th-Str Shell (8fr)', frets: [null, 8, 8, 8, null, 8] },
+        { name: '5th-Str Drop-2 (3fr)', frets: [null, 4, 3, 5, 3, null] },
+        { name: '4th-Str Root (10fr)', frets: [11, 11, 12, 10, null, null] }
+      ],
+      'Cm': [
+        { name: '6th-Str Triad (8fr)', frets: [null, 8, 8, 10, null, 8] },
+        { name: '5th-Str Barre (3fr)', frets: [3, 4, 5, 5, 3, null] }
+      ],
+      'Cm(maj7)': [
+        { name: '6th-Str Cliché (8fr)', frets: [null, 8, 8, 9, null, 8] },
+        { name: '5th-Str Noir (3fr)', frets: [null, 4, 4, 5, 3, null] }
+      ],
+      'Cm6': [
+        { name: '6th-Str Jazz (8fr)', frets: [null, 8, 8, 7, null, 8] },
+        { name: '5th-Str Drop-2 (3fr)', frets: [null, 4, 2, 5, 3, null] }
+      ],
+      'F7': [
+        { name: '5th-Str F9 (8fr)', frets: [null, 8, 8, 7, 8, null] },
+        { name: '6th-Str Shell (1fr)', frets: [null, 1, 2, 1, null, 1] },
+        { name: '6th-Str F13 (1fr)', frets: [null, 3, 2, 1, null, 1] }
+      ],
+      'Bbmaj7': [
+        { name: '6th-Str Shell (6fr)', frets: [null, 6, 7, 7, null, 6] },
+        { name: '5th-Str Drop-2 (1fr)', frets: [null, 3, 2, 3, 1, null] },
+        { name: '4th-Str Root (8fr)', frets: [10, 10, 10, 8, null, null] }
+      ],
+      'Ebmaj7': [
+        { name: '5th-Str Drop-2 (6fr)', frets: [null, 8, 7, 8, 6, null] },
+        { name: '6th-Str Shell (11fr)', frets: [null, 11, 12, 12, null, 11] },
+        { name: '4th-Str Root (1fr)', frets: [3, 3, 3, 1, null, null] }
+      ],
+      'Eb7': [
+        { name: '5th-Str Eb9 (6fr)', frets: [null, 6, 6, 5, 6, null] },
+        { name: '6th-Str Shell (11fr)', frets: [null, 11, 12, 11, null, 11] },
+        { name: '4th-Str Root (1fr)', frets: [3, 2, 3, 1, null, null] }
+      ],
+      'Eb9': [
+        { name: '5th-Str Eb9 (6fr)', frets: [null, 6, 6, 5, 6, null] },
+        { name: '4th-Str Rootless (5fr)', frets: [6, 6, 6, 5, null, null] },
+        { name: '6th-Str Eb13 (11fr)', frets: [null, 13, 12, 11, null, 11] }
+      ],
+      'Am7b5': [
+        { name: '6th-Str Shell (5fr)', frets: [null, 4, 5, 5, null, 5] },
+        { name: '4th-Str Drop-2 (7fr)', frets: [8, 8, 8, 7, null, null] },
+        { name: '5th-Str High (12fr)', frets: [null, 13, 12, 13, 12, null] }
+      ],
+      'D7b9': [
+        { name: '5th-Str D7b9 (5fr)', frets: [null, 4, 5, 4, 5, null] },
+        { name: 'Rootless Ebdim7 (4fr)', frets: [5, 4, 5, 4, null, null] },
+        { name: '6th-Str D7alt (10fr)', frets: [null, 11, 11, 10, null, 10] }
+      ],
+      'D7#9': [
+        { name: '5th-Str Hendrix (5fr)', frets: [null, 6, 5, 4, 5, null] },
+        { name: '5th-Str D7b9 (5fr)', frets: [null, 4, 5, 4, 5, null] },
+        { name: '6th-Str D7 (10fr)', frets: [null, 10, 11, 10, null, 10] }
+      ],
+      'A7': [
+        { name: '6th-Str Shell (5fr)', frets: [null, 5, 6, 5, null, 5] },
+        { name: '6th-Str A13 (5fr)', frets: [null, 7, 6, 5, null, 5] },
+        { name: '4th-Str Drop-2 (7fr)', frets: [9, 8, 9, 7, null, null] }
+      ],
+      'Bb7': [
+        { name: '6th-Str Shell (6fr)', frets: [null, 6, 7, 6, null, 6] },
+        { name: '6th-Str Bb13 (6fr)', frets: [null, 8, 7, 6, null, 6] },
+        { name: '5th-Str Bb9 (1fr)', frets: [null, 1, 1, 0, 1, null] }
+      ],
+      'C7': [
+        { name: '5th-Str C9 (3fr)', frets: [null, 3, 3, 2, 3, null] },
+        { name: '6th-Str Shell (8fr)', frets: [null, 8, 9, 8, null, 8] },
+        { name: '6th-Str C13 (8fr)', frets: [null, 10, 9, 8, null, 8] }
+      ],
+      'Fm7': [
+        { name: '6th-Str Shell (1fr)', frets: [null, 1, 1, 1, null, 1] },
+        { name: '5th-Str Drop-2 (8fr)', frets: [null, 9, 8, 10, 8, null] }
+      ],
+      'Em': [
+        { name: 'Open Surf (1fr)', frets: [0, 0, 0, 2, 2, 0] },
+        { name: '5th-Str Barre (7fr)', frets: [7, 8, 9, 9, 7, null] },
+        { name: '6th-Str Jazz (12fr)', frets: [null, 12, 12, 14, null, 12] }
+      ],
+      'Em(maj7)': [
+        { name: 'Open Cliché (1fr)', frets: [0, 0, 0, 1, 2, 0] },
+        { name: '5th-Str Noir (7fr)', frets: [null, 8, 8, 9, 7, null] }
+      ],
+      'Em7': [
+        { name: 'Open Cliché (1fr)', frets: [0, 0, 0, 0, 2, 0] },
+        { name: '5th-Str Drop-2 (7fr)', frets: [null, 8, 7, 9, 7, null] }
+      ],
+      'Em6': [
+        { name: '5th-Str Cliché (6fr)', frets: [null, 8, 6, 9, 7, null] },
+        { name: 'Open Jazz (1fr)', frets: [0, 2, 0, 2, 2, 0] }
+      ],
+      'Am': [
+        { name: 'Open Triad (1fr)', frets: [0, 1, 2, 2, 0, null] },
+        { name: '6th-Str Barre (5fr)', frets: [null, 5, 5, 7, null, 5] }
+      ],
+      'Am(maj7)': [
+        { name: 'Open Cliché (1fr)', frets: [0, 1, 1, 2, 0, null] },
+        { name: '6th-Str Cliché (5fr)', frets: [null, 5, 5, 6, null, 5] }
+      ],
+      'Am7': [
+        { name: 'Open Cliché (1fr)', frets: [0, 1, 0, 2, 0, null] },
+        { name: '6th-Str Shell (5fr)', frets: [null, 5, 5, 5, null, 5] }
+      ],
+      'Am6': [
+        { name: '6th-Str Cliché (4fr)', frets: [null, 5, 5, 4, null, 5] },
+        { name: 'Open Jazz (1fr)', frets: [2, 1, 2, 2, 0, null] }
+      ],
+      'C9': [
+        { name: '5th-Str C9 (2fr)', frets: [null, 3, 3, 2, 3, null] },
+        { name: '6th-Str C13 (8fr)', frets: [null, 10, 9, 8, null, 8] }
+      ],
+      'F#7': [
+        { name: '6th-Str Shell (2fr)', frets: [null, 2, 3, 2, null, 2] },
+        { name: '6th-Str F#13 (2fr)', frets: [null, 4, 3, 2, null, 2] }
+      ],
+      'B7b9': [
+        { name: '5th-Str B7b9 (1fr)', frets: [null, 1, 2, 1, 2, null] },
+        { name: 'Open B7 (1fr)', frets: [2, 0, 2, 1, 2, null] },
+        { name: '6th-Str B7 (7fr)', frets: [null, 7, 8, 7, null, 7] }
+      ],
+      'G7': [
+        { name: '6th-Str Shell (3fr)', frets: [null, 3, 4, 3, null, 3] },
+        { name: '6th-Str G13 (3fr)', frets: [null, 5, 4, 3, null, 3] },
+        { name: 'Open G7 (1fr)', frets: [1, 0, 0, 0, 2, 3] }
+      ],
+      'Fmaj7': [
+        { name: '6th-Str Shell (1fr)', frets: [null, 1, 2, 2, null, 1] },
+        { name: '5th-Str Drop-2 (8fr)', frets: [null, 10, 9, 10, 8, null] }
+      ],
+      'Ebm7': [
+        { name: '5th-Str Drop-2 (6fr)', frets: [null, 7, 6, 8, 6, null] },
+        { name: '6th-Str Shell (11fr)', frets: [null, 11, 11, 11, null, 11] }
+      ],
+      'Ab7': [
+        { name: '6th-Str Shell (4fr)', frets: [null, 4, 5, 4, null, 4] },
+        { name: '6th-Str Ab13 (4fr)', frets: [null, 6, 5, 4, null, 4] }
+      ],
+      'Dbmaj7': [
+        { name: '5th-Str Drop-2 (4fr)', frets: [null, 6, 5, 6, 4, null] },
+        { name: '6th-Str Shell (9fr)', frets: [null, 9, 10, 10, null, 9] }
+      ],
+      'Dm7b5': [
+        { name: '5th-Str Drop-2 (5fr)', frets: [null, 6, 5, 6, 5, null] },
+        { name: '6th-Str Shell (10fr)', frets: [null, 9, 10, 10, null, 10] }
+      ],
+      'G7b9': [
+        { name: 'Rootless Abdim7 (3fr)', frets: [4, 3, 4, 3, null, null] },
+        { name: '5th-Str G7b9 (9fr)', frets: [null, 9, 10, 9, 10, null] },
+        { name: '6th-Str Shell (3fr)', frets: [null, 3, 4, 3, null, 3] }
+      ],
+      'Bbm7': [
+        { name: '6th-Str Shell (6fr)', frets: [null, 6, 6, 6, null, 6] },
+        { name: '5th-Str Drop-2 (1fr)', frets: [null, 2, 1, 3, 1, null] }
+      ],
+      'Abmaj7': [
+        { name: '6th-Str Shell (4fr)', frets: [null, 4, 5, 5, null, 4] },
+        { name: '4th-Str Root (6fr)', frets: [8, 8, 8, 6, null, null] }
+      ],
+      'Cmaj7': [
+        { name: '5th-Str Drop-2 (3fr)', frets: [null, 5, 4, 5, 3, null] },
+        { name: '6th-Str Shell (8fr)', frets: [null, 8, 9, 9, null, 8] }
+      ],
+      'D7': [
+        { name: '5th-Str D9 (5fr)', frets: [null, 5, 5, 4, 5, null] },
+        { name: '6th-Str Shell (10fr)', frets: [null, 10, 11, 10, null, 10] }
+      ],
+      'Gmaj7': [
+        { name: '6th-Str Shell (3fr)', frets: [null, 3, 4, 4, null, 3] },
+        { name: '5th-Str Drop-2 (10fr)', frets: [null, 12, 11, 12, 10, null] }
+      ],
+      'F#m7': [
+        { name: '6th-Str Shell (2fr)', frets: [null, 2, 2, 2, null, 2] },
+        { name: '5th-Str Drop-2 (9fr)', frets: [null, 10, 9, 11, 9, null] }
+      ],
+      'B7': [
+        { name: '6th-Str Shell (7fr)', frets: [null, 7, 8, 7, null, 7] },
+        { name: '5th-Str B9 (1fr)', frets: [null, 2, 2, 1, 2, null] }
+      ],
+      'Emaj7': [
+        { name: '5th-Str Drop-2 (7fr)', frets: [null, 9, 8, 9, 7, null] },
+        { name: 'Open Emaj7 (1fr)', frets: [0, 0, 1, 1, 2, 0] }
+      ],
+      'C7#5': [
+        { name: '6th-Str Shell (8fr)', frets: [null, 9, 9, 8, null, 8] },
+        { name: '5th-Str Drop-2 (3fr)', frets: [null, 5, 3, 6, 3, null] }
+      ],
+      'Dbm7': [
+        { name: '5th-Str Drop-2 (4fr)', frets: [null, 5, 4, 6, 4, null] },
+        { name: '6th-Str Shell (9fr)', frets: [null, 9, 9, 9, null, 9] }
+      ],
+      'Bdim7': [
+        { name: '6th-Str Dim7 (6fr)', frets: [null, 6, 7, 6, null, 7] },
+        { name: '5th-Str Dim7 (1fr)', frets: [null, 3, 1, 3, 2, null] }
+      ],
+      'D7#11': [
+        { name: '5th-Str D9#11 (4fr)', frets: [4, 5, 5, 4, 5, null] },
+        { name: '6th-Str Shell (9fr)', frets: [null, 9, 11, 10, null, 10] }
+      ],
+      'Dm7': [
+        { name: '5th-Str Drop-2 (5fr)', frets: [null, 6, 5, 7, 5, null] },
+        { name: '6th-Str Shell (10fr)', frets: [null, 10, 10, 10, null, 10] }
+      ],
+      'Bm7b5': [
+        { name: '5th-Str Drop-2 (2fr)', frets: [null, 3, 2, 3, 2, null] },
+        { name: '6th-Str Shell (7fr)', frets: [null, 6, 7, 7, null, 7] }
+      ],
+      'E7b9': [
+        { name: '5th-Str E7b9 (6fr)', frets: [null, 6, 7, 6, 7, null] },
+        { name: 'Rootless Fdim7 (6fr)', frets: [7, 6, 7, 6, null, null] },
+        { name: 'Open E7 (1fr)', frets: [0, 0, 1, 0, 2, 0] }
+      ],
+      'Dmaj7': [
+        { name: '5th-Str Drop-2 (5fr)', frets: [null, 7, 6, 7, 5, null] },
+        { name: '6th-Str Shell (10fr)', frets: [null, 10, 11, 11, null, 10] },
+        { name: 'Open Dmaj7 (1fr)', frets: [2, 2, 2, 0, null, null] }
+      ]
+    };
+
+    const CHORD_BASS_MIDI = {
+      'Gm7': 43, 'Gm': 43, 'Gm(maj7)': 43, 'Gm6': 43,
+      'Cm7': 48, 'Cm': 48, 'Cm(maj7)': 48, 'Cm6': 48,
+      'F7': 41, 'Bbmaj7': 46, 'Ebmaj7': 39, 'Eb7': 39, 'Eb9': 39,
+      'Am7b5': 45, 'D7b9': 50, 'D7#9': 50, 'A7': 45,
+      'Bb7': 46, 'C7': 48, 'Fm7': 41,
+      'Em': 40, 'Em(maj7)': 40, 'Em7': 40, 'Em6': 40,
+      'Am': 45, 'Am(maj7)': 45, 'Am7': 45, 'Am6': 45,
+      'C9': 48, 'F#7': 42, 'B7b9': 47, 'G7': 43,
+      'Fmaj7': 41, 'Ebm7': 39, 'Ab7': 44, 'Dbmaj7': 37,
+      'Dm7b5': 50, 'G7b9': 43, 'Bbm7': 46, 'Abmaj7': 44,
+      'Cmaj7': 48, 'D7': 50, 'Gmaj7': 43, 'F#m7': 42,
+      'Bdim7': 47, 'D7#11': 50, 'Dm7': 50,
+      'Bm7b5': 47, 'E7b9': 40, 'Dmaj7': 50
+    };
+
+    /**
+     * =========================================================================
+     * 3. PER-CHORD SCALE & ARPEGGIO OPTIONS (STANDARD + ALTERNATE SUBS)
+     * =========================================================================
+     */
+    const CHORD_SCALE_OPTIONS = {
+      'Gm7': [
+        { label: 'G Dorian / Gm7 Arp', rootPc: 7, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'Classic jazz-minor sound; target Bb (b3), F (b7), and E (nat 6).' },
+        { label: 'G Blues / Gm7 Arp', rootPc: 7, scale: [0, 3, 5, 6, 7, 10], arp: [0, 3, 7, 10], tip: 'Soul-jazz grit; bend or slide Db (b5) into D (5).' },
+        { label: 'G Aeolian / Bbmaj7 Sub', rootPc: 7, scale: [0, 2, 3, 5, 7, 8, 10], arp: [3, 7, 10, 2], tip: 'Play Bbmaj7 over Gm7 to highlight the upper 9th (A).' }
+      ],
+      'Gm': [
+        { label: 'G Melodic Minor / Gm Arp', rootPc: 7, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7], tip: 'Noir minor color; lean on Bb (b3) and D (5).' },
+        { label: 'G Natural Minor / Gm7 Arp', rootPc: 7, scale: [0, 2, 3, 5, 7, 8, 10], arp: [0, 3, 7, 10], tip: 'Dark, lyrical minor phrasing.' }
+      ],
+      'Gm(maj7)': [
+        { label: 'G Melodic Minor / Gm(maj7)', rootPc: 7, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 11], tip: 'Hold the F# (maj7) for the signature noir line-cliché tension.' },
+        { label: 'G Harmonic Minor / Gm(maj7)', rootPc: 7, scale: [0, 2, 3, 5, 7, 8, 11], arp: [0, 3, 7, 11], tip: 'Adds dramatic Eb (b6) pull into D.' }
+      ],
+      'Gm6': [
+        { label: 'G Melodic Minor / Gm6 Arp', rootPc: 7, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 9], tip: 'Target E natural (6th) for the warm jazz tonic resolution.' },
+        { label: 'G Dorian / Gm6 Arp', rootPc: 7, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 9], tip: 'Smooth modal resolution with a natural 6th.' }
+      ],
+      'Cm7': [
+        { label: 'C Dorian / Cm7 Arp', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'ii chord in Bb; target Eb (b3) and Bb (b7).' },
+        { label: 'C Blues / Cm7 Arp', rootPc: 0, scale: [0, 3, 5, 6, 7, 10], arp: [0, 3, 7, 10], tip: 'Bluesy iv-chord inflection.' },
+        { label: 'C Dorian / Ebmaj7 Sub', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 10], arp: [3, 7, 10, 2], tip: 'Ebmaj7 arpeggio yields a Cm9 sound.' }
+      ],
+      'Cm': [
+        { label: 'C Melodic Minor / Cm Arp', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7], tip: 'Sets up the descending iv-chord line cliché.' },
+        { label: 'C Dorian / Cm7 Arp', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'Open minor phrasing.' }
+      ],
+      'Cm(maj7)': [
+        { label: 'C Melodic Minor / Cm(maj7)', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 11], tip: 'Highlight B natural (maj7) on the descending cliché.' },
+        { label: 'C Harmonic Minor / Cm(maj7)', rootPc: 0, scale: [0, 2, 3, 5, 7, 8, 11], arp: [0, 3, 7, 11], tip: 'Exotic minor color leading to Cm7.' }
+      ],
+      'Cm6': [
+        { label: 'C Dorian / Cm6 Arp', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 9], tip: 'Target A natural (6th) as the line cliché completes.' },
+        { label: 'C Melodic Minor / Cm6 Arp', rootPc: 0, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 9], tip: 'Smooth voice-leading into Eb9.' }
+      ],
+      'F7': [
+        { label: 'F Mixolydian / F7 Arp', rootPc: 5, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'V7 in Bb; resolve Eb (b7) down a half-step to D on Bbmaj7.' },
+        { label: 'F Bebop Dom / F7 Arp', rootPc: 5, scale: [0, 2, 4, 5, 7, 9, 10, 11], arp: [0, 4, 7, 10], tip: 'Passing E natural keeps chord tones on downbeats.' },
+        { label: 'F Altered / F7alt Arp', rootPc: 5, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10], tip: 'Outside tension resolving into Bbmaj7.' }
+      ],
+      'Bbmaj7': [
+        { label: 'Bb Ionian / Bbmaj7 Arp', rootPc: 10, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Target D (3) and A (maj7) for the lush major resolution.' },
+        { label: 'Bb Lydian / Dm7 Sub', rootPc: 10, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Dm7 arpeggio gives a bright Bbmaj9 color.' }
+      ],
+      'Ebmaj7': [
+        { label: 'Eb Lydian / Ebmaj7 Arp', rootPc: 3, scale: [0, 2, 4, 6, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'A natural (#11) keeps the scale diatonic to Bb major.' },
+        { label: 'Eb Ionian / Gm7 Sub', rootPc: 3, scale: [0, 2, 4, 5, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Gm7 arpeggio over Ebmaj7 outlines Ebmaj9.' }
+      ],
+      'Eb7': [
+        { label: 'Eb Lydian Dom / Eb7 Arp', rootPc: 3, scale: [0, 2, 4, 6, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'bVI7 chord; A natural (#11) bridges smoothly to D7.' },
+        { label: 'Eb Mixolydian / Eb7 Arp', rootPc: 3, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'Classic dominant blues color.' }
+      ],
+      'Eb9': [
+        { label: 'Eb Mixolydian / Eb9 Arp', rootPc: 3, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10, 2], tip: 'Target Db (b7) and F (9) for swinging bridge flavor.' },
+        { label: 'Eb Lydian Dom / Eb7 Arp', rootPc: 3, scale: [0, 2, 4, 6, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'Bright jazz dominant tension.' }
+      ],
+      'Am7b5': [
+        { label: 'A Locrian / Am7b5 Arp', rootPc: 9, scale: [0, 1, 3, 5, 6, 8, 10], arp: [0, 3, 6, 10], tip: 'ii° in G minor; emphasize Eb (b5) to define the half-diminished sound.' },
+        { label: 'A Locrian nat2 / Cm6 Sub', rootPc: 9, scale: [0, 2, 3, 5, 6, 8, 10], arp: [3, 6, 10, 0], tip: 'B natural (9th) from C melodic minor smooths out the ii° chord.' }
+      ],
+      'D7b9': [
+        { label: 'D Phrygian Dom / D7b9', rootPc: 2, scale: [0, 1, 4, 5, 7, 8, 10], arp: [0, 4, 7, 10, 1], tip: '5th mode of G harmonic minor; F# pulls strongly up to G.' },
+        { label: 'C Locrian / Cm7b5 Sub', rootPc: 0, scale: [0, 1, 3, 5, 6, 8, 10], arp: [0, 3, 6, 10], tip: 'Cm7b5 (C-Eb-Gb-Bb) over D7b9 outlines b7, b9, 3, and b13.' },
+        { label: 'D H-W Dim / Ebdim7 Sub', rootPc: 2, scale: [0, 1, 3, 4, 6, 7, 9, 10], arp: [1, 4, 7, 10], tip: 'Play Ebdim7 (Eb-F#-A-C) for instant V7b9 tension.' },
+        { label: 'D Altered / D7alt Arp', rootPc: 2, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10, 1], tip: 'Maximum altered tension resolving to Gm.' }
+      ],
+      'D7#9': [
+        { label: 'D Altered / D7#9 Arp', rootPc: 2, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 7, 10, 3], tip: 'F natural (#9) clashes deliciously with F# (3rd) before resolving to Gm7.' },
+        { label: 'D Phrygian Dom / D7b9', rootPc: 2, scale: [0, 1, 4, 5, 7, 8, 10], arp: [0, 4, 7, 10, 1], tip: 'Classic harmonic minor dominant pull.' }
+      ],
+      'A7': [
+        { label: 'A Mixolydian / A7 Arp', rootPc: 9, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'Secondary dominant (V/V); resolve C# down to C on D7b9.' },
+        { label: 'A Lydian Dom / A7 Arp', rootPc: 9, scale: [0, 2, 4, 6, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'Adds Eb (#11) to preview the D7b9 tension.' }
+      ],
+      'Bb7': [
+        { label: 'Bb Mixolydian / Bb7 Arp', rootPc: 10, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'Target D (3) and Ab (b7) for classic swing bridge lines.' },
+        { label: 'Bb Blues / Bb7 Arp', rootPc: 10, scale: [0, 3, 5, 6, 7, 10], arp: [0, 4, 7, 10], tip: 'Gritty blues call-and-response over the bridge.' }
+      ],
+      'C7': [
+        { label: 'C Mixolydian / C7 Arp', rootPc: 0, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'V7 of Fm7 in the C-section turnaround; target E (3) and Bb (b7).' },
+        { label: 'C Altered / C7alt Arp', rootPc: 0, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10], tip: 'Chromatic tension leading into Fm7.' }
+      ],
+      'Fm7': [
+        { label: 'F Dorian / Fm7 Arp', rootPc: 5, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'ii7 of Eb; connects C7 cleanly into Bb7.' }
+      ],
+      'Em': [
+        { label: 'E Melodic Minor / Em Arp', rootPc: 4, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7], tip: 'Surf-noir minor tonic; lean on open E, G, and B.' },
+        { label: 'E Natural Minor / Em7 Arp', rootPc: 4, scale: [0, 2, 3, 5, 7, 8, 10], arp: [0, 3, 7, 10], tip: 'Classic E minor phrasing.' }
+      ],
+      'Em(maj7)': [
+        { label: 'E Melodic Minor / Em(maj7)', rootPc: 4, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 11], tip: 'Hold the D# (maj7) for the Ventures signature noir suspense.' },
+        { label: 'E Harmonic Minor / Em(maj7)', rootPc: 4, scale: [0, 2, 3, 5, 7, 8, 11], arp: [0, 3, 7, 11], tip: 'Adds C natural (b6) pull.' }
+      ],
+      'Em7': [
+        { label: 'E Dorian / Em7 Arp', rootPc: 4, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'D natural (b7) continues the descending line cliché.' },
+        { label: 'E Blues / Em7 Arp', rootPc: 4, scale: [0, 3, 5, 6, 7, 10], arp: [0, 3, 7, 10], tip: 'Blues-rock phrasing over the open position.' }
+      ],
+      'Em6': [
+        { label: 'E Melodic Minor / Em6 Arp', rootPc: 4, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 9], tip: 'Target C# (6th) for the classic smoky surf-jazz resolution.' },
+        { label: 'E Dorian / Em6 Arp', rootPc: 4, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 9], tip: 'Smooth modal resolution.' }
+      ],
+      'Am': [
+        { label: 'A Melodic Minor / Am Arp', rootPc: 9, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7], tip: 'iv-chord noir shift; anchor around A, C, and E.' },
+        { label: 'A Dorian / Am7 Arp', rootPc: 9, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'Open minor phrasing.' }
+      ],
+      'Am(maj7)': [
+        { label: 'A Melodic Minor / Am(maj7)', rootPc: 9, scale: [0, 2, 3, 5, 7, 9, 11], arp: [0, 3, 7, 11], tip: 'Target G# (maj7) on the descending iv-chord cliché.' }
+      ],
+      'Am7': [
+        { label: 'A Dorian / Am7 Arp', rootPc: 9, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'G natural (b7) steps down smoothly to F#.' }
+      ],
+      'Am6': [
+        { label: 'A Dorian / Am6 Arp', rootPc: 9, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 9], tip: 'F# (6th) resolves cleanly into C9.' }
+      ],
+      'C9': [
+        { label: 'C Mixolydian / C9 Arp', rootPc: 0, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10, 2], tip: 'Target Bb (b7) and D (9) for swinging bridge swagger.' },
+        { label: 'C Lydian Dom / C7 Arp', rootPc: 0, scale: [0, 2, 4, 6, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'F# (#11) links directly into F#7.' }
+      ],
+      'F#7': [
+        { label: 'F# Mixolydian / F#7 Arp', rootPc: 6, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'II7 secondary dominant; resolve A# down to A on B7b9.' }
+      ],
+      'B7b9': [
+        { label: 'B Phrygian Dom / B7b9', rootPc: 11, scale: [0, 1, 4, 5, 7, 8, 10], arp: [0, 4, 7, 10, 1], tip: '5th mode of E harmonic minor; D# pulls strongly into E.' },
+        { label: 'B H-W Dim / Cdim7 Sub', rootPc: 11, scale: [0, 1, 3, 4, 6, 7, 9, 10], arp: [1, 4, 7, 10], tip: 'Play Cdim7 (C-D#-F#-A) for crisp V7b9 tension.' }
+      ],
+      'G7': [
+        { label: 'G Mixolydian / G7 Arp', rootPc: 7, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'Swinging bIII7 bridge chord; target B (3) and F (b7).' },
+        { label: 'G Blues / G7 Arp', rootPc: 7, scale: [0, 3, 5, 6, 7, 10], arp: [0, 4, 7, 10], tip: 'Classic Ventures surf-blues bridge grit.' }
+      ],
+      'Fmaj7': [
+        { label: 'F Ionian / Fmaj7 Arp', rootPc: 5, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Target A (3) and E (maj7) for a warm major resolution.' },
+        { label: 'F Lydian / Am7 Sub', rootPc: 5, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Am7 arpeggio over Fmaj7 highlights the lush 9th (G).' }
+      ],
+      'Ebm7': [
+        { label: 'Eb Dorian / Ebm7 Arp', rootPc: 3, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'ii7 of Db major; target Gb (b3) and Db (b7).' },
+        { label: 'Eb Dorian / Gbmaj7 Sub', rootPc: 3, scale: [0, 2, 3, 5, 7, 9, 10], arp: [3, 7, 10, 2], tip: 'Gbmaj7 arpeggio outlines Ebm9.' }
+      ],
+      'Ab7': [
+        { label: 'Ab Mixolydian / Ab7 Arp', rootPc: 8, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'V7 of Db; resolve Gb (b7) down to F on Dbmaj7.' },
+        { label: 'Ab Altered / Ab7alt Arp', rootPc: 8, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10], tip: 'Altered dominant pull into Dbmaj7.' }
+      ],
+      'Dbmaj7': [
+        { label: 'Db Ionian / Dbmaj7 Arp', rootPc: 1, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Bright key-center modulation; lean on F (3) and C (maj7).' },
+        { label: 'Db Lydian / Fm7 Sub', rootPc: 1, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Fm7 arpeggio yields a sparkling Dbmaj9.' }
+      ],
+      'Dm7b5': [
+        { label: 'D Locrian / Dm7b5 Arp', rootPc: 2, scale: [0, 1, 3, 5, 6, 8, 10], arp: [0, 3, 6, 10], tip: 'ii° in C minor; target Ab (b5) and C (b7).' },
+        { label: 'D Locrian nat2 / Fm6 Sub', rootPc: 2, scale: [0, 2, 3, 5, 6, 8, 10], arp: [3, 6, 10, 0], tip: 'E natural (9th) from F melodic minor smooths the ii° chord.' }
+      ],
+      'G7b9': [
+        { label: 'G Phrygian Dom / G7b9', rootPc: 7, scale: [0, 1, 4, 5, 7, 8, 10], arp: [0, 4, 7, 10, 1], tip: '5th mode of C harmonic minor; B pulls strongly to C.' },
+        { label: 'G H-W Dim / Abdim7 Sub', rootPc: 7, scale: [0, 1, 3, 4, 6, 7, 9, 10], arp: [1, 4, 7, 10], tip: 'Abdim7 (Ab-B-D-F) delivers instant V7b9 tension.' },
+        { label: 'G Altered / G7alt Arp', rootPc: 7, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10, 1], tip: 'Modern altered tension into Cm.' }
+      ],
+      'Bbm7': [
+        { label: 'Bb Dorian / Bbm7 Arp', rootPc: 10, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'ii7 in Ab major; target Db (b3) and Ab (b7).' },
+        { label: 'Bb Dorian / Dbmaj7 Sub', rootPc: 10, scale: [0, 2, 3, 5, 7, 9, 10], arp: [3, 7, 10, 2], tip: 'Dbmaj7 arpeggio over Bbm7 gives a smooth Bbm9.' }
+      ],
+      'Abmaj7': [
+        { label: 'Ab Ionian / Abmaj7 Arp', rootPc: 8, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Home tonic of ATTYA; target C (3) and G (maj7).' },
+        { label: 'Ab Lydian / Cm7 Sub', rootPc: 8, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Cm7 arpeggio outlines Abmaj9.' }
+      ],
+      'Cmaj7': [
+        { label: 'C Ionian / Cmaj7 Arp', rootPc: 0, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Target E (3) and B (maj7) for open major clarity.' },
+        { label: 'C Lydian / Em7 Sub', rootPc: 0, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Em7 arpeggio over Cmaj7 brings out the 9th (D).' }
+      ],
+      'D7': [
+        { label: 'D Mixolydian / D7 Arp', rootPc: 2, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'V7 of G; resolve C (b7) down to B on Gmaj7.' },
+        { label: 'D Lydian Dom / D7#11', rootPc: 2, scale: [0, 2, 4, 6, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'G# (#11) gives a crisp modern jazz sheen.' }
+      ],
+      'Gmaj7': [
+        { label: 'G Ionian / Gmaj7 Arp', rootPc: 7, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Bright bridge key center; target B (3) and F# (maj7).' },
+        { label: 'G Lydian / Bm7 Sub', rootPc: 7, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'Bm7 arpeggio creates a singing Gmaj9 sound.' }
+      ],
+      'F#m7': [
+        { label: 'F# Dorian / F#m7 Arp', rootPc: 6, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'ii7 of E major; target A (b3) and E (b7).' }
+      ],
+      'B7': [
+        { label: 'B Mixolydian / B7 Arp', rootPc: 11, scale: [0, 2, 4, 5, 7, 9, 10], arp: [0, 4, 7, 10], tip: 'V7 of E; resolve A (b7) down to G# on Emaj7.' },
+        { label: 'B Altered / B7alt Arp', rootPc: 11, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10], tip: 'Chromatic altered pull into Emaj7.' }
+      ],
+      'Emaj7': [
+        { label: 'E Ionian / Emaj7 Arp', rootPc: 4, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Target G# (3) and D# (maj7) at the peak of the bridge.' }
+      ],
+      'C7#5': [
+        { label: 'C Whole Tone / C7#5 Arp', rootPc: 0, scale: [0, 2, 4, 6, 8, 10], arp: [0, 4, 8, 10], tip: 'G# (#5) bridges E major smoothly back to Fm7 (Ab).' },
+        { label: 'C Altered / C7alt Arp', rootPc: 0, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10], tip: 'Classic bebop turnaround back to the A section.' }
+      ],
+      'Dbm7': [
+        { label: 'Db Dorian / Dbm7 Arp', rootPc: 1, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'Minor iv chord; highlight the chromatic descent from F to E.' }
+      ],
+      'Bdim7': [
+        { label: 'B W-H Dim / Bdim7 Arp', rootPc: 11, scale: [0, 2, 3, 5, 6, 8, 9, 11], arp: [0, 3, 6, 9], tip: 'Symmetrical passing diminished linking Cm7 down to Bbm7.' }
+      ],
+      'D7#11': [
+        { label: 'D Lydian Dom / D7#11', rootPc: 2, scale: [0, 2, 4, 6, 7, 9, 10], arp: [0, 4, 6, 10], tip: 'The signature "A" Train sound; lean on G# (#11) and F# (3).' },
+        { label: 'D Whole Tone / D7#11', rootPc: 2, scale: [0, 2, 4, 6, 8, 10], arp: [0, 4, 6, 10], tip: 'Dreamy Ellington/Strayhorn whole-tone color.' }
+      ],
+      'Dm7': [
+        { label: 'D Dorian / Dm7 Arp', rootPc: 2, scale: [0, 2, 3, 5, 7, 9, 10], arp: [0, 3, 7, 10], tip: 'ii7 in C major; target F (b3) and C (b7).' },
+        { label: 'D Dorian / Fmaj7 Sub', rootPc: 2, scale: [0, 2, 3, 5, 7, 9, 10], arp: [3, 7, 10, 2], tip: 'Fmaj7 arpeggio gives a crisp Dm9 color.' }
+      ],
+      'Bm7b5': [
+        { label: 'B Locrian / Bm7b5 Arp', rootPc: 11, scale: [0, 1, 3, 5, 6, 8, 10], arp: [0, 3, 6, 10], tip: 'ii° in A minor; emphasize F (b5) to pull toward E7b9.' },
+        { label: 'B Locrian nat2 / Dm6 Sub', rootPc: 11, scale: [0, 2, 3, 5, 6, 8, 10], arp: [3, 6, 10, 0], tip: 'C# (nat 9) from D melodic minor smooths the half-diminished sound.' }
+      ],
+      'E7b9': [
+        { label: 'E Phrygian Dom / E7b9', rootPc: 4, scale: [0, 1, 4, 5, 7, 8, 10], arp: [0, 4, 7, 10, 1], tip: '5th mode of A harmonic minor; G# pulls strongly up to A.' },
+        { label: 'E H-W Dim / Fdim7 Sub', rootPc: 4, scale: [0, 1, 3, 4, 6, 7, 9, 10], arp: [1, 4, 7, 10], tip: 'Play Fdim7 (F-G#-B-D) for instant V7b9 tension.' },
+        { label: 'E Altered / E7alt Arp', rootPc: 4, scale: [0, 1, 3, 4, 6, 8, 10], arp: [0, 4, 8, 10, 1], tip: 'Modern altered tension resolving into Am.' }
+      ],
+      'Dmaj7': [
+        { label: 'D Ionian / Dmaj7 Arp', rootPc: 2, scale: [0, 2, 4, 5, 7, 9, 11], arp: [0, 4, 7, 11], tip: 'Home tonic of Tune Up; target F# (3) and C# (maj7).' },
+        { label: 'D Lydian / F#m7 Sub', rootPc: 2, scale: [0, 2, 4, 6, 7, 9, 11], arp: [4, 7, 11, 2], tip: 'F#m7 arpeggio over Dmaj7 brings out the bright 9th (E).' }
+      ]
+    };
+
+    /**
+     * =========================================================================
+     * 4. REPERTOIRE LIBRARY (MODULAR REGISTRY FOR ADDING MORE TUNES)
+     * =========================================================================
+     */
+    const SONGS = {
+      autumnLeaves: {
+        id: 'autumnLeaves',
+        title: 'Autumn Leaves',
+        composer: 'Joseph Kosma',
+        defaultKeyPc: 7, // G minor (Real Book 6th Ed)
+        defaultBpm: 120,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 32-Bar Form', startBar: 1, endBar: 32 },
+          { id: 'A1', label: 'A1 (Bars 1–8)', startBar: 1, endBar: 8 },
+          { id: 'A2', label: 'A2 (Bars 9–16)', startBar: 9, endBar: 16 },
+          { id: 'B', label: 'B Section (Bars 17–24)', startBar: 17, endBar: 24 },
+          { id: 'C', label: 'C Turnaround (Bars 25–32)', startBar: 25, endBar: 32 }
+        ],
+        measures: [
+          // A1
+          { bar: 1, section: 'A', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 2.5 }, { s: 2, f: 5, beat: 3, dur: 0.5 }, { s: 2, f: 7, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 2, section: 'A', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }, { s: 1, f: 6, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 2.5 }, { s: 2, f: 7, beat: 3, dur: 0.5 }, { s: 2, f: 8, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Ebmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }, { s: 2, f: 7, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 5, section: 'A', chord: 'Am7b5', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 2.5 }, { s: 3, f: 7, beat: 3, dur: 0.5 }, { s: 2, f: 5, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 6, section: 'A', chord: 'D7b9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 8, beat: 0, dur: 2.0 }, { s: 3, f: 4, beat: 2.5, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 8, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0, 2], melody: [
+            { s: 3, f: 5, beat: 0, dur: 1.5 }, { s: 3, f: 7, beat: 2.5, dur: 0.5 }, { s: 2, f: 3, beat: 3, dur: 0.5 }, { s: 2, f: 5, beat: 3.5, dur: 0.5 }
+          ]},
+          // A2
+          { bar: 9, section: 'A', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 2.5 }, { s: 2, f: 5, beat: 3, dur: 0.5 }, { s: 2, f: 7, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 10, section: 'A', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }, { s: 1, f: 6, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 11, section: 'A', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 2.5 }, { s: 2, f: 7, beat: 3, dur: 0.5 }, { s: 2, f: 8, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 12, section: 'A', chord: 'Ebmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }, { s: 2, f: 7, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 13, section: 'A', chord: 'Am7b5', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 2.5 }, { s: 3, f: 7, beat: 3, dur: 0.5 }, { s: 2, f: 5, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 14, section: 'A', chord: 'D7b9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 8, beat: 0, dur: 2.0 }, { s: 3, f: 4, beat: 2.5, dur: 1.5 }
+          ]},
+          { bar: 15, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 16, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0, 2], melody: [
+            { s: 3, f: 5, beat: 0, dur: 1.5 }, { s: 3, f: 4, beat: 2.5, dur: 0.5 }, { s: 3, f: 5, beat: 3, dur: 0.5 }, { s: 3, f: 7, beat: 3.5, dur: 0.5 }
+          ]},
+          // B Section
+          { bar: 17, section: 'B', chord: 'Am7b5', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 7, beat: 0, dur: 1.5 }, { s: 3, f: 7, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 18, section: 'B', chord: 'D7b9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 7, beat: 0, dur: 1.0 }, { s: 2, f: 7, beat: 1, dur: 1.0 }, { s: 2, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 19, section: 'B', chord: 'Gm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 3, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 20, section: 'B', chord: 'Gm6', beats: 4, compBeats: [0, 2], melody: [
+            { s: 2, f: 3, beat: 0, dur: 1.5 }, { s: 2, f: 5, beat: 2.5, dur: 0.5 }, { s: 2, f: 7, beat: 3, dur: 0.5 }, { s: 1, f: 6, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 21, section: 'B', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 22, section: 'B', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }, { s: 2, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 23, section: 'B', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 7, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 24, section: 'B', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.5 }, { s: 2, f: 8, beat: 2.5, dur: 0.5 }, { s: 1, f: 6, beat: 3, dur: 0.5 }, { s: 1, f: 8, beat: 3.5, dur: 0.5 }
+          ]},
+          // C Section
+          { bar: 25, section: 'C', chord: 'Am7b5', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 10, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 26, section: 'C', chord: 'D7b9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 7, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 27, section: 'C', chord: 'Gm6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 27, section: 'C', chord: 'C7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 28, section: 'C', chord: 'Fm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 4, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 28, section: 'C', chord: 'Bb7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 29, section: 'C', chord: 'Ebmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 8, beat: 0, dur: 2.5 }, { s: 2, f: 7, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 30, section: 'C', chord: 'D7b9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 1.5 }, { s: 3, f: 4, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 31, section: 'C', chord: 'Gm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 32, section: 'C', chord: 'Gm6', beats: 4, compBeats: [0, 2], melody: [
+            { s: 3, f: 5, beat: 0, dur: 3.5 }
+          ]}
+        ]
+      },
+
+      cominHomeBaby: {
+        id: 'cominHomeBaby',
+        title: "Comin' Home Baby",
+        composer: 'Ben Tucker / Mel Tormé',
+        defaultKeyPc: 7, // G minor
+        defaultBpm: 128,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 12-Bar Chorus', startBar: 1, endBar: 12 },
+          { id: 'i', label: 'Bars 1–4 (Gm7 Vamp)', startBar: 1, endBar: 4 },
+          { id: 'iv', label: 'Bars 5–8 (Cm7 → Gm7)', startBar: 5, endBar: 8 },
+          { id: 'turn', label: 'Bars 9–12 (Turnaround)', startBar: 9, endBar: 12 }
+        ],
+        measures: [
+          { bar: 1, section: 'A', chord: 'Gm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 3, f: 5, beat: 0, dur: 0.75 }, { s: 2, f: 3, beat: 1, dur: 0.75 }, { s: 2, f: 5, beat: 2, dur: 0.5 }, { s: 2, f: 3, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Gm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 5, beat: 0, dur: 0.75 }, { s: 3, f: 3, beat: 1, dur: 0.5 }, { s: 3, f: 5, beat: 1.5, dur: 2.0 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Gm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 3, f: 5, beat: 0, dur: 0.75 }, { s: 2, f: 3, beat: 1, dur: 0.75 }, { s: 2, f: 5, beat: 2, dur: 0.5 }, { s: 1, f: 3, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Gm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 0.75 }, { s: 2, f: 3, beat: 1, dur: 0.75 }, { s: 3, f: 5, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 5, section: 'B', chord: 'Cm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 5, beat: 0, dur: 0.75 }, { s: 1, f: 4, beat: 1, dur: 0.75 }, { s: 1, f: 6, beat: 2, dur: 0.5 }, { s: 1, f: 4, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 6, section: 'B', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 0.75 }, { s: 2, f: 3, beat: 1, dur: 0.5 }, { s: 2, f: 5, beat: 1.5, dur: 2.0 }
+          ]},
+          { bar: 7, section: 'B', chord: 'Gm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 3, f: 5, beat: 0, dur: 0.75 }, { s: 2, f: 3, beat: 1, dur: 0.75 }, { s: 2, f: 5, beat: 2, dur: 0.5 }, { s: 2, f: 3, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 8, section: 'B', chord: 'Gm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 5, beat: 0, dur: 1.0 }, { s: 3, f: 3, beat: 1.5, dur: 0.5 }, { s: 3, f: 5, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 9, section: 'C', chord: 'Eb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.0 }, { s: 1, f: 4, beat: 1.5, dur: 0.5 }, { s: 2, f: 5, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 10, section: 'C', chord: 'D7#9', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.75 }, { s: 1, f: 3, beat: 1, dur: 0.75 }, { s: 2, f: 5, beat: 2, dur: 0.75 }, { s: 2, f: 3, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 11, section: 'C', chord: 'Gm7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 3, f: 5, beat: 0, dur: 2.0 }, { s: 2, f: 3, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 12, section: 'C', chord: 'D7#9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 1.0 }, { s: 2, f: 3, beat: 1.5, dur: 0.5 }, { s: 3, f: 4, beat: 2, dur: 1.75 }
+          ]}
+        ]
+      },
+
+      harlemNocturne: {
+        id: 'harlemNocturne',
+        title: 'Harlem Nocturne',
+        composer: 'Earle Hagen',
+        defaultKeyPc: 7, // G minor
+        defaultBpm: 92,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full Form (A–B–A)', startBar: 1, endBar: 24 },
+          { id: 'A1', label: 'A Section (Bars 1–8)', startBar: 1, endBar: 8 },
+          { id: 'B', label: 'B Bridge (Bars 9–16)', startBar: 9, endBar: 16 },
+          { id: 'A2', label: 'Final A (Bars 17–24)', startBar: 17, endBar: 24 }
+        ],
+        measures: [
+          // A1 (Line Cliché in Gm)
+          { bar: 1, section: 'A', chord: 'Gm', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 7, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 5, beat: 1, dur: 0.5 }, { s: 0, f: 6, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 1, section: 'A', chord: 'Gm(maj7)', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 5, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 1, f: 7, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 1, f: 10, beat: 1, dur: 0.5 }, { s: 1, f: 8, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Gm6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 5, beat: 0.5, dur: 1.5 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Cm', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 0, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 10, beat: 1, dur: 0.5 }, { s: 0, f: 11, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Cm(maj7)', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 10, beat: 0, dur: 0.5 }, { s: 0, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 7, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 1, f: 10, beat: 1, dur: 0.5 }, { s: 1, f: 8, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Cm6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 5, beat: 0.5, dur: 1.5 }
+          ]},
+          { bar: 5, section: 'A', chord: 'Eb9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 1, f: 10, beat: 0.5, dur: 0.5 }, { s: 1, f: 11, beat: 1, dur: 1.0 }, { s: 1, f: 10, beat: 2, dur: 0.5 }, { s: 1, f: 8, beat: 2.5, dur: 0.5 }, { s: 2, f: 8, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 6, section: 'A', chord: 'A7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 9, beat: 0, dur: 0.5 }, { s: 2, f: 8, beat: 0.5, dur: 0.5 }, { s: 2, f: 7, beat: 1, dur: 0.5 }, { s: 2, f: 6, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 6, section: 'A', chord: 'D7b9', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 7, beat: 0, dur: 0.5 }, { s: 3, f: 7, beat: 0.5, dur: 0.5 }, { s: 3, f: 4, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 7, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 7, beat: 0, dur: 0.75 }, { s: 3, f: 5, beat: 1, dur: 2.75 }
+          ]},
+          { bar: 8, section: 'A', chord: 'D7b9', beats: 4, compBeats: [0, 2], melody: [
+            { s: 3, f: 4, beat: 0, dur: 2.0 }, { s: 2, f: 5, beat: 2, dur: 1.75 }
+          ]},
+          // B Bridge
+          { bar: 9, section: 'B', chord: 'Bb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 0, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 6, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 0.5 }, { s: 0, f: 8, beat: 1.5, dur: 0.5 }, { s: 0, f: 9, beat: 2, dur: 0.5 }, { s: 0, f: 8, beat: 2.5, dur: 0.5 }, { s: 0, f: 6, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 10, section: 'B', chord: 'Bb7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.75 }, { s: 1, f: 6, beat: 1, dur: 2.5 }
+          ]},
+          { bar: 11, section: 'B', chord: 'Eb9', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 0, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 0.5 }, { s: 0, f: 8, beat: 1.5, dur: 0.5 }, { s: 0, f: 9, beat: 2, dur: 0.5 }, { s: 0, f: 8, beat: 2.5, dur: 0.5 }, { s: 0, f: 6, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 12, section: 'B', chord: 'Eb9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.75 }, { s: 1, f: 6, beat: 1, dur: 2.5 }
+          ]},
+          { bar: 13, section: 'B', chord: 'Bb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 0, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 6, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 0.5 }, { s: 0, f: 8, beat: 1.5, dur: 0.5 }, { s: 0, f: 9, beat: 2, dur: 0.5 }, { s: 0, f: 8, beat: 2.5, dur: 0.5 }, { s: 0, f: 6, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 14, section: 'B', chord: 'Bb7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.75 }, { s: 1, f: 6, beat: 1, dur: 2.5 }
+          ]},
+          { bar: 15, section: 'B', chord: 'Eb9', beats: 4, compBeats: [0, 2], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 1, f: 7, beat: 0.5, dur: 0.5 }, { s: 1, f: 6, beat: 1, dur: 0.5 }, { s: 2, f: 8, beat: 1.5, dur: 0.5 }, { s: 2, f: 7, beat: 2, dur: 0.5 }, { s: 2, f: 6, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 16, section: 'B', chord: 'D7b9', beats: 4, compBeats: [0], melody: [
+            { s: 2, f: 5, beat: 0, dur: 0.5 }, { s: 3, f: 8, beat: 0.5, dur: 0.5 }, { s: 3, f: 7, beat: 1, dur: 0.5 }, { s: 3, f: 6, beat: 1.5, dur: 0.5 }, { s: 3, f: 5, beat: 2, dur: 0.5 }, { s: 3, f: 4, beat: 2.5, dur: 1.5 }
+          ]},
+          // Final A
+          { bar: 17, section: 'A', chord: 'Gm', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 7, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 5, beat: 1, dur: 0.5 }, { s: 0, f: 6, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 17, section: 'A', chord: 'Gm(maj7)', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 5, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 1, f: 7, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 18, section: 'A', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 1, f: 10, beat: 1, dur: 0.5 }, { s: 1, f: 8, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 18, section: 'A', chord: 'Gm6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 5, beat: 0.5, dur: 1.5 }
+          ]},
+          { bar: 19, section: 'A', chord: 'Cm', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 0, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 10, beat: 1, dur: 0.5 }, { s: 0, f: 11, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 19, section: 'A', chord: 'Cm(maj7)', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 10, beat: 0, dur: 0.5 }, { s: 0, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 7, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 20, section: 'A', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 1, f: 10, beat: 1, dur: 0.5 }, { s: 1, f: 8, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 20, section: 'A', chord: 'Cm6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 5, beat: 0.5, dur: 1.5 }
+          ]},
+          { bar: 21, section: 'A', chord: 'Eb9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 1, f: 10, beat: 0.5, dur: 0.5 }, { s: 1, f: 11, beat: 1, dur: 1.0 }, { s: 1, f: 10, beat: 2, dur: 0.5 }, { s: 1, f: 8, beat: 2.5, dur: 0.5 }, { s: 2, f: 8, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 22, section: 'A', chord: 'A7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 9, beat: 0, dur: 0.5 }, { s: 2, f: 8, beat: 0.5, dur: 0.5 }, { s: 2, f: 7, beat: 1, dur: 0.5 }, { s: 2, f: 6, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 22, section: 'A', chord: 'D7b9', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 7, beat: 0, dur: 0.5 }, { s: 3, f: 7, beat: 0.5, dur: 0.5 }, { s: 3, f: 4, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 23, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 7, beat: 0, dur: 0.75 }, { s: 3, f: 5, beat: 1, dur: 2.75 }
+          ]},
+          { bar: 24, section: 'A', chord: 'Gm6', beats: 4, compBeats: [0], melody: [
+            { s: 3, f: 5, beat: 0, dur: 3.5 }
+          ]}
+        ]
+      },
+
+      solar: {
+        id: 'solar',
+        title: 'Solar',
+        composer: 'Miles Davis',
+        defaultKeyPc: 0, // C minor
+        defaultKeyMode: 'minor',
+        defaultBpm: 148,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 12-Bar Chorus', startBar: 1, endBar: 12 },
+          { id: 'A', label: 'Bars 1–4 (Cm → Gm7–C7)', startBar: 1, endBar: 4 },
+          { id: 'B', label: 'Bars 5–8 (Fmaj7 → Fm7–Bb7)', startBar: 5, endBar: 8 },
+          { id: 'C', label: 'Bars 9–12 (Ebmaj7 → Turnaround)', startBar: 9, endBar: 12 }
+        ],
+        measures: [
+          { bar: 1, section: 'A', chord: 'Cm(maj7)', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 0.5 }, { s: 2, f: 7, beat: 0.5, dur: 0.5 }, { s: 1, f: 4, beat: 1, dur: 0.5 }, { s: 1, f: 6, beat: 1.5, dur: 0.5 }, { s: 1, f: 8, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Cm6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 8, beat: 0, dur: 1.5 }, { s: 0, f: 7, beat: 2, dur: 0.75 }, { s: 1, f: 10, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Gm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }, { s: 1, f: 6, beat: 2, dur: 0.75 }, { s: 2, f: 7, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 4, section: 'A', chord: 'C7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.5 }, { s: 1, f: 6, beat: 2, dur: 0.75 }, { s: 1, f: 8, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 5, section: 'B', chord: 'Fmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 2.5 }, { s: 1, f: 8, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 6, section: 'B', chord: 'Fmaj7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'B', chord: 'Fm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.0 }, { s: 1, f: 9, beat: 1, dur: 1.0 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 8, section: 'B', chord: 'Bb7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.0 }, { s: 2, f: 7, beat: 1.5, dur: 0.5 }, { s: 1, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 9, section: 'C', chord: 'Ebmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 2.5 }, { s: 1, f: 6, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 10, section: 'C', chord: 'Ebm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 7, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 10, section: 'C', chord: 'Ab7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 11, section: 'C', chord: 'Dbmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 2.0 }, { s: 2, f: 5, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 12, section: 'C', chord: 'Dm7b5', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 12, section: 'C', chord: 'G7b9', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 4, beat: 0, dur: 1.75 }
+          ]}
+        ]
+      },
+
+      blueBossa: {
+        id: 'blueBossa',
+        title: 'Blue Bossa',
+        composer: 'Kenny Dorham',
+        defaultKeyPc: 0, // C minor / Db major
+        defaultKeyMode: 'minor',
+        defaultBpm: 136,
+        defaultSwing: 0, // Straight Bossa Nova
+        sections: [
+          { id: 'all', label: 'Full 16-Bar Form', startBar: 1, endBar: 16 },
+          { id: 'A', label: 'C Minor Section (Bars 1–8)', startBar: 1, endBar: 8 },
+          { id: 'B', label: 'Db Major Mod (Bars 9–12)', startBar: 9, endBar: 12 },
+          { id: 'C', label: 'Turnaround (Bars 13–16)', startBar: 13, endBar: 16 }
+        ],
+        measures: [
+          { bar: 1, section: 'A', chord: 'Cm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 8, beat: 0, dur: 2.5 }, { s: 1, f: 6, beat: 3, dur: 0.5 }, { s: 1, f: 4, beat: 3.5, dur: 0.5 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Cm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.5 }, { s: 2, f: 5, beat: 1.5, dur: 2.0 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Fm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 5, beat: 0, dur: 1.5 }, { s: 1, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Fm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 4, beat: 0, dur: 1.0 }, { s: 2, f: 5, beat: 1.5, dur: 2.0 }
+          ]},
+          { bar: 5, section: 'A', chord: 'Dm7b5', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 6, beat: 0, dur: 2.0 }, { s: 1, f: 4, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 6, section: 'A', chord: 'G7b9', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.5 }, { s: 2, f: 4, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'A', chord: 'Cm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 8, section: 'A', chord: 'Cm7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 2, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 4, beat: 2.5, dur: 0.75 }, { s: 1, f: 6, beat: 3.25, dur: 0.75 }
+          ]},
+          { bar: 9, section: 'B', chord: 'Ebm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 7, beat: 0, dur: 2.0 }, { s: 1, f: 6, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 10, section: 'B', chord: 'Ab7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 4, beat: 0, dur: 1.5 }, { s: 2, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 11, section: 'B', chord: 'Dbmaj7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 12, section: 'B', chord: 'Dbmaj7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 2, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 13, section: 'C', chord: 'Dm7b5', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 4, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 14, section: 'C', chord: 'G7b9', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.5 }, { s: 2, f: 4, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 15, section: 'C', chord: 'Cm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 16, section: 'C', chord: 'Dm7b5', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 16, section: 'C', chord: 'G7b9', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 4, beat: 0, dur: 1.75 }
+          ]}
+        ]
+      },
+
+      allTheThingsYouAre: {
+        id: 'allTheThingsYouAre',
+        title: 'All the Things You Are',
+        composer: 'Jerome Kern',
+        defaultKeyPc: 8, // Ab major
+        defaultKeyMode: 'major',
+        defaultBpm: 132,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 36-Bar Form', startBar: 1, endBar: 36 },
+          { id: 'A1', label: 'A1 (Bars 1–8)', startBar: 1, endBar: 8 },
+          { id: 'B', label: 'A2 / Eb Mod (Bars 9–16)', startBar: 9, endBar: 16 },
+          { id: 'Bridge', label: 'Bridge G/E (Bars 17–24)', startBar: 17, endBar: 24 },
+          { id: 'A3', label: 'Final A\' (Bars 25–36)', startBar: 25, endBar: 36 }
+        ],
+        measures: [
+          // A1 (Ab -> C)
+          { bar: 1, section: 'A1', chord: 'Fm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 1, beat: 0, dur: 3.5 }] },
+          { bar: 2, section: 'A1', chord: 'Bbm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 2, beat: 0, dur: 3.5 }] },
+          { bar: 3, section: 'A1', chord: 'Eb7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 5, beat: 0, dur: 1.5 }, { s: 2, f: 3, beat: 2, dur: 1.5 }] },
+          { bar: 4, section: 'A1', chord: 'Abmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 5, beat: 0, dur: 3.5 }] },
+          { bar: 5, section: 'A1', chord: 'Dbmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 6, beat: 0, dur: 3.5 }] },
+          { bar: 6, section: 'A1', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }] },
+          { bar: 7, section: 'A1', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 5, beat: 0, dur: 3.5 }] },
+          { bar: 8, section: 'A1', chord: 'Cmaj7', beats: 4, compBeats: [0, 2], melody: [{ s: 1, f: 5, beat: 0, dur: 3.0 }] },
+          // A2 (Eb -> G)
+          { bar: 9, section: 'A2', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 8, beat: 0, dur: 3.5 }] },
+          { bar: 10, section: 'A2', chord: 'Fm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 9, beat: 0, dur: 3.5 }] },
+          { bar: 11, section: 'A2', chord: 'Bb7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 8, beat: 0, dur: 1.5 }, { s: 1, f: 6, beat: 2, dur: 1.5 }] },
+          { bar: 12, section: 'A2', chord: 'Ebmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 8, beat: 0, dur: 3.5 }] },
+          { bar: 13, section: 'A2', chord: 'Abmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 0, f: 8, beat: 0, dur: 3.5 }] },
+          { bar: 14, section: 'A2', chord: 'D7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 0, f: 8, beat: 0, dur: 1.5 }, { s: 0, f: 7, beat: 2, dur: 1.5 }] },
+          { bar: 15, section: 'A2', chord: 'Gmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 0, f: 7, beat: 0, dur: 3.5 }] },
+          { bar: 16, section: 'A2', chord: 'Gmaj7', beats: 4, compBeats: [0, 2], melody: [{ s: 0, f: 7, beat: 0, dur: 3.0 }] },
+          // Bridge (G -> E -> C7#5)
+          { bar: 17, section: 'B', chord: 'Am7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 0, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2.5, dur: 1.0 }] },
+          { bar: 18, section: 'B', chord: 'D7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 7, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2.5, dur: 1.0 }] },
+          { bar: 19, section: 'B', chord: 'Gmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 8, beat: 0, dur: 3.5 }] },
+          { bar: 20, section: 'B', chord: 'Gmaj7', beats: 4, compBeats: [0, 2], melody: [{ s: 1, f: 7, beat: 0, dur: 3.0 }] },
+          { bar: 21, section: 'B', chord: 'F#m7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 7, beat: 0, dur: 2.0 }, { s: 1, f: 5, beat: 2.5, dur: 1.0 }] },
+          { bar: 22, section: 'B', chord: 'B7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 4, beat: 0, dur: 2.0 }, { s: 1, f: 5, beat: 2.5, dur: 1.0 }] },
+          { bar: 23, section: 'B', chord: 'Emaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 5, beat: 0, dur: 3.5 }] },
+          { bar: 24, section: 'B', chord: 'C7#5', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 9, beat: 0, dur: 3.0 }] },
+          // Final A' (12 bars)
+          { bar: 25, section: 'A3', chord: 'Fm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 1, beat: 0, dur: 3.5 }] },
+          { bar: 26, section: 'A3', chord: 'Bbm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 2, beat: 0, dur: 3.5 }] },
+          { bar: 27, section: 'A3', chord: 'Eb7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 5, beat: 0, dur: 1.5 }, { s: 2, f: 3, beat: 2, dur: 1.5 }] },
+          { bar: 28, section: 'A3', chord: 'Abmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 5, beat: 0, dur: 3.5 }] },
+          { bar: 29, section: 'A3', chord: 'Dbmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 6, beat: 0, dur: 3.5 }] },
+          { bar: 30, section: 'A3', chord: 'Dbm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 5, beat: 0, dur: 3.5 }] },
+          { bar: 31, section: 'A3', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 4, beat: 0, dur: 3.5 }] },
+          { bar: 32, section: 'A3', chord: 'Bdim7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 3, beat: 0, dur: 3.5 }] },
+          { bar: 33, section: 'A3', chord: 'Bbm7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 1, f: 2, beat: 0, dur: 3.5 }] },
+          { bar: 34, section: 'A3', chord: 'Eb7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 3, beat: 0, dur: 2.0 }, { s: 2, f: 5, beat: 2.5, dur: 1.0 }] },
+          { bar: 35, section: 'A3', chord: 'Abmaj7', beats: 4, compBeats: [0, 2.5], melody: [{ s: 2, f: 1, beat: 0, dur: 3.5 }] },
+          { bar: 36, section: 'A3', chord: 'C7', beats: 4, compBeats: [0, 2], melody: [{ s: 2, f: 5, beat: 0, dur: 3.0 }] }
+        ]
+      },
+
+      takeTheATrain: {
+        id: 'takeTheATrain',
+        title: 'Take the "A" Train',
+        composer: 'Billy Strayhorn',
+        defaultKeyPc: 0, // C major
+        defaultKeyMode: 'major',
+        defaultBpm: 156,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 32-Bar AABA', startBar: 1, endBar: 32 },
+          { id: 'A1', label: 'A1 (Bars 1–8)', startBar: 1, endBar: 8 },
+          { id: 'A2', label: 'A2 (Bars 9–16)', startBar: 9, endBar: 16 },
+          { id: 'B', label: 'Bridge Fmaj7–D7 (Bars 17–24)', startBar: 17, endBar: 24 },
+          { id: 'A3', label: 'Final A (Bars 25–32)', startBar: 25, endBar: 32 }
+        ],
+        measures: [
+          // A1
+          { bar: 1, section: 'A1', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 2, section: 'A1', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.5 }, { s: 2, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 3, section: 'A1', chord: 'D7#11', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 2.5 }, { s: 1, f: 7, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 4, section: 'A1', chord: 'D7#11', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 5, section: 'A1', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 6, section: 'A1', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.5 }, { s: 2, f: 4, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'A1', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 8, section: 'A1', chord: 'Dm7', beats: 2, compBeats: [0], melody: [{ s: 1, f: 6, beat: 0, dur: 1.5 }] },
+          { bar: 8, section: 'A1', chord: 'G7', beats: 2, compBeats: [0], melody: [{ s: 1, f: 3, beat: 0, dur: 1.5 }] },
+          // A2
+          { bar: 9, section: 'A2', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 10, section: 'A2', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.5 }, { s: 2, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 11, section: 'A2', chord: 'D7#11', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 2.5 }, { s: 1, f: 7, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 12, section: 'A2', chord: 'D7#11', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 13, section: 'A2', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 14, section: 'A2', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.5 }, { s: 2, f: 4, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 15, section: 'A2', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 16, section: 'A2', chord: 'Gm7', beats: 2, compBeats: [0], melody: [{ s: 1, f: 8, beat: 0, dur: 1.5 }] },
+          { bar: 16, section: 'A2', chord: 'C7', beats: 2, compBeats: [0], melody: [{ s: 1, f: 5, beat: 0, dur: 1.5 }] },
+          // B Bridge
+          { bar: 17, section: 'B', chord: 'Fmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 18, section: 'B', chord: 'Fmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 19, section: 'B', chord: 'Fmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 20, section: 'B', chord: 'Fmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 21, section: 'B', chord: 'D7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.5 }, { s: 1, f: 7, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 22, section: 'B', chord: 'D7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 7, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 23, section: 'B', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 2.0 }, { s: 1, f: 5, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 24, section: 'B', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 3.0 }
+          ]},
+          // Final A3
+          { bar: 25, section: 'A3', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 26, section: 'A3', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.5 }, { s: 2, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 27, section: 'A3', chord: 'D7#11', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 2.5 }, { s: 1, f: 7, beat: 3, dur: 0.75 }
+          ]},
+          { bar: 28, section: 'A3', chord: 'D7#11', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 29, section: 'A3', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 30, section: 'A3', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.5 }, { s: 2, f: 4, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 31, section: 'A3', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 32, section: 'A3', chord: 'Cmaj7', beats: 4, compBeats: [0], melody: [
+            { s: 2, f: 5, beat: 0, dur: 3.5 }
+          ]}
+        ]
+      },
+
+      summertime: {
+        id: 'summertime',
+        title: 'Summertime',
+        composer: 'George Gershwin',
+        defaultKeyPc: 9, // A minor
+        defaultKeyMode: 'minor',
+        defaultBpm: 96,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 16-Bar Form', startBar: 1, endBar: 16 },
+          { id: 'A1', label: 'Bars 1–8 (Am6 → Dm7 → E7b9)', startBar: 1, endBar: 8 },
+          { id: 'A2', label: 'Bars 9–16 (Am6 → Cmaj7 → Turnaround)', startBar: 9, endBar: 16 }
+        ],
+        measures: [
+          { bar: 1, section: 'A', chord: 'Am6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.0 }, { s: 1, f: 1, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 1, section: 'A', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Am6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 3, beat: 0, dur: 0.5 }, { s: 1, f: 1, beat: 0.5, dur: 0.5 }, { s: 1, f: 3, beat: 1, dur: 0.5 }, { s: 1, f: 5, beat: 1.5, dur: 0.5 }
+          ]},
+          { bar: 2, section: 'A', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 1, beat: 0, dur: 1.0 }, { s: 2, f: 2, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Am6', beats: 2, compBeats: [0], melody: [
+            { s: 3, f: 2, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 3, section: 'A', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 3, f: 2, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Am6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 2, dur: 1.0 }, { s: 1, f: 1, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 5, section: 'A', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.5 }, { s: 1, f: 1, beat: 1.5, dur: 0.5 }, { s: 1, f: 3, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 6, section: 'A', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.0 }, { s: 1, f: 1, beat: 1, dur: 1.0 }, { s: 2, f: 2, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 7, section: 'A', chord: 'Bm7b5', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 0, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 8, section: 'A', chord: 'E7b9', beats: 4, compBeats: [0, 2], melody: [
+            { s: 1, f: 0, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.0 }, { s: 1, f: 1, beat: 3, dur: 1.0 }
+          ]},
+          { bar: 9, section: 'B', chord: 'Am6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 9, section: 'B', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.0 }, { s: 1, f: 3, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 10, section: 'B', chord: 'Am6', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 1, beat: 0, dur: 0.5 }, { s: 1, f: 3, beat: 0.5, dur: 0.5 }, { s: 1, f: 5, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 10, section: 'B', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 1, beat: 0, dur: 1.0 }, { s: 2, f: 2, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 11, section: 'B', chord: 'Am6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 3, f: 2, beat: 0, dur: 3.0 }
+          ]},
+          { bar: 12, section: 'B', chord: 'Dm7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 2, beat: 0, dur: 1.0 }, { s: 1, f: 1, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 12, section: 'B', chord: 'G7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.0 }, { s: 1, f: 5, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 13, section: 'B', chord: 'Cmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 3, beat: 0, dur: 1.0 }, { s: 1, f: 5, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 13, section: 'B', chord: 'Fmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.0 }, { s: 1, f: 1, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 14, section: 'B', chord: 'Bm7b5', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.0 }, { s: 1, f: 1, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 14, section: 'B', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 1, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 15, section: 'B', chord: 'Am6', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 2, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 16, section: 'B', chord: 'Bm7b5', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 3, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 16, section: 'B', chord: 'E7b9', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 1, beat: 0, dur: 1.5 }
+          ]}
+        ]
+      },
+
+      greenStreet: {
+        id: 'greenStreet',
+        title: 'No. 1 Green Street',
+        composer: 'Grant Green',
+        defaultKeyPc: 10, // Bb major jazz blues
+        defaultKeyMode: 'major',
+        defaultBpm: 138,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 12-Bar Jazz Blues', startBar: 1, endBar: 12 },
+          { id: 'A', label: 'Bars 1–4 (Bb7 – Eb7 – Bb7)', startBar: 1, endBar: 4 },
+          { id: 'B', label: 'Bars 5–8 (Eb7 → Bb7 – G7b9)', startBar: 5, endBar: 8 },
+          { id: 'C', label: 'Bars 9–12 (ii–V Turnaround)', startBar: 9, endBar: 12 }
+        ],
+        measures: [
+          { bar: 1, section: 'A', chord: 'Bb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.75 }, { s: 0, f: 6, beat: 1, dur: 0.75 }, { s: 0, f: 9, beat: 2, dur: 0.5 }, { s: 0, f: 6, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 2, section: 'A', chord: 'Eb7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1.5, dur: 0.5 }, { s: 2, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 3, section: 'A', chord: 'Bb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 7, beat: 0, dur: 0.75 }, { s: 1, f: 6, beat: 1, dur: 0.75 }, { s: 1, f: 9, beat: 2, dur: 0.5 }, { s: 1, f: 6, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 4, section: 'A', chord: 'Bb7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.0 }, { s: 2, f: 6, beat: 1.5, dur: 0.5 }, { s: 3, f: 8, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 5, section: 'B', chord: 'Eb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.75 }, { s: 0, f: 6, beat: 1, dur: 0.75 }, { s: 0, f: 9, beat: 2, dur: 0.5 }, { s: 0, f: 6, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 6, section: 'B', chord: 'Eb7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 0.75 }, { s: 1, f: 8, beat: 1, dur: 0.75 }, { s: 1, f: 6, beat: 2, dur: 1.75 }
+          ]},
+          { bar: 7, section: 'B', chord: 'Bb7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1.5, dur: 0.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 8, section: 'B', chord: 'G7b9', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 9, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1.5, dur: 0.5 }, { s: 2, f: 7, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 9, section: 'C', chord: 'Cm7', beats: 4, compBeats: [0, 1.5, 3], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 0, f: 6, beat: 1, dur: 1.0 }, { s: 0, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 10, section: 'C', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.0 }, { s: 1, f: 8, beat: 1, dur: 1.0 }, { s: 1, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 11, section: 'C', chord: 'Bb7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 11, section: 'C', chord: 'G7b9', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 9, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 12, section: 'C', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.75 }
+          ]},
+          { bar: 12, section: 'C', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 8, beat: 0, dur: 1.75 }
+          ]}
+        ]
+      },
+
+      tuneUp: {
+        id: 'tuneUp',
+        title: 'Tune Up',
+        composer: 'Miles Davis',
+        defaultKeyPc: 2, // D major
+        defaultKeyMode: 'major',
+        defaultBpm: 164,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 16-Bar Cycle', startBar: 1, endBar: 16 },
+          { id: 'D', label: 'Bars 1–4 (ii–V–I in D)', startBar: 1, endBar: 4 },
+          { id: 'C', label: 'Bars 5–8 (ii–V–I in C)', startBar: 5, endBar: 8 },
+          { id: 'Bb', label: 'Bars 9–12 (ii–V–I in Bb)', startBar: 9, endBar: 12 },
+          { id: 'Turn', label: 'Bars 13–16 (Turnaround)', startBar: 13, endBar: 16 }
+        ],
+        measures: [
+          // ii-V-I in D major
+          { bar: 1, section: 'D', chord: 'Em7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 7, beat: 0, dur: 2.0 }, { s: 0, f: 5, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 2, section: 'D', chord: 'A7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }, { s: 1, f: 7, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 3, section: 'D', chord: 'Dmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 7, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 4, section: 'D', chord: 'Dmaj7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 1, f: 7, beat: 0, dur: 2.0 }, { s: 1, f: 5, beat: 2.5, dur: 1.0 }
+          ]},
+          // ii-V-I in C major
+          { bar: 5, section: 'C', chord: 'Dm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 2.0 }, { s: 0, f: 3, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 6, section: 'C', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'C', chord: 'Cmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 8, section: 'C', chord: 'Cmaj7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 1, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 3, beat: 2.5, dur: 1.0 }
+          ]},
+          // ii-V-I in Bb major
+          { bar: 9, section: 'Bb', chord: 'Cm7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 3, beat: 0, dur: 2.0 }, { s: 0, f: 1, beat: 2.5, dur: 1.25 }
+          ]},
+          { bar: 10, section: 'Bb', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 4, beat: 0, dur: 1.5 }, { s: 1, f: 3, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 11, section: 'Bb', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 3, beat: 0, dur: 3.5 }
+          ]},
+          { bar: 12, section: 'Bb', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2], melody: [
+            { s: 1, f: 3, beat: 0, dur: 2.0 }, { s: 1, f: 6, beat: 2.5, dur: 1.0 }
+          ]},
+          // Turnaround back to D
+          { bar: 13, section: 'T', chord: 'Em7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 14, section: 'T', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 2.0 }, { s: 1, f: 8, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 15, section: 'T', chord: 'Em7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 7, beat: 0, dur: 2.0 }, { s: 0, f: 5, beat: 2.5, dur: 1.0 }
+          ]},
+          { bar: 16, section: 'T', chord: 'A7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }, { s: 1, f: 5, beat: 2, dur: 1.5 }
+          ]}
+        ]
+      },
+
+      oleo: {
+        id: 'oleo',
+        title: 'Oleo',
+        composer: 'Sonny Rollins / Grant Green',
+        defaultKeyPc: 10, // Bb major Rhythm Changes
+        defaultKeyMode: 'major',
+        defaultBpm: 168,
+        defaultSwing: 0.33,
+        sections: [
+          { id: 'all', label: 'Full 32-Bar Rhythm Changes', startBar: 1, endBar: 32 },
+          { id: 'A1', label: 'A1 (Bars 1–8)', startBar: 1, endBar: 8 },
+          { id: 'A2', label: 'A2 (Bars 9–16)', startBar: 9, endBar: 16 },
+          { id: 'B', label: 'B Bridge (D7–G7–C7–F7)', startBar: 17, endBar: 24 },
+          { id: 'A3', label: 'Final A (Bars 25–32)', startBar: 25, endBar: 32 }
+        ],
+        measures: [
+          // A1
+          { bar: 1, section: 'A1', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 1, section: 'A1', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 1, f: 6, beat: 0.5, dur: 1.0 }
+          ]},
+          { bar: 2, section: 'A1', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 2, section: 'A1', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 3, section: 'A1', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 3, section: 'A1', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 4, section: 'A1', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 2, f: 8, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 4, section: 'A1', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 5, section: 'A1', chord: 'Fm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.0 }, { s: 1, f: 9, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 5, section: 'A1', chord: 'Bb7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 6, section: 'A1', chord: 'Ebmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 6, section: 'A1', chord: 'Ab7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 7, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'A1', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 7, section: 'A1', chord: 'G7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 7, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 8, section: 'A1', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 8, section: 'A1', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 8, beat: 0, dur: 1.5 }
+          ]},
+          // A2
+          { bar: 9, section: 'A2', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 9, section: 'A2', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 1, f: 6, beat: 0.5, dur: 1.0 }
+          ]},
+          { bar: 10, section: 'A2', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 10, section: 'A2', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 11, section: 'A2', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 11, section: 'A2', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 12, section: 'A2', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 2, f: 8, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 12, section: 'A2', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 13, section: 'A2', chord: 'Fm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.0 }, { s: 1, f: 9, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 13, section: 'A2', chord: 'Bb7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 14, section: 'A2', chord: 'Ebmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 14, section: 'A2', chord: 'Ab7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 7, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 15, section: 'A2', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 15, section: 'A2', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 8, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 16, section: 'A2', chord: 'Bbmaj7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.0 }
+          ]},
+          // B Bridge (Dominant Cycle of Fifths: D7 -> G7 -> C7 -> F7)
+          { bar: 17, section: 'B', chord: 'D7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 7, beat: 0, dur: 1.5 }, { s: 0, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 18, section: 'B', chord: 'D7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 8, beat: 0, dur: 1.5 }, { s: 0, f: 5, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 19, section: 'B', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 7, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 20, section: 'B', chord: 'G7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }, { s: 2, f: 7, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 21, section: 'B', chord: 'C7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 5, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 22, section: 'B', chord: 'C7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 6, beat: 0, dur: 1.5 }, { s: 1, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 23, section: 'B', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.5 }, { s: 1, f: 6, beat: 2, dur: 1.5 }
+          ]},
+          { bar: 24, section: 'B', chord: 'F7', beats: 4, compBeats: [0, 2.5], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }, { s: 2, f: 8, beat: 2, dur: 1.5 }
+          ]},
+          // Final A3
+          { bar: 25, section: 'A3', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 25, section: 'A3', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 0.5 }, { s: 1, f: 6, beat: 0.5, dur: 1.0 }
+          ]},
+          { bar: 26, section: 'A3', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 26, section: 'A3', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 5, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 27, section: 'A3', chord: 'Bbmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 0.5 }, { s: 1, f: 8, beat: 0.5, dur: 0.5 }, { s: 0, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 27, section: 'A3', chord: 'Gm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 28, section: 'A3', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 2, f: 8, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 28, section: 'A3', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 29, section: 'A3', chord: 'Fm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 1.0 }, { s: 1, f: 9, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 29, section: 'A3', chord: 'Bb7', beats: 2, compBeats: [0], melody: [
+            { s: 0, f: 6, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 30, section: 'A3', chord: 'Ebmaj7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.0 }, { s: 1, f: 6, beat: 1, dur: 1.0 }
+          ]},
+          { bar: 30, section: 'A3', chord: 'Ab7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 7, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 31, section: 'A3', chord: 'Cm7', beats: 2, compBeats: [0], melody: [
+            { s: 1, f: 8, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 31, section: 'A3', chord: 'F7', beats: 2, compBeats: [0], melody: [
+            { s: 2, f: 8, beat: 0, dur: 1.5 }
+          ]},
+          { bar: 32, section: 'A3', chord: 'Bbmaj7', beats: 4, compBeats: [0], melody: [
+            { s: 1, f: 6, beat: 0, dur: 3.5 }
+          ]}
+        ]
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 5. APPLICATION STATE & ACCESSOR HELPERS
+     * =========================================================================
+     */
+    const state = {
+      songId: 'autumnLeaves',
+      transpose: 0,
+      bpm: 120,
+      swing: 0.33,
+      loopSectionId: 'all',
+      activeSlotIdx: 0,
+      isPlaying: false,
+      showMelodyTab: false,
+      arpOnlyMode: false,
+      fretboardLabelMode: 'notes',
+      fretZoneOverride: null, // Manual { min, max } when user slides the orange fret zone
+      layers: {
+        chords: true,
+        melody: true,
+        bass: true,
+        metronome: true
+      },
+      scaleSelections: {},
+      voicingSelections: {}
+    };
+
+    let slotMeta = [];
+    let totalSongBeats = 0;
+    let rafId = null;
+    let slotCardEls = [];
+    let melSlotEls = [];
+    let currentScrollPx = 0;
+    let maxScrollPx = 0;
+
+    function getCurrentSong() {
+      return SONGS[state.songId] || SONGS.autumnLeaves;
+    }
+
+    function getDisplayChord(baseChord) {
+      return transposeChordSymbol(baseChord, state.transpose);
+    }
+
+    function getVoicingIndexForSlot(songId, slotIdx) {
+      return (state.voicingSelections[songId] && state.voicingSelections[songId][slotIdx]) || 0;
+    }
+
+    function getVoicingForSlot(song, slotIdx) {
+      const slot = song.measures[slotIdx];
+      const opts = CHORD_VOICING_OPTIONS[slot.chord] || CHORD_VOICING_OPTIONS['Gm7'];
+      const vIdx = getVoicingIndexForSlot(song.id, slotIdx);
+      const baseFrets = (opts[vIdx] || opts[0]).frets;
+      return transposeVoicing(baseFrets, state.transpose);
+    }
+
+    function getScaleIndexForSlot(songId, slotIdx) {
+      return (state.scaleSelections[songId] && state.scaleSelections[songId][slotIdx]) || 0;
+    }
+
+    function getOptionForSlot(song, slotIdx) {
+      const slot = song.measures[slotIdx];
+      const opts = CHORD_SCALE_OPTIONS[slot.chord] || CHORD_SCALE_OPTIONS['Gm7'];
+      const sIdx = getScaleIndexForSlot(song.id, slotIdx);
+      return opts[sIdx] || opts[0];
+    }
+
+    /**
+     * =========================================================================
+     * 6. WEB AUDIO SYNTHESIS ENGINE
+     *    - Archtop Jazz Guitar Comping (14ms strum roll + 280 Hz wood resonance)
+     *    - Simple Acoustic Piano Melody
+     *    - Acoustic Upright Bass
+     *    - Crisp Two-Tone Side-Stick Metronome (no 3ms tail)
+     * =========================================================================
+     */
+    let audioReady = false;
+    let masterComp = null;
+    let songVoiceGain = null;
+    let archtopBodyFilter = null;
+    let acousticBassBus = null;
+    let pluckNoiseBuffer = null;
+    let sideStickNoiseBuffer = null;
+
+    function getRawAudioContext() {
+      return Tone.getContext().rawContext;
+    }
+
+    function midiToHz(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function initAudio() {
+      if (audioReady) return;
+      const ac = getRawAudioContext();
+
+      masterComp = ac.createDynamicsCompressor();
+      masterComp.threshold.setValueAtTime(-14, ac.currentTime);
+      masterComp.knee.setValueAtTime(18, ac.currentTime);
+      masterComp.ratio.setValueAtTime(3.5, ac.currentTime);
+      masterComp.attack.setValueAtTime(0.004, ac.currentTime);
+      masterComp.release.setValueAtTime(0.15, ac.currentTime);
+      masterComp.connect(ac.destination);
+
+      songVoiceGain = ac.createGain();
+      songVoiceGain.gain.setValueAtTime(1.0, ac.currentTime);
+      songVoiceGain.connect(masterComp);
+
+      // Archtop Jazz Guitar Bus: 280 Hz hollow-body wood resonance + warm tone roll-off
+      archtopBodyFilter = ac.createBiquadFilter();
+      archtopBodyFilter.type = 'peaking';
+      archtopBodyFilter.frequency.setValueAtTime(280, ac.currentTime);
+      archtopBodyFilter.Q.setValueAtTime(1.4, ac.currentTime);
+      archtopBodyFilter.gain.setValueAtTime(4.5, ac.currentTime);
+
+      const archtopToneRollOff = ac.createBiquadFilter();
+      archtopToneRollOff.type = 'lowpass';
+      archtopToneRollOff.frequency.setValueAtTime(2150, ac.currentTime);
+      archtopToneRollOff.Q.setValueAtTime(0.7, ac.currentTime);
+
+      archtopBodyFilter.connect(archtopToneRollOff);
+      archtopToneRollOff.connect(songVoiceGain);
+
+      // Acoustic Upright Bass Bus: 108 Hz body warmth + 380 Hz wood presence + warm lowpass
+      const bassInput = ac.createGain();
+      const bassLowBody = ac.createBiquadFilter();
+      bassLowBody.type = 'peaking';
+      bassLowBody.frequency.setValueAtTime(108, ac.currentTime);
+      bassLowBody.Q.setValueAtTime(1.1, ac.currentTime);
+      bassLowBody.gain.setValueAtTime(4.0, ac.currentTime);
+
+      const bassWoodMid = ac.createBiquadFilter();
+      bassWoodMid.type = 'peaking';
+      bassWoodMid.frequency.setValueAtTime(380, ac.currentTime);
+      bassWoodMid.Q.setValueAtTime(1.4, ac.currentTime);
+      bassWoodMid.gain.setValueAtTime(2.0, ac.currentTime);
+
+      const bassLP = ac.createBiquadFilter();
+      bassLP.type = 'lowpass';
+      bassLP.frequency.setValueAtTime(920, ac.currentTime);
+      bassLP.Q.setValueAtTime(0.7, ac.currentTime);
+
+      bassInput.connect(bassLowBody);
+      bassLowBody.connect(bassWoodMid);
+      bassWoodMid.connect(bassLP);
+      bassLP.connect(songVoiceGain);
+      acousticBassBus = { _input: bassInput };
+
+      // Short noise buffers for pick transient & side-stick crack
+      const len = Math.floor(ac.sampleRate * 0.04);
+      pluckNoiseBuffer = ac.createBuffer(1, len, ac.sampleRate);
+      const pData = pluckNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        pData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+      }
+
+      const ssLen = Math.floor(ac.sampleRate * 0.035);
+      sideStickNoiseBuffer = ac.createBuffer(1, ssLen, ac.sampleRate);
+      const ssData = sideStickNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < ssLen; i++) {
+        ssData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ssLen * 0.18));
+      }
+
+      audioReady = true;
+    }
+
+    /**
+     * Crisp Two-Tone Wooden Side-Stick Metronome (no 3ms zero-crossing tail):
+     * - 'main': bright, snappy cross-stick rim click on Beat 1
+     * - 'incidental': deeper wooden rim tap on Beats 2, 3, 4 & swung skip-beats
+     */
+    function triggerSideStick(type, startTime, velocity = 1.0) {
+      try {
+        const ac = getRawAudioContext();
+        if (!ac || !masterComp || !sideStickNoiseBuffer) return;
+        const t = Math.max(ac.currentTime + 0.002, startTime);
+        const isMain = type === 'main';
+
+        // 1. Sharp rim crack (bandpass-filtered noise)
+        const noiseSrc = ac.createBufferSource();
+        noiseSrc.buffer = sideStickNoiseBuffer;
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(isMain ? 2450 : 1650, t);
+        bp.Q.setValueAtTime(isMain ? 3.2 : 2.6, t);
+
+        const noiseGain = ac.createGain();
+        noiseGain.gain.setValueAtTime((isMain ? 0.55 : 0.38) * velocity, t);
+        noiseGain.gain.exponentialRampToValueAtTime(0.001, t + (isMain ? 0.022 : 0.018));
+
+        noiseSrc.connect(bp);
+        bp.connect(noiseGain);
+        noiseGain.connect(masterComp);
+        noiseSrc.start(t);
+        noiseSrc.stop(t + 0.026);
+
+        // 2. Resonant wood-stick knock
+        const osc = ac.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(isMain ? 1180 : 780, t);
+        osc.frequency.exponentialRampToValueAtTime(isMain ? 620 : 410, t + 0.018);
+
+        const oscGain = ac.createGain();
+        oscGain.gain.setValueAtTime((isMain ? 0.42 : 0.30) * velocity, t);
+        oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.024);
+
+        osc.connect(oscGain);
+        oscGain.connect(masterComp);
+        osc.start(t);
+        osc.stop(t + 0.026);
+      } catch (err) {
+        // Ignore transient scheduling edge cases
+      }
+    }
+
+    /**
+     * Single Archtop Jazz Guitar String voice:
+     * Warm hollow-body triangle + mellow sawtooth blend routed through the
+     * 280 Hz wood-resonance filter, with a soft pick transient and a
+     * click-free zero-crossing linear release ramp.
+     */
+    function triggerArchtopString(midi, startTime, durationSec, velocity = 0.16) {
+      try {
+        const ac = getRawAudioContext();
+        if (!ac || !archtopBodyFilter) return;
+        const t = Math.max(ac.currentTime + 0.002, startTime);
+        const freq = midiToHz(midi);
+        const dur = Math.max(0.18, durationSec);
+        const releaseDur = 0.055;
+        const releaseStart = t + dur;
+        const stopTime = releaseStart + releaseDur;
+
+        const oscWarm = ac.createOscillator();
+        oscWarm.type = 'triangle';
+        oscWarm.frequency.setValueAtTime(freq, t);
+
+        const oscBody = ac.createOscillator();
+        oscBody.type = 'sawtooth';
+        oscBody.frequency.setValueAtTime(freq, t);
+        oscBody.detune.setValueAtTime(3, t);
+
+        const bodyMix = ac.createGain();
+        bodyMix.gain.setValueAtTime(0.24, t);
+
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.Q.setValueAtTime(0.9, t);
+        lp.frequency.setValueAtTime(Math.min(2600, freq * 5.2), t);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 2.1), t + Math.min(0.22, dur * 0.65));
+
+        const env = ac.createGain();
+        env.gain.setValueAtTime(0.0, t);
+        env.gain.linearRampToValueAtTime(velocity, t + 0.007);
+        env.gain.setTargetAtTime(velocity * 0.42, t + 0.014, 0.28);
+        env.gain.setValueAtTime(velocity * 0.25, releaseStart);
+        env.gain.linearRampToValueAtTime(0.0, stopTime);
+
+        oscWarm.connect(lp);
+        oscBody.connect(bodyMix);
+        bodyMix.connect(lp);
+        lp.connect(env);
+        env.connect(archtopBodyFilter);
+
+        oscWarm.start(t);
+        oscBody.start(t);
+        oscWarm.stop(stopTime + 0.01);
+        oscBody.stop(stopTime + 0.01);
+
+        if (pluckNoiseBuffer) {
+          const pickSrc = ac.createBufferSource();
+          pickSrc.buffer = pluckNoiseBuffer;
+          const pickBP = ac.createBiquadFilter();
+          pickBP.type = 'bandpass';
+          pickBP.frequency.setValueAtTime(1650, t);
+          pickBP.Q.setValueAtTime(1.5, t);
+          const pickGain = ac.createGain();
+          pickGain.gain.setValueAtTime(0.0, t);
+          pickGain.gain.linearRampToValueAtTime(velocity * 0.22, t + 0.002);
+          pickGain.gain.linearRampToValueAtTime(0.0, t + 0.018);
+          pickSrc.connect(pickBP);
+          pickBP.connect(pickGain);
+          pickGain.connect(archtopBodyFilter);
+          pickSrc.start(t);
+          pickSrc.stop(t + 0.025);
+        }
+      } catch (err) {
+        // Ignore transient scheduling edge cases
+      }
+    }
+
+    /**
+     * Archtop Jazz Guitar Comping Chord:
+     * Voices the chord low-to-high with a 14ms pick-strum roll, 280 Hz hollow-body
+     * wood resonance, warm tone roll-off, and click-free linear release ramps.
+     */
+    function triggerArchtopChord(midiNotes, startTime, durationSec, velocity = 0.21) {
+      const sorted = midiNotes.slice().sort((a, b) => a - b);
+      const count = sorted.length;
+      if (!count) return;
+      const perNoteVel = velocity / Math.sqrt(count * 0.78);
+      sorted.forEach((midi, idx) => {
+        const strumDelay = idx * 0.014; // 14ms pick-strum roll per string
+        triggerArchtopString(midi, startTime + strumDelay, Math.max(0.18, durationSec - strumDelay), perNoteVel, false);
+      });
+    }
+
+    /**
+     * Simple Acoustic Piano voice for Melody:
+     * Clean fundamental + softly decaying 2nd/3rd harmonics with gentle hammer
+     * tone roll-off and a click-free zero-crossing linear release ramp.
+     */
+    function triggerSimplePiano(midi, startTime, durationSec, velocity = 0.30) {
+      try {
+        const ac = getRawAudioContext();
+        if (!ac || !songVoiceGain) return;
+        const t = Math.max(ac.currentTime + 0.002, startTime);
+        const freq = midiToHz(midi);
+        const dur = Math.max(0.16, durationSec);
+        const releaseDur = 0.06;
+        const releaseStart = t + dur;
+        const stopTime = releaseStart + releaseDur;
+
+        // Warm piano fundamental (triangle) + clean sine body
+        const oscFund = ac.createOscillator();
+        oscFund.type = 'triangle';
+        oscFund.frequency.setValueAtTime(freq, t);
+
+        const oscBody = ac.createOscillator();
+        oscBody.type = 'sine';
+        oscBody.frequency.setValueAtTime(freq, t);
+
+        // Softly decaying 2nd harmonic for natural piano clarity
+        const oscH2 = ac.createOscillator();
+        oscH2.type = 'sine';
+        oscH2.frequency.setValueAtTime(freq * 2, t);
+        const h2Gain = ac.createGain();
+        h2Gain.gain.setValueAtTime(0.0, t);
+        h2Gain.gain.linearRampToValueAtTime(0.24, t + 0.005);
+        h2Gain.gain.exponentialRampToValueAtTime(0.03, t + Math.min(0.35, dur * 0.75));
+        h2Gain.gain.linearRampToValueAtTime(0.0, stopTime);
+
+        // Gentle piano hammer brightness roll-off
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.Q.setValueAtTime(0.7, t);
+        lp.frequency.setValueAtTime(Math.min(3400, freq * 6.0), t);
+        lp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 2.6), t + Math.min(0.32, dur * 0.7));
+
+        // Clean piano amplitude envelope with zero-crossing linear release ramp
+        const env = ac.createGain();
+        env.gain.setValueAtTime(0.0, t);
+        env.gain.linearRampToValueAtTime(velocity, t + 0.006);
+        env.gain.setTargetAtTime(velocity * 0.34, t + 0.012, 0.32);
+        env.gain.setValueAtTime(velocity * 0.22, releaseStart);
+        env.gain.linearRampToValueAtTime(0.0, stopTime);
+
+        const fundGain = ac.createGain();
+        fundGain.gain.setValueAtTime(0.55, t);
+        const bodyGain = ac.createGain();
+        bodyGain.gain.setValueAtTime(0.45, t);
+
+        oscFund.connect(fundGain);
+        fundGain.connect(lp);
+        oscBody.connect(bodyGain);
+        bodyGain.connect(lp);
+        oscH2.connect(h2Gain);
+        h2Gain.connect(lp);
+
+        lp.connect(env);
+        env.connect(songVoiceGain);
+
+        oscFund.start(t);
+        oscBody.start(t);
+        oscH2.start(t);
+        oscFund.stop(stopTime + 0.01);
+        oscBody.stop(stopTime + 0.01);
+        oscH2.stop(stopTime + 0.01);
+      } catch (err) {
+        // Ignore transient scheduling edge cases
+      }
+    }
+
+    /**
+     * Acoustic Upright Bass (Double Bass) voice:
+     * Deep sine fundamental + warm triangle 2nd harmonic + gut/fingerboard pluck knock,
+     * natural sustained acoustic decay trail, and zero-crossing linear release ramp.
+     */
+    function triggerAcousticBass(midi, startTime, durationSec, velocity = 0.52) {
+      try {
+        const ac = getRawAudioContext();
+        if (!ac || !acousticBassBus || !acousticBassBus._input) return;
+        const t = Math.max(ac.currentTime + 0.002, startTime);
+        const freq = midiToHz(midi);
+        const dur = Math.max(0.18, durationSec);
+        const releaseDur = 0.065;
+        const releaseStart = t + dur;
+        const stopTime = releaseStart + releaseDur;
+
+        // Fundamental (pure warm double-bass low end)
+        const oscFund = ac.createOscillator();
+        oscFund.type = 'sine';
+        oscFund.frequency.setValueAtTime(freq * 1.006, t); // subtle plucked pitch settle
+        oscFund.frequency.exponentialRampToValueAtTime(freq, t + 0.032);
+
+        // Warm woody overtone (triangle an octave up, rolled off quickly)
+        const oscWood = ac.createOscillator();
+        oscWood.type = 'triangle';
+        oscWood.frequency.setValueAtTime(freq * 2, t);
+        const woodGain = ac.createGain();
+        woodGain.gain.setValueAtTime(0.0, t);
+        woodGain.gain.linearRampToValueAtTime(0.28, t + 0.008);
+        woodGain.gain.exponentialRampToValueAtTime(0.04, t + Math.min(0.26, dur * 0.6));
+        woodGain.gain.linearRampToValueAtTime(0.0, stopTime);
+
+        // Main acoustic amplitude envelope with smooth trail + linear ramp to 0.0
+        const env = ac.createGain();
+        env.gain.setValueAtTime(0.0, t);
+        env.gain.linearRampToValueAtTime(velocity, t + 0.011);
+        env.gain.setTargetAtTime(velocity * 0.42, t + 0.015, 0.28);
+        env.gain.setValueAtTime(velocity * 0.28, releaseStart);
+        env.gain.linearRampToValueAtTime(0.0, stopTime);
+
+        oscFund.connect(env);
+        oscWood.connect(woodGain);
+        woodGain.connect(env);
+        env.connect(acousticBassBus._input);
+
+        oscFund.start(t);
+        oscWood.start(t);
+        oscFund.stop(stopTime + 0.01);
+        oscWood.stop(stopTime + 0.01);
+
+        // Soft finger-on-wood pluck thump
+        if (pluckNoiseBuffer) {
+          const thumpSrc = ac.createBufferSource();
+          thumpSrc.buffer = pluckNoiseBuffer;
+          const thumpBP = ac.createBiquadFilter();
+          thumpBP.type = 'bandpass';
+          thumpBP.frequency.setValueAtTime(260, t);
+          thumpBP.Q.setValueAtTime(1.6, t);
+          const thumpGain = ac.createGain();
+          thumpGain.gain.setValueAtTime(0.0, t);
+          thumpGain.gain.linearRampToValueAtTime(velocity * 0.38, t + 0.003);
+          thumpGain.gain.linearRampToValueAtTime(0.0, t + 0.026);
+          thumpSrc.connect(thumpBP);
+          thumpBP.connect(thumpGain);
+          thumpGain.connect(acousticBassBus._input);
+          thumpSrc.start(t);
+          thumpSrc.stop(t + 0.032);
+        }
+      } catch (err) {
+        // Ignore transient scheduling edge cases
+      }
+    }
+
+    function fadeOutActiveVoices() {
+      if (!audioReady || !songVoiceGain) return;
+      try {
+        const ac = getRawAudioContext();
+        const now = ac.currentTime;
+        songVoiceGain.gain.cancelScheduledValues(now);
+        songVoiceGain.gain.setValueAtTime(songVoiceGain.gain.value, now);
+        songVoiceGain.gain.linearRampToValueAtTime(0.0, now + 0.025);
+      } catch (err) {
+        // Ignore
+      }
+    }
+
+    function restoreSongVoiceGain() {
+      if (!audioReady || !songVoiceGain) return;
+      try {
+        const ac = getRawAudioContext();
+        const now = ac.currentTime;
+        songVoiceGain.gain.cancelScheduledValues(now);
+        songVoiceGain.gain.setValueAtTime(0.0, now);
+        songVoiceGain.gain.linearRampToValueAtTime(1.0, now + 0.015);
+      } catch (err) {
+        // Ignore
+      }
+    }
+
+    function beatToSeconds(beats) {
+      return beats * (60 / state.bpm);
+    }
+
+    function secondsToBeats(sec) {
+      return sec * (state.bpm / 60);
+    }
+
+    /**
+     * =========================================================================
+     * 7. SCHEDULER & TRANSPORT PLAYBACK
+     * =========================================================================
+     */
+    function getLoopBoundsBeats() {
+      const song = getCurrentSong();
+      const sec = song.sections.find(s => s.id === state.loopSectionId) || song.sections[0];
+      let startBeat = 0;
+      let endBeat = totalSongBeats;
+      const matching = slotMeta.filter(m => m.bar >= sec.startBar && m.bar <= sec.endBar);
+      if (matching.length > 0) {
+        startBeat = matching[0].startBeat;
+        endBeat = matching[matching.length - 1].endBeat;
+      }
+      return { startBeat, endBeat };
+    }
+
+    function scheduleSong() {
+      Tone.Transport.cancel();
+      const song = getCurrentSong();
+      const swingVal = state.swing;
+
+      slotMeta.forEach((meta, slotIdx) => {
+        const slot = song.measures[slotIdx];
+        const slotStartBeat = meta.startBeat;
+        const voicing = getVoicingForSlot(song, slotIdx);
+        const bassMidi = (CHORD_BASS_MIDI[slot.chord] || 43) + state.transpose;
+        const nextSlot = song.measures[(slotIdx + 1) % song.measures.length];
+        const nextBassMidi = (CHORD_BASS_MIDI[nextSlot.chord] || 43) + state.transpose;
+
+        // 1. Visual Active Slot & Live Fretboard Sync
+        Tone.Transport.schedule((time) => {
+          Tone.Draw.schedule(() => {
+            if (!isDraggingTab) {
+              setActiveSlot(slotIdx);
+            }
+          }, time);
+        }, beatToSeconds(slotStartBeat));
+
+        // 2. Archtop Jazz Guitar Comping Chords (14ms strum roll + 280 Hz body resonance)
+        (slot.compBeats || [0]).forEach((cb) => {
+          const swingOffset = (cb % 1 === 0.5) ? swingVal * 0.5 : 0;
+          const t = beatToSeconds(slotStartBeat + cb + swingOffset);
+          Tone.Transport.schedule((time) => {
+            if (!state.layers.chords) return;
+            const midiNotes = [];
+            for (let s = 5; s >= 0; s--) {
+              const fret = voicing[s];
+              if (fret !== null) {
+                midiNotes.push(fretToMidi(s, fret));
+              }
+            }
+            const dur = beatToSeconds(1.35);
+            triggerArchtopChord(midiNotes, time, dur, 0.44);
+          }, t);
+        });
+
+        // 3. Acoustic Upright Walking Bass + Two-Sound Side-Stick Metronome
+        for (let b = 0; b < slot.beats; b++) {
+          const t = beatToSeconds(slotStartBeat + b);
+          const isBarDownbeat = (slotStartBeat + b) % 4 === 0;
+
+          // Choose musical walking bass note per beat
+          let walkMidi = bassMidi;
+          if (slot.beats === 4) {
+            if (b === 0) walkMidi = bassMidi;
+            else if (b === 1) walkMidi = bassMidi + 3; // chordal step
+            else if (b === 2) walkMidi = bassMidi + 7; // 5th
+            else if (b === 3) {
+              // Half-step leading approach into next chord's root
+              walkMidi = nextBassMidi > bassMidi ? nextBassMidi - 1 : nextBassMidi + 1;
+            }
+          } else {
+            // 2-beat chord slot: root on beat 0, approach on beat 1
+            walkMidi = b === 0 ? bassMidi : (nextBassMidi > bassMidi ? nextBassMidi - 1 : nextBassMidi + 1);
+          }
+
+          Tone.Transport.schedule((time) => {
+            if (state.layers.bass) {
+              triggerAcousticBass(
+                walkMidi,
+                time,
+                beatToSeconds(0.92),
+                b === 0 ? 0.36 : 0.29
+              );
+            }
+            if (state.layers.metronome) {
+              // Main beat (Beat 1) vs Incidental beats (Beats 2, 3, 4)
+              triggerSideStick(isBarDownbeat ? 'main' : 'incidental', time, isBarDownbeat ? 1.0 : 0.78);
+            }
+          }, t);
+
+          // Swung off-beat incidental side-stick on beats 2 & 4
+          if (swingVal > 0 && (b === 1 || b === 3)) {
+            const skipTime = beatToSeconds(slotStartBeat + b + 0.5 + swingVal * 0.5);
+            Tone.Transport.schedule((time) => {
+              if (state.layers.metronome) {
+                triggerSideStick('incidental', time, 0.42);
+              }
+            }, skipTime);
+          }
+        }
+
+        // 4. Simple Piano Melody Notes
+        (slot.melody || []).forEach((n) => {
+          const swingOffset = (n.beat % 1 === 0.5) ? swingVal * 0.5 : 0;
+          const t = beatToSeconds(slotStartBeat + n.beat + swingOffset);
+          const pos = transposeTabPos(n.s, n.f, state.transpose);
+          const midi = fretToMidi(pos.s, pos.f);
+          Tone.Transport.schedule((time) => {
+            if (!state.layers.melody) return;
+            triggerSimplePiano(
+              midi,
+              time,
+              beatToSeconds(Math.max(0.26, n.dur * 0.90)),
+              0.30
+            );
+          }, t);
+        });
+      });
+
+      const { startBeat, endBeat } = getLoopBoundsBeats();
+      Tone.Transport.loop = true;
+      Tone.Transport.loopStart = beatToSeconds(startBeat);
+      Tone.Transport.loopEnd = beatToSeconds(endBeat);
+    }
+
+    async function togglePlay() {
+      try {
+        await Tone.start();
+        initAudio();
+        if (state.isPlaying) {
+          pausePlayback();
+        } else {
+          startPlayback();
+        }
+      } catch (err) {
+        console.error('Playback error:', err);
+      }
+    }
+
+    function startPlayback() {
+      restoreSongVoiceGain();
+      scheduleSong();
+      const { startBeat, endBeat } = getLoopBoundsBeats();
+      let currentBeat = secondsToBeats(Tone.Transport.seconds);
+      if (currentBeat < startBeat || currentBeat >= endBeat) {
+        Tone.Transport.seconds = beatToSeconds(startBeat);
+      }
+      Tone.Transport.start();
+      state.isPlaying = true;
+      updatePlayButtonUI();
+      startScrollLoop();
+    }
+
+    function pausePlayback() {
+      fadeOutActiveVoices();
+      Tone.Transport.pause();
+      state.isPlaying = false;
+      updatePlayButtonUI();
+      if (rafId) cancelAnimationFrame(rafId);
+    }
+
+    function stopPlayback() {
+      fadeOutActiveVoices();
+      Tone.Transport.stop();
+      const { startBeat } = getLoopBoundsBeats();
+      Tone.Transport.seconds = beatToSeconds(startBeat);
+      state.isPlaying = false;
+      updatePlayButtonUI();
+      if (rafId) cancelAnimationFrame(rafId);
+      const firstSlot = slotMeta.findIndex(m => m.startBeat >= startBeat);
+      setActiveSlot(firstSlot >= 0 ? firstSlot : 0);
+      syncScrollToBeat(startBeat);
+    }
+
+    function updatePlayButtonUI() {
+      const btnText = document.getElementById('playBtnText');
+      const icon = document.getElementById('playIcon');
+      if (state.isPlaying) {
+        btnText.textContent = 'Pause';
+        icon.innerHTML = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+      } else {
+        btnText.textContent = 'Play';
+        icon.innerHTML = '<path d="M8 5v14l11-7z"/>';
+      }
+    }
+
+    /**
+     * Smooth GPU-accelerated tab positioning via translate3d (60fps on mobile).
+     */
+    function applyTabScrollPx(px) {
+      const track = document.getElementById('tabTrack');
+      if (!track) return;
+      currentScrollPx = Math.max(0, Math.min(maxScrollPx, px));
+      track.style.transform = `translate3d(${-currentScrollPx.toFixed(2)}px, 0, 0)`;
+    }
+
+    function syncScrollToBeat(beat) {
+      if (isDraggingTab) return;
+      applyTabScrollPx(beat * PIXELS_PER_BEAT);
+    }
+
+    function startScrollLoop() {
+      if (rafId) cancelAnimationFrame(rafId);
+      const loop = () => {
+        if (!state.isPlaying) return;
+        const beat = secondsToBeats(Tone.Transport.seconds);
+        syncScrollToBeat(beat);
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+    }
+
+    /**
+     * =========================================================================
+     * 8. RENDERING: CHORD GRAPHICS (SVG) + MELODY TAB + LIGHT FRETBOARD MAP
+     * =========================================================================
+     */
+    function buildChordDiagramSVG(frets, rootPc) {
+      const played = frets.filter(f => f !== null && f > 0);
+      const hasOpen = frets.includes(0);
+      const minFret = played.length > 0 ? Math.min(...played) : 1;
+      const maxFret = played.length > 0 ? Math.max(...played) : 1;
+      const startFret = (hasOpen && maxFret <= 4) ? 1 : minFret; // Anchor open chords at 1fr nut; always show fret number
+      const numFrets = 4;
+
+      const width = 128;
+      const height = 114;
+      const leftPad = 34;
+      const topPad = 24;
+      const gridW = 80;
+      const gridH = 78;
+      const strGap = gridW / 5;
+      const fretGap = gridH / numFrets;
+
+      let svg = `<svg viewBox="0 0 ${width} ${height}" class="w-[116px] sm:w-[126px] h-auto block mx-auto select-none">`;
+
+      // Prominent fret label on left (always shown, including 1fr, 2fr, 3fr...)
+      svg += `<text x="27" y="${topPad + fretGap * 0.68}" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="13" font-weight="700" fill="#1f1e1c">${startFret}fr</text>`;
+
+      // Nut bar if starting at fret 1, else standard top fret wire
+      if (startFret === 1) {
+        svg += `<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + gridW}" y2="${topPad}" stroke="#1f1e1c" stroke-width="4" stroke-linecap="round"/>`;
+      } else {
+        svg += `<line x1="${leftPad}" y1="${topPad}" x2="${leftPad + gridW}" y2="${topPad}" stroke="#78716c" stroke-width="1.5"/>`;
+      }
+
+      // Horizontal fret lines
+      for (let f = 1; f <= numFrets; f++) {
+        const y = topPad + f * fretGap;
+        svg += `<line x1="${leftPad}" y1="${y}" x2="${leftPad + gridW}" y2="${y}" stroke="#b8b3aa" stroke-width="1.2"/>`;
+      }
+
+      // Vertical strings (Low E on left -> High e on right)
+      for (let i = 0; i < 6; i++) {
+        const x = leftPad + i * strGap;
+        const sw = i < 2 ? 1.8 : 1.2;
+        svg += `<line x1="${x}" y1="${topPad}" x2="${x}" y2="${topPad + gridH}" stroke="#57534e" stroke-width="${sw}"/>`;
+      }
+
+      // Dots, Mute X, Open O (frets array is [e(0), B(1), G(2), D(3), A(4), E(5)])
+      for (let visualCol = 0; visualCol < 6; visualCol++) {
+        const stringIdx = 5 - visualCol;
+        const fret = frets[stringIdx];
+        const x = leftPad + visualCol * strGap;
+
+        if (fret === null) {
+          svg += `<text x="${x}" y="${topPad - 7}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="14" font-weight="700" fill="#57534e">×</text>`;
+        } else if (fret === 0) {
+          svg += `<circle cx="${x}" cy="${topPad - 11}" r="4.5" fill="none" stroke="#1f1e1c" stroke-width="1.8"/>`;
+        } else {
+          const rel = fret - startFret;
+          if (rel >= 0 && rel < numFrets) {
+            const y = topPad + (rel + 0.5) * fretGap;
+            const notePc = pc(fretToMidi(stringIdx, fret));
+            const isRoot = notePc === pc(rootPc);
+            svg += `<circle cx="${x}" cy="${y}" r="6.5" fill="${isRoot ? '#ea580c' : '#1f1e1c'}"/>`;
+          }
+        }
+      }
+
+      svg += `</svg>`;
+      return svg;
+    }
+
+    function computeSlotLayout() {
+      const song = getCurrentSong();
+      slotMeta = [];
+      let beatCursor = 0;
+      let pxCursor = 0;
+      song.measures.forEach((m, idx) => {
+        const w = Math.max(152, m.beats * PIXELS_PER_BEAT);
+        slotMeta.push({
+          idx,
+          bar: m.bar,
+          startBeat: beatCursor,
+          endBeat: beatCursor + m.beats,
+          x: pxCursor,
+          width: w
+        });
+        beatCursor += m.beats;
+        pxCursor += w;
+      });
+      totalSongBeats = beatCursor;
+      maxScrollPx = Math.max(0, totalSongBeats * PIXELS_PER_BEAT);
+    }
+
+    function renderTabLanes() {
+      computeSlotLayout();
+      const song = getCurrentSong();
+      const chordLane = document.getElementById('chordLane');
+      const melodyLane = document.getElementById('melodyLane');
+
+      const leadSpacerStyle = `width: ${PLAYHEAD_X}px; min-width: ${PLAYHEAD_X}px;`;
+      const trailSpacerStyle = `width: 55vw; min-width: 320px;`;
+
+      let chordHTML = `<div style="${leadSpacerStyle}" class="shrink-0 bg-braun-recess/40 border-r border-braun-border flex items-center justify-center">
+        <span class="text-[10px] font-mono uppercase tracking-widest text-braun-muted -rotate-90 whitespace-nowrap">Chords</span>
+      </div>`;
+
+      let melodyHTML = `<div style="${leadSpacerStyle}" class="shrink-0 bg-braun-recess/40 border-r border-braun-border flex flex-col justify-between py-2.5 pr-2 text-right font-mono text-[10px] text-braun-muted">
+        ${STRING_NAMES.map(s => `<div class="leading-none">${s}</div>`).join('')}
+      </div>`;
+
+      song.measures.forEach((slot, idx) => {
+        const meta = slotMeta[idx];
+        const displayChord = getDisplayChord(slot.chord);
+        const rootPc = pc(parseRootPc(slot.chord) + state.transpose);
+        const voicing = getVoicingForSlot(song, idx);
+        const voicingOpts = CHORD_VOICING_OPTIONS[slot.chord] || [{ name: 'Default', frets: voicing }];
+        const activeVoicingIdx = getVoicingIndexForSlot(song.id, idx);
+
+        const isActive = idx === state.activeSlotIdx;
+        const activeBorder = isActive ? 'bg-orange-50/75 ring-2 ring-inset ring-braun-orange' : 'bg-braun-panel hover:bg-braun-chassis/60';
+
+        const voicingSelectHtml = `
+          <select data-slot-voicing="${idx}" class="voicing-select mt-1 w-full bg-braun-chassis border border-braun-border text-braun-ink text-[11px] font-mono rounded-lg px-1.5 py-1 focus:outline-none focus:ring-1 focus:ring-braun-orange cursor-pointer">
+            ${voicingOpts.map((v, vIdx) => `<option value="${vIdx}" ${vIdx === activeVoicingIdx ? 'selected' : ''}>${v.name}</option>`).join('')}
+          </select>
+        `;
+
+        chordHTML += `
+          <div data-slot-card="${idx}" style="width: ${meta.width}px; min-width: ${meta.width}px;" class="chord-slot-card shrink-0 border-r border-braun-border px-2.5 py-2 flex flex-col justify-between transition-colors ${activeBorder}">
+            <div class="flex items-baseline justify-between gap-1 mb-0.5">
+              <span class="text-sm sm:text-base font-bold font-mono text-braun-ink tracking-tight">${displayChord}</span>
+              <span class="text-[10px] font-mono text-braun-muted">${slot.section} • m.${slot.bar}</span>
+            </div>
+            <div class="my-0.5">
+              ${buildChordDiagramSVG(voicing, rootPc)}
+            </div>
+            ${voicingSelectHtml}
+          </div>
+        `;
+
+        // Melody Tab Cell
+        const melH = 98;
+        const topY = 10;
+        const strStep = 15.5;
+        let melSvg = `<svg width="${meta.width}" height="${melH}" class="block">`;
+        for (let s = 0; s < 6; s++) {
+          const y = topY + s * strStep;
+          melSvg += `<line x1="0" y1="${y}" x2="${meta.width}" y2="${y}" stroke="#c7c3ba" stroke-width="1"/>`;
+        }
+        (slot.melody || []).forEach((n) => {
+          const pos = transposeTabPos(n.s, n.f, state.transpose);
+          const x = 14 + (n.beat / slot.beats) * (meta.width - 28);
+          const y = topY + pos.s * strStep;
+          melSvg += `<rect x="${x - 9}" y="${y - 7}" width="18" height="14" rx="4" fill="#fbfaf7" stroke="#d1cec6" stroke-width="1"/>`;
+          melSvg += `<text x="${x}" y="${y + 3.5}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700" fill="#1f1e1c">${pos.f}</text>`;
+        });
+        melSvg += `</svg>`;
+
+        melodyHTML += `
+          <div data-mel-slot="${idx}" style="width: ${meta.width}px; min-width: ${meta.width}px;" class="shrink-0 border-r border-braun-border ${isActive ? 'bg-orange-50/50' : ''}">
+            ${melSvg}
+          </div>
+        `;
+      });
+
+      chordHTML += `<div style="${trailSpacerStyle}" class="shrink-0 bg-braun-recess/20"></div>`;
+      melodyHTML += `<div style="${trailSpacerStyle}" class="shrink-0 bg-braun-recess/20"></div>`;
+
+      chordLane.innerHTML = chordHTML;
+      melodyLane.innerHTML = melodyHTML;
+
+      // Cache slot elements so active-slot updates never re-query the full DOM
+      slotCardEls = Array.from(chordLane.querySelectorAll('[data-slot-card]'));
+      melSlotEls = Array.from(melodyLane.querySelectorAll('[data-mel-slot]'));
+
+      // Bind per-chord voicing dropdowns
+      chordLane.querySelectorAll('.voicing-select').forEach(sel => {
+        sel.addEventListener('pointerdown', e => e.stopPropagation());
+        sel.addEventListener('mousedown', e => e.stopPropagation());
+        sel.addEventListener('touchstart', e => e.stopPropagation());
+        sel.addEventListener('click', e => e.stopPropagation());
+        sel.addEventListener('change', (e) => {
+          const sIdx = parseInt(e.target.dataset.slotVoicing, 10);
+          const vIdx = parseInt(e.target.value, 10);
+          if (!state.voicingSelections[state.songId]) state.voicingSelections[state.songId] = {};
+          state.voicingSelections[state.songId][sIdx] = vIdx;
+          state.fretZoneOverride = null;
+          renderTabLanes();
+          updateLiveFretboard(state.activeSlotIdx);
+          if (state.isPlaying) scheduleSong();
+        });
+      });
+    }
+
+    function setActiveSlot(slotIdx) {
+      const song = getCurrentSong();
+      if (slotIdx < 0 || slotIdx >= song.measures.length) return;
+      const prevIdx = state.activeSlotIdx;
+      state.activeSlotIdx = slotIdx;
+
+      if (slotCardEls[prevIdx]) {
+        slotCardEls[prevIdx].classList.remove('bg-orange-50/75', 'ring-2', 'ring-inset', 'ring-braun-orange');
+        slotCardEls[prevIdx].classList.add('bg-braun-panel');
+      }
+      if (slotCardEls[slotIdx]) {
+        slotCardEls[slotIdx].classList.add('bg-orange-50/75', 'ring-2', 'ring-inset', 'ring-braun-orange');
+        slotCardEls[slotIdx].classList.remove('bg-braun-panel');
+      }
+      if (melSlotEls[prevIdx]) melSlotEls[prevIdx].classList.remove('bg-orange-50/50');
+      if (melSlotEls[slotIdx]) melSlotEls[slotIdx].classList.add('bg-orange-50/50');
+
+      updateLiveFretboard(slotIdx);
+    }
+
+    function getDefaultFretZone(activeVoicing, numFrets = 15) {
+      const playedFrets = activeVoicing.filter(f => f !== null && f > 0);
+      const min = playedFrets.length ? Math.max(0, Math.min(...playedFrets) - 1) : 3;
+      const max = Math.min(numFrets, min + 4);
+      return { min, max };
+    }
+
+    function getCurrentFretZone(activeVoicing, numFrets = 15) {
+      if (state.fretZoneOverride) {
+        return { min: state.fretZoneOverride.min, max: state.fretZoneOverride.max };
+      }
+      return getDefaultFretZone(activeVoicing, numFrets);
+    }
+
+    function updateLiveFretboard(slotIdx) {
+      const song = getCurrentSong();
+      const slot = song.measures[slotIdx];
+      const option = getOptionForSlot(song, slotIdx);
+      const displayChord = getDisplayChord(slot.chord);
+      const voicing = getVoicingForSlot(song, slotIdx);
+
+      document.getElementById('fretboardChordBadge').textContent = `${displayChord} • m.${slot.bar}`;
+      const transposedRoot = pc(option.rootPc + state.transpose);
+      const arpNames = option.arp.map(iv => pcToNoteName(transposedRoot + iv)).join(' – ');
+      document.getElementById('fretboardArpTones').textContent = `Arp: ${arpNames}`;
+      document.getElementById('fretboardTip').textContent = option.tip || '';
+
+      const resetZoneBtn = document.getElementById('resetZoneBtn');
+      if (resetZoneBtn) {
+        resetZoneBtn.classList.toggle('hidden', !state.fretZoneOverride);
+      }
+
+      const scaleSel = document.getElementById('activeScaleSelect');
+      const allOpts = CHORD_SCALE_OPTIONS[slot.chord] || CHORD_SCALE_OPTIONS['Gm7'];
+      const selectedIdx = getScaleIndexForSlot(song.id, slotIdx);
+      scaleSel.innerHTML = allOpts.map((opt, i) =>
+        `<option value="${i}" ${i === selectedIdx ? 'selected' : ''}>${transposeLabel(opt.label, state.transpose)}</option>`
+      ).join('');
+      document.getElementById('applyScaleAllBtn').textContent = `All ${displayChord}`;
+
+      renderFretboardSVG(option, voicing);
+    }
+
+    function renderFretboardSVG(option, activeVoicing) {
+      const container = document.getElementById('fretboardContainer');
+      const numFrets = 15;
+      // Generous spacing: larger non-touching circles + dedicated open-string & fret-number margins
+      const width = 960;
+      const height = 236;
+      const leftPad = 72;   // String letters at x=18, Open strings at x=46, Nut at x=72
+      const rightPad = 18;
+      const topPad = 24;
+      const bottomPad = 38; // Keeps fret numbers cleanly below Low E circles
+      const boardW = width - leftPad - rightPad;
+      const boardH = height - topPad - bottomPad; // 174px -> 34.8px per string gap
+      const fretW = boardW / numFrets;            // 58px per fret
+      const strGap = boardH / 5;                  // 34.8px between adjacent strings
+
+      const rootPc = pc(option.rootPc + state.transpose);
+      const scaleSet = new Set(option.scale.map(iv => pc(rootPc + iv)));
+      const arpSet = new Set(option.arp.map(iv => pc(rootPc + iv)));
+      const guideIntervals = new Set([3, 4, 10, 11]); // b3, 3, b7, 7
+
+      // Active chord study zone (4-fret window around current voicing, or manually slid zone)
+      const { min: zoneMin, max: zoneMax } = getCurrentFretZone(activeVoicing, numFrets);
+
+      let svg = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto block select-none">`;
+
+      // Light Braun Fretboard Background
+      svg += `<rect x="${leftPad}" y="${topPad}" width="${boardW}" height="${boardH}" rx="6" fill="#f4f3ef" stroke="#d1cec6" stroke-width="1.2"/>`;
+
+      // Active Chord Zone highlight (soft warm orange tint; supports open fret 0 through 15)
+      const zx = zoneMin === 0 ? 31 : leftPad + (zoneMin - 1) * fretW;
+      const zRight = zoneMax === 0 ? 61 : leftPad + zoneMax * fretW;
+      const zw = Math.max(fretW, zRight - zx);
+      svg += `<rect x="${zx}" y="${topPad}" width="${zw}" height="${boardH}" rx="4" fill="#ea580c" fill-opacity="0.11"/>`;
+      svg += `<rect x="${zx}" y="${topPad}" width="${zw}" height="3.5" fill="#ea580c"/>`;
+
+      // Open-string 0 fret number label when fret 0 is highlighted
+      if (zoneMin === 0) {
+        svg += `<text x="46" y="${height - 7}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="700" fill="#ea580c">0</text>`;
+      }
+
+      // Fret wires & subtle light-mode position inlays
+      const inlays = new Set([3, 5, 7, 9, 15]);
+      for (let f = 0; f <= numFrets; f++) {
+        const x = leftPad + f * fretW;
+        const isNut = f === 0;
+        svg += `<line x1="${x}" y1="${topPad}" x2="${x}" y2="${topPad + boardH}" stroke="${isNut ? '#1f1e1c' : '#c6c2b9'}" stroke-width="${isNut ? 5 : 1.5}"/>`;
+
+        if (f > 0) {
+          const cx = x - fretW / 2;
+          // Fret numbers sit cleanly below Low E note circles (Low E bottom ~213, text baseline at 229)
+          svg += `<text x="${cx}" y="${height - 7}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="${(f >= zoneMin && f <= zoneMax) ? '700' : '600'}" fill="${(f >= zoneMin && f <= zoneMax) ? '#ea580c' : '#6c6861'}">${f}</text>`;
+
+          if (inlays.has(f)) {
+            svg += `<circle cx="${cx}" cy="${topPad + boardH / 2}" r="5" fill="#dcd9d1"/>`;
+          } else if (f === 12) {
+            svg += `<circle cx="${cx}" cy="${topPad + strGap * 1.5}" r="5" fill="#dcd9d1"/>`;
+            svg += `<circle cx="${cx}" cy="${topPad + strGap * 3.5}" r="5" fill="#dcd9d1"/>`;
+          }
+        }
+      }
+
+      // 6 Horizontal Guitar Strings + Clearly Separated String Letters (at x=18)
+      for (let s = 0; s < 6; s++) {
+        const y = topPad + s * strGap;
+        const sw = 1.1 + s * 0.35;
+        svg += `<line x1="${leftPad}" y1="${y}" x2="${leftPad + boardW}" y2="${y}" stroke="#8c877e" stroke-width="${sw}"/>`;
+        svg += `<text x="18" y="${y + 4.5}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13.5" font-weight="700" fill="#1f1e1c">${STRING_NAMES[s]}</text>`;
+      }
+
+      // Plot all 6 strings (larger circles with safe 6px+ gap between adjacent strings)
+      for (let s = 0; s < 6; s++) {
+        const y = topPad + s * strGap;
+        for (let f = 0; f <= numFrets; f++) {
+          const notePc = pc(fretToMidi(s, f));
+          const inArp = arpSet.has(notePc);
+          const inScale = scaleSet.has(notePc);
+
+          if (!inArp && (state.arpOnlyMode || !inScale)) continue;
+
+          const interval = pc(notePc - rootPc);
+          const isRoot = interval === 0;
+          const isGuide = inArp && guideIntervals.has(interval);
+          const inZone = f >= zoneMin && f <= zoneMax;
+
+          // Open string (f=0) sits in its own dedicated column at x=46 (clear of string letters at x=18 & nut at x=72)
+          const cx = f === 0 ? 46 : leftPad + (f - 0.5) * fretW;
+          let fill = '#e3e1db';
+          let stroke = '#a8a29e';
+          let textFill = '#44403c';
+          let r = inZone ? 13.0 : 11.8;
+          let opacity = inZone ? 1 : 0.80;
+
+          if (isRoot) {
+            fill = '#ea580c';
+            stroke = '#fbfaf7';
+            textFill = '#ffffff';
+            r = inZone ? 14.2 : 12.8;
+            opacity = inZone ? 1 : 0.92;
+          } else if (isGuide) {
+            fill = '#0d9488';
+            stroke = '#fbfaf7';
+            textFill = '#ffffff';
+            r = inZone ? 13.6 : 12.2;
+            opacity = inZone ? 1 : 0.90;
+          } else if (inArp) {
+            fill = '#1f1e1c';
+            stroke = '#fbfaf7';
+            textFill = '#fbfaf7';
+            r = inZone ? 13.2 : 12.0;
+            opacity = inZone ? 1 : 0.88;
+          } else {
+            // Passing scale tone on light background
+            fill = '#e7e5e0';
+            stroke = '#b5b0a6';
+            textFill = '#44403c';
+            r = inZone ? 11.4 : 10.2;
+            opacity = inZone ? 0.96 : 0.68;
+          }
+
+          const label = state.fretboardLabelMode === 'degrees'
+            ? SCALE_DEGREE_NAMES[interval]
+            : pcToNoteName(notePc);
+          const fontSize = label.length > 2 ? '10' : (inArp ? '12.2' : '11');
+
+          svg += `<g opacity="${opacity}">`;
+          svg += `<circle cx="${cx}" cy="${y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${inZone && inArp ? '2' : '1.2'}"/>`;
+          svg += `<text x="${cx}" y="${y + 4.2}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${fontSize}" font-weight="700" fill="${textFill}">${label}</text>`;
+          svg += `</g>`;
+        }
+      }
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    /**
+     * Slide horizontally across the Live Fretboard Map (mouse or touch) to shift
+     * the orange highlighted fret zone up and down the neck.
+     */
+    function setupFretboardSliding() {
+      const container = document.getElementById('fretboardContainer');
+      if (!container) return;
+
+      const numFrets = 15;
+      let sliding = false;
+      let axisLocked = null;
+      let startX = 0;
+      let startY = 0;
+      let startMin = 0;
+      let zoneSpan = 4;
+      let renderedFretW = 58;
+      let lastMin = -1;
+
+      const onStart = (clientX, clientY) => {
+        const svg = container.querySelector('svg');
+        if (!svg) return;
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+
+        // Match SVG geometry: width=960, boardW=870, numFrets=15 -> fretW=58
+        renderedFretW = Math.max(16, rect.width * (58 / 960));
+        const song = getCurrentSong();
+        const voicing = getVoicingForSlot(song, state.activeSlotIdx);
+        const curZone = getCurrentFretZone(voicing, numFrets);
+
+        sliding = true;
+        axisLocked = null;
+        startX = clientX;
+        startY = clientY;
+        startMin = curZone.min;
+        zoneSpan = Math.max(2, curZone.max - curZone.min);
+        lastMin = curZone.min;
+      };
+
+      const onMove = (clientX, clientY, ev = null) => {
+        if (!sliding) return;
+        const dx = clientX - startX;
+        const dy = clientY - startY;
+
+        if (!axisLocked) {
+          if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+            axisLocked = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+          } else {
+            return;
+          }
+        }
+        if (axisLocked !== 'x') return;
+        if (ev && ev.cancelable) ev.preventDefault();
+
+        container.classList.add('is-sliding');
+        const deltaFrets = Math.round(dx / renderedFretW);
+        const newMin = Math.max(0, Math.min(numFrets - zoneSpan, startMin + deltaFrets));
+
+        if (newMin !== lastMin) {
+          lastMin = newMin;
+          state.fretZoneOverride = { min: newMin, max: newMin + zoneSpan };
+          updateLiveFretboard(state.activeSlotIdx);
+        }
+      };
+
+      const onEnd = () => {
+        if (!sliding) return;
+        sliding = false;
+        axisLocked = null;
+        container.classList.remove('is-sliding');
+      };
+
+      container.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        onStart(e.clientX, e.clientY);
+      });
+      window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY, e));
+      window.addEventListener('mouseup', onEnd);
+
+      container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          onStart(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      container.addEventListener('touchmove', (e) => {
+        if (sliding && e.touches.length === 1) {
+          onMove(e.touches[0].clientX, e.touches[0].clientY, e);
+        }
+      }, { passive: false });
+      container.addEventListener('touchend', onEnd, { passive: true });
+      container.addEventListener('touchcancel', onEnd, { passive: true });
+
+      // Double-click snaps the orange fret zone back to auto-tracking the chord
+      container.addEventListener('dblclick', () => {
+        if (state.fretZoneOverride) {
+          state.fretZoneOverride = null;
+          updateLiveFretboard(state.activeSlotIdx);
+        }
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 9. GPU-ACCELERATED CLICK-AND-DRAG TAB SCRUBBING (SMOOTH ON MOBILE & DESKTOP)
+     * =========================================================================
+     */
+    let isDraggingTab = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragStartScrollPx = 0;
+    let dragMoved = false;
+    let dragAxisLocked = null; // 'x' | 'y' | null
+    let lastDragX = 0;
+    let lastDragTime = 0;
+    let dragVelocityPxPerMs = 0;
+    let inertiaRafId = null;
+
+    function seekToScrollPx(scrollPx) {
+      const clampedBeat = Math.max(0, Math.min(totalSongBeats - 0.01, scrollPx / PIXELS_PER_BEAT));
+      if (audioReady) {
+        Tone.Transport.seconds = beatToSeconds(clampedBeat);
+      }
+      const foundIdx = slotMeta.findIndex(m => clampedBeat >= m.startBeat && clampedBeat < m.endBeat);
+      if (foundIdx >= 0 && foundIdx !== state.activeSlotIdx) {
+        setActiveSlot(foundIdx);
+      }
+    }
+
+    function stopInertia() {
+      if (inertiaRafId) {
+        cancelAnimationFrame(inertiaRafId);
+        inertiaRafId = null;
+      }
+    }
+
+    function startInertiaScroll() {
+      stopInertia();
+      if (state.isPlaying || Math.abs(dragVelocityPxPerMs) < 0.08) return;
+      let vel = dragVelocityPxPerMs * 16; // px per ~16ms frame
+      const step = () => {
+        if (isDraggingTab || state.isPlaying) {
+          inertiaRafId = null;
+          return;
+        }
+        vel *= 0.92;
+        if (Math.abs(vel) < 0.4) {
+          inertiaRafId = null;
+          return;
+        }
+        applyTabScrollPx(currentScrollPx - vel);
+        seekToScrollPx(currentScrollPx);
+        inertiaRafId = requestAnimationFrame(step);
+      };
+      inertiaRafId = requestAnimationFrame(step);
+    }
+
+    function setupTabScrubbing() {
+      const viewport = document.getElementById('tabViewport');
+
+      const onStart = (clientX, clientY, target) => {
+        if (target.closest('select')) return;
+        stopInertia();
+        isDraggingTab = true;
+        dragMoved = false;
+        dragAxisLocked = null;
+        dragStartX = clientX;
+        dragStartY = clientY;
+        lastDragX = clientX;
+        lastDragTime = performance.now();
+        dragVelocityPxPerMs = 0;
+        dragStartScrollPx = currentScrollPx;
+        viewport.classList.add('is-dragging');
+      };
+
+      const onMove = (clientX, clientY, ev = null) => {
+        if (!isDraggingTab) return;
+        const dx = clientX - dragStartX;
+        const dy = clientY - dragStartY;
+
+        if (!dragAxisLocked && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+          dragAxisLocked = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+        }
+        if (dragAxisLocked === 'y') return; // Let mobile browser scroll page vertically
+
+        if (dragAxisLocked === 'x' && ev && ev.cancelable) {
+          ev.preventDefault();
+        }
+        if (Math.abs(dx) > 4) dragMoved = true;
+
+        const now = performance.now();
+        const dt = Math.max(1, now - lastDragTime);
+        dragVelocityPxPerMs = (clientX - lastDragX) / dt;
+        lastDragX = clientX;
+        lastDragTime = now;
+
+        applyTabScrollPx(dragStartScrollPx - dx);
+        seekToScrollPx(currentScrollPx);
+      };
+
+      const onEnd = (target) => {
+        if (!isDraggingTab) return;
+        isDraggingTab = false;
+        viewport.classList.remove('is-dragging');
+
+        if (!dragMoved && target) {
+          const card = target.closest('[data-slot-card]');
+          if (card) {
+            const idx = parseInt(card.dataset.slotCard, 10);
+            const meta = slotMeta[idx];
+            if (meta) {
+              setActiveSlot(idx);
+              applyTabScrollPx(meta.startBeat * PIXELS_PER_BEAT);
+              if (audioReady) {
+                Tone.Transport.seconds = beatToSeconds(meta.startBeat);
+              }
+            }
+          }
+        } else if (dragAxisLocked === 'x') {
+          startInertiaScroll();
+        }
+      };
+
+      viewport.addEventListener('mousedown', (e) => onStart(e.clientX, e.clientY, e.target));
+      window.addEventListener('mousemove', (e) => onMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', (e) => onEnd(e.target));
+
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          onStart(e.touches[0].clientX, e.touches[0].clientY, e.target);
+        }
+      }, { passive: true });
+      viewport.addEventListener('touchmove', (e) => {
+        if (isDraggingTab && e.touches.length === 1) {
+          onMove(e.touches[0].clientX, e.touches[0].clientY, e);
+        }
+      }, { passive: false });
+      viewport.addEventListener('touchend', (e) => onEnd(e.target));
+      viewport.addEventListener('touchcancel', () => {
+        isDraggingTab = false;
+        viewport.classList.remove('is-dragging');
+      });
+    }
+
+    /**
+     * =========================================================================
+     * 10. SONG LOADING, CONTROLS & RESPONSIVE DEVICE/ORIENTATION DETECTION
+     * =========================================================================
+     */
+    function populateSongDropdown() {
+      const sel = document.getElementById('songSelect');
+      sel.innerHTML = Object.values(SONGS).map(s =>
+        `<option value="${s.id}">${s.title} — ${s.composer}</option>`
+      ).join('');
+      sel.value = state.songId;
+    }
+
+    function populateKeyDropdown() {
+      const song = getCurrentSong();
+      const isMajor = song.defaultKeyMode === 'major';
+      const modeLabel = isMajor ? 'major' : 'minor';
+      const sharpSet = isMajor ? SHARP_MAJOR_KEYS : SHARP_MINOR_KEYS;
+      const sel = document.getElementById('keySelect');
+      sel.innerHTML = MINOR_KEY_LIST.map(k => {
+        const isStd = k.pc === song.defaultKeyPc;
+        const label = isStd
+          ? `${pcToNoteName(k.pc, sharpSet.has(k.pc))} ${modeLabel} (Std)`
+          : `${pcToNoteName(k.pc, sharpSet.has(k.pc))} ${modeLabel}`;
+        return `<option value="${k.pc}">${label}</option>`;
+      }).join('');
+      sel.value = String(pc(song.defaultKeyPc + state.transpose));
+    }
+
+    function populateLoopDropdown() {
+      const song = getCurrentSong();
+      const sel = document.getElementById('loopSelect');
+      sel.innerHTML = song.sections.map(sec =>
+        `<option value="${sec.id}">${sec.label}</option>`
+      ).join('');
+      sel.value = state.loopSectionId;
+    }
+
+    function loadSong(songId) {
+      stopPlayback();
+      state.songId = songId;
+      const song = getCurrentSong();
+      state.transpose = 0; // Always start in the song's standard key
+      state.bpm = song.defaultBpm;
+      state.swing = song.defaultSwing;
+      state.loopSectionId = 'all';
+      state.activeSlotIdx = 0;
+      state.fretZoneOverride = null;
+
+      document.getElementById('songSelect').value = state.songId;
+      document.getElementById('bpmSlider').value = state.bpm;
+      document.getElementById('bpmDisplay').textContent = state.bpm;
+      document.getElementById('swingSelect').value = String(state.swing);
+
+      populateKeyDropdown();
+      populateLoopDropdown();
+      renderTabLanes();
+      setActiveSlot(0);
+      syncScrollToBeat(0);
+    }
+
+    function detectDeviceAndOrientation() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const isMobile = Math.min(w, h) <= 520 || /iPhone|iPod|Android/i.test(navigator.userAgent);
+      const orientation = w >= h ? 'landscape' : 'portrait';
+      document.documentElement.setAttribute('data-device', isMobile ? 'mobile' : 'desktop');
+      document.documentElement.setAttribute('data-orientation', orientation);
+    }
+
+    function bindUIEvents() {
+      document.getElementById('songSelect').addEventListener('change', (e) => {
+        loadSong(e.target.value);
+      });
+
+      document.getElementById('keySelect').addEventListener('change', (e) => {
+        const song = getCurrentSong();
+        const targetPc = parseInt(e.target.value, 10);
+        let diff = pc(targetPc - song.defaultKeyPc);
+        if (diff > 6) diff -= 12;
+        state.transpose = diff;
+        renderTabLanes();
+        updateLiveFretboard(state.activeSlotIdx);
+        if (state.isPlaying) scheduleSong();
+      });
+
+      document.getElementById('playBtn').addEventListener('click', togglePlay);
+      document.getElementById('stopBtn').addEventListener('click', stopPlayback);
+
+      document.getElementById('bpmSlider').addEventListener('input', (e) => {
+        const oldBeat = audioReady ? secondsToBeats(Tone.Transport.seconds) : 0;
+        state.bpm = parseInt(e.target.value, 10);
+        document.getElementById('bpmDisplay').textContent = state.bpm;
+        if (state.isPlaying) {
+          scheduleSong();
+          Tone.Transport.seconds = beatToSeconds(oldBeat);
+        }
+      });
+
+      document.getElementById('swingSelect').addEventListener('change', (e) => {
+        state.swing = parseFloat(e.target.value);
+        if (state.isPlaying) scheduleSong();
+      });
+
+      document.getElementById('loopSelect').addEventListener('change', (e) => {
+        state.loopSectionId = e.target.value;
+        const { startBeat } = getLoopBoundsBeats();
+        if (state.isPlaying) {
+          scheduleSong();
+          Tone.Transport.seconds = beatToSeconds(startBeat);
+        } else {
+          const firstSlot = slotMeta.findIndex(m => m.startBeat >= startBeat);
+          setActiveSlot(firstSlot >= 0 ? firstSlot : 0);
+          syncScrollToBeat(startBeat);
+        }
+      });
+
+      // Audio Layer Toggles (Chords, Melody, Bass, Metronome)
+      const layerMap = [
+        ['toggleChords', 'chords'],
+        ['toggleMelody', 'melody'],
+        ['toggleBass', 'bass'],
+        ['toggleMetro', 'metronome']
+      ];
+      layerMap.forEach(([id, key]) => {
+        const btn = document.getElementById(id);
+        btn.addEventListener('click', () => {
+          state.layers[key] = !state.layers[key];
+          btn.setAttribute('data-active', String(state.layers[key]));
+        });
+      });
+
+      // Melody Tab Visibility Toggle (Closed by default)
+      document.getElementById('toggleMelodyTabBtn').addEventListener('click', () => {
+        state.showMelodyTab = !state.showMelodyTab;
+        const wrapper = document.getElementById('melodyLaneWrapper');
+        const dot = document.getElementById('melodyTabDot');
+        const text = document.getElementById('melodyTabBtnText');
+        wrapper.classList.toggle('hidden', !state.showMelodyTab);
+        dot.classList.toggle('bg-braun-orange', state.showMelodyTab);
+        dot.classList.toggle('bg-braun-muted', !state.showMelodyTab);
+        text.textContent = state.showMelodyTab ? 'Melody Tab: Visible' : 'Melody Tab: Hidden';
+      });
+
+      // Active Chord Scale/Arp Selector on Live Fretboard Map
+      document.getElementById('activeScaleSelect').addEventListener('change', (e) => {
+        const optIdx = parseInt(e.target.value, 10);
+        if (!state.scaleSelections[state.songId]) state.scaleSelections[state.songId] = {};
+        state.scaleSelections[state.songId][state.activeSlotIdx] = optIdx;
+        updateLiveFretboard(state.activeSlotIdx);
+      });
+
+      // Apply Scale/Arp Choice to All Matching Chords in Song
+      document.getElementById('applyScaleAllBtn').addEventListener('click', () => {
+        const song = getCurrentSong();
+        const targetChord = song.measures[state.activeSlotIdx].chord;
+        const optIdx = parseInt(document.getElementById('activeScaleSelect').value, 10);
+        if (!state.scaleSelections[state.songId]) state.scaleSelections[state.songId] = {};
+        song.measures.forEach((m, idx) => {
+          if (m.chord === targetChord) {
+            state.scaleSelections[state.songId][idx] = optIdx;
+          }
+        });
+        updateLiveFretboard(state.activeSlotIdx);
+      });
+
+      // Scale+Arp vs Arp Only Toggle
+      const modeScaleArpBtn = document.getElementById('modeScaleArpBtn');
+      const modeArpOnlyBtn = document.getElementById('modeArpOnlyBtn');
+      const syncArpModeUI = () => {
+        modeScaleArpBtn.className = !state.arpOnlyMode
+          ? 'px-2 py-1 rounded-md font-semibold bg-braun-ink text-white cursor-pointer'
+          : 'px-2 py-1 rounded-md font-semibold text-braun-muted hover:text-braun-ink cursor-pointer';
+        modeArpOnlyBtn.className = state.arpOnlyMode
+          ? 'px-2 py-1 rounded-md font-semibold bg-braun-ink text-white cursor-pointer'
+          : 'px-2 py-1 rounded-md font-semibold text-braun-muted hover:text-braun-ink cursor-pointer';
+        updateLiveFretboard(state.activeSlotIdx);
+      };
+      modeScaleArpBtn.addEventListener('click', () => { state.arpOnlyMode = false; syncArpModeUI(); });
+      modeArpOnlyBtn.addEventListener('click', () => { state.arpOnlyMode = true; syncArpModeUI(); });
+
+      // Notes vs Scale # Toggle
+      const labelNotesBtn = document.getElementById('labelNotesBtn');
+      const labelDegreesBtn = document.getElementById('labelDegreesBtn');
+      const syncLabelModeUI = () => {
+        labelNotesBtn.className = state.fretboardLabelMode === 'notes'
+          ? 'px-2 py-1 rounded-md font-semibold bg-braun-ink text-white cursor-pointer'
+          : 'px-2 py-1 rounded-md font-semibold text-braun-muted hover:text-braun-ink cursor-pointer';
+        labelDegreesBtn.className = state.fretboardLabelMode === 'degrees'
+          ? 'px-2 py-1 rounded-md font-semibold bg-braun-ink text-white cursor-pointer'
+          : 'px-2 py-1 rounded-md font-semibold text-braun-muted hover:text-braun-ink cursor-pointer';
+        updateLiveFretboard(state.activeSlotIdx);
+      };
+      labelNotesBtn.addEventListener('click', () => { state.fretboardLabelMode = 'notes'; syncLabelModeUI(); });
+      labelDegreesBtn.addEventListener('click', () => { state.fretboardLabelMode = 'degrees'; syncLabelModeUI(); });
+
+      // Reset manually shifted orange fretboard zone back to Auto
+      const resetZoneBtn = document.getElementById('resetZoneBtn');
+      if (resetZoneBtn) {
+        resetZoneBtn.addEventListener('click', () => {
+          state.fretZoneOverride = null;
+          updateLiveFretboard(state.activeSlotIdx);
+        });
+      }
+
+      // Spacebar Play/Pause shortcut
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && !['SELECT', 'INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+          e.preventDefault();
+          togglePlay();
+        }
+      });
+
+      window.addEventListener('resize', detectDeviceAndOrientation);
+      window.addEventListener('orientationchange', detectDeviceAndOrientation);
+    }
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      detectDeviceAndOrientation();
+      populateSongDropdown();
+      bindUIEvents();
+      setupTabScrubbing();
+      setupFretboardSliding();
+      loadSong('autumnLeaves');
+    });
+  </script>
+</body>
+</html>

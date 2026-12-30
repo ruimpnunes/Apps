@@ -1,0 +1,3487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>IsoSail — Realistic Isometric Sailing Simulator</title>
+    <!-- Tailwind CSS for responsive layout and HUD utilities -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 for 3D Isometric Rendering & Custom Water Shaders -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono for crisp nautical telemetry -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --hud-bg: rgba(10, 22, 38, 0.56);
+            --hud-border: rgba(148, 197, 235, 0.22);
+            --accent-cyan: #38bdf8;
+            --accent-gold: #fbbf24;
+            --accent-emerald: #34d399;
+            --accent-coral: #fb7185;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background: #07192c;
+            color: #f1f5f9;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .hud-panel {
+            background: var(--hud-bg);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid var(--hud-border);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom sleek range slider for Sail Trim */
+        input[type="range"].trim-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"].trim-slider::-webkit-slider-runnable-track {
+            height: 7px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+        }
+        input[type="range"].trim-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            margin-top: -6px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #f8fafc, #94a3b8);
+            border: 2px solid #0284c7;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+            transition: transform 0.12s ease;
+        }
+        input[type="range"].trim-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+
+        /* Game action buttons */
+        .nautical-btn {
+            background: linear-gradient(180deg, rgba(30, 58, 95, 0.92), rgba(15, 34, 58, 0.95));
+            border: 1px solid rgba(125, 211, 252, 0.35);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            transition: all 0.14s ease;
+        }
+        .nautical-btn:hover {
+            background: linear-gradient(180deg, rgba(42, 79, 126, 0.96), rgba(20, 46, 78, 0.98));
+            border-color: rgba(125, 211, 252, 0.7);
+            transform: translateY(-1px);
+        }
+        .nautical-btn:active, .nautical-btn.pressed {
+            transform: translateY(1px) scale(0.97);
+            background: linear-gradient(180deg, rgba(14, 116, 144, 0.95), rgba(12, 74, 110, 0.98));
+            border-color: #38bdf8;
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #0284c7, #0369a1);
+            border: 1px solid rgba(186, 230, 253, 0.55);
+            box-shadow: 0 6px 20px rgba(2, 132, 199, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+            transition: all 0.16s ease;
+        }
+        .primary-btn:hover {
+            background: linear-gradient(135deg, #0ea5e9, #0284c7);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 24px rgba(14, 165, 233, 0.55);
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+            50% { box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); }
+        }
+        .pulse-glow {
+            animation: pulseGlow 2.2s infinite;
+        }
+
+        /* Responsive adjustments for smaller screens */
+        @media (max-width: 640px) {
+            .hide-mobile { display: none !important; }
+            #coach-banner { display: none !important; }
+            .compass-box { width: 68px !important; height: 68px !important; }
+            .minimap-box { width: 76px !important; height: 76px !important; }
+        }
+
+        /* Mobile Landscape / Horizontal Layout: compact HUD */
+        @media (max-height: 540px) and (orientation: landscape) {
+            .hide-mobile { display: none !important; }
+            #coach-banner { display: none !important; }
+            .compass-box { width: 60px !important; height: 60px !important; }
+            .minimap-box { width: 64px !important; height: 64px !important; }
+        }
+
+        /* Active state for Cinematic Camera button */
+        .nautical-btn.cam-active {
+            background: linear-gradient(180deg, rgba(14, 165, 233, 0.9), rgba(3, 105, 161, 0.95));
+            border-color: #7dd3fc;
+            color: #ffffff;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+        }
+
+        /* Mobile Bottom-Quarter Steering Overlay (Both Portrait & Landscape) */
+        #mobile-steer-overlay {
+            display: none;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 25vh;
+            height: 25dvh;
+            z-index: 12;
+            padding: 6px;
+            gap: 8px;
+            pointer-events: none;
+        }
+
+        @media (pointer: coarse), (max-width: 768px), (max-height: 540px) {
+            #mobile-steer-overlay {
+                display: flex;
+            }
+            #hud-layer {
+                padding-bottom: calc(25dvh + 6px) !important;
+            }
+            .desktop-steer-btn {
+                display: none !important;
+            }
+        }
+
+        .steer-zone-btn {
+            pointer-events: auto;
+            flex: 1;
+            height: 100%;
+            background: linear-gradient(180deg, rgba(15, 34, 58, 0.28), rgba(7, 20, 36, 0.48));
+            border: 1px solid rgba(125, 211, 252, 0.28);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            transition: background 0.12s ease, transform 0.1s ease, border-color 0.12s ease;
+        }
+        .steer-zone-btn:active, .steer-zone-btn.pressed {
+            background: linear-gradient(180deg, rgba(14, 165, 233, 0.48), rgba(3, 105, 161, 0.65));
+            border-color: #38bdf8;
+            transform: scale(0.985);
+        }
+
+        @keyframes countdownPop {
+            0% { transform: scale(1.45); opacity: 0; }
+            25% { transform: scale(1.0); opacity: 1; }
+            85% { transform: scale(0.96); opacity: 1; }
+            100% { transform: scale(0.85); opacity: 0; }
+        }
+        .countdown-pop {
+            animation: countdownPop 0.92s ease-out forwards;
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D Three.js Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Race Start Countdown Overlay -->
+    <div id="countdown-overlay" class="fixed inset-0 z-20 pointer-events-none hidden items-center justify-center">
+        <div class="flex flex-col items-center">
+            <div id="countdown-label" class="text-xs sm:text-sm font-extrabold uppercase tracking-[0.28em] text-sky-200 drop-shadow mb-1">Prepare to Sail</div>
+            <div id="countdown-text" class="text-6xl sm:text-8xl font-black text-white mono drop-shadow-[0_6px_28px_rgba(2,132,199,0.85)]">3</div>
+        </div>
+    </div>
+
+    <!-- HUD Layer (pointer-events-none on wrapper so canvas dragging works everywhere) -->
+    <div id="hud-layer" class="fixed inset-0 pointer-events-none flex flex-col justify-between p-1.5 sm:p-3 z-10">
+
+        <!-- TOP ROW: Compact Race Telemetry (Left) & Compact Wind/Current Compass (Right) -->
+        <div class="flex items-start justify-between gap-1.5 w-full">
+
+            <!-- Top-Left: Position, Mark Progress, Timer, Quick Controls -->
+            <div class="hud-panel pointer-events-auto rounded-xl p-1.5 sm:p-2.5 flex flex-col gap-1 max-w-[168px] sm:max-w-[245px]">
+                <div class="flex items-center justify-between gap-1.5 sm:gap-2.5">
+                    <div class="flex items-baseline gap-0.5">
+                        <span id="hud-pos" class="text-base sm:text-xl font-extrabold text-sky-300 mono leading-none">1st</span>
+                        <span class="text-[9px] sm:text-[10px] text-slate-400 font-semibold">/4</span>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none">Mark</div>
+                        <div id="hud-mark" class="text-[11px] sm:text-xs font-bold text-amber-300 mono leading-tight">1/4</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none">Time</div>
+                        <div id="hud-time" class="text-[11px] sm:text-xs font-bold text-slate-100 mono leading-tight">00:00</div>
+                    </div>
+                </div>
+
+                <!-- Mini Standings Strip -->
+                <div id="hud-standings" class="flex items-center justify-between gap-1 text-[8px] sm:text-[10px] bg-slate-900/45 rounded-lg px-1.5 py-0.5 border border-slate-700/40">
+                    <!-- Populated dynamically -->
+                </div>
+
+                <!-- Utility Buttons -->
+                <div class="flex items-center gap-1">
+                    <button id="btn-pause" class="nautical-btn flex-1 text-[9px] sm:text-[11px] font-semibold py-1 px-1.5 rounded-lg text-sky-100 flex items-center justify-center gap-1" title="Pause / Menu (Esc)">
+                        <span>⏸</span><span>Pause</span>
+                    </button>
+                    <button id="btn-courses" class="nautical-btn text-[9px] sm:text-[11px] font-semibold py-1 px-1.5 rounded-lg text-slate-200 flex items-center justify-center" title="Select Course">
+                        <span>Courses</span>
+                    </button>
+                    <button id="btn-restart" class="nautical-btn text-[9px] sm:text-[11px] font-semibold py-1 px-1.5 sm:px-2 rounded-lg text-slate-200" title="Restart Race">
+                        ↺
+                    </button>
+                    <button id="btn-sound" class="nautical-btn text-[9px] sm:text-[11px] font-semibold py-1 px-1.5 sm:px-2 rounded-lg text-slate-200" title="Toggle Sound">
+                        🔊
+                    </button>
+                    <button id="btn-help" class="nautical-btn text-[9px] sm:text-[11px] font-semibold py-1 px-1.5 sm:px-2 rounded-lg text-amber-200" title="Sailing Guide">
+                        ?
+                    </button>
+                </div>
+            </div>
+
+            <!-- Top-Right: Compact Tactical Wind, Current & Mark Compass Rose -->
+            <div class="hud-panel pointer-events-auto rounded-xl p-1.5 sm:p-2 flex flex-col items-center gap-1">
+                <div class="compass-box relative w-20 h-20 sm:w-28 sm:h-28">
+                    <svg viewBox="0 0 140 140" class="w-full h-full drop-shadow">
+                        <!-- Outer Ring -->
+                        <circle cx="70" cy="70" r="64" fill="rgba(7, 20, 36, 0.58)" stroke="rgba(148, 197, 235, 0.32)" stroke-width="2"/>
+                        <circle cx="70" cy="70" r="46" fill="none" stroke="rgba(148, 197, 235, 0.16)" stroke-width="1" stroke-dasharray="3 3"/>
+                        <!-- Cardinal Labels -->
+                        <text x="70" y="16" text-anchor="middle" fill="#f87171" font-size="10" font-weight="800">N</text>
+                        <text x="126" y="74" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">E</text>
+                        <text x="70" y="132" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">S</text>
+                        <text x="14" y="74" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="700">W</text>
+
+                        <!-- No-Go Zone Wedge (Rotates to True Wind From) -->
+                        <g id="svg-nogo" transform="rotate(0 70 70)">
+                            <path d="M 70 70 L 42 20 A 56 56 0 0 1 98 20 Z" fill="rgba(251, 113, 133, 0.20)" stroke="rgba(251, 113, 133, 0.48)" stroke-width="1"/>
+                        </g>
+
+                        <!-- Current Flow Arrow (Cyan) -->
+                        <g id="svg-current" transform="rotate(90 70 70)">
+                            <line x1="70" y1="100" x2="70" y2="34" stroke="#22d3ee" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 3"/>
+                            <polygon points="70,26 64,38 76,38" fill="#22d3ee"/>
+                        </g>
+
+                        <!-- True Wind Arrow (White/Sky, points in direction wind blows) -->
+                        <g id="svg-wind" transform="rotate(180 70 70)">
+                            <line x1="70" y1="22" x2="70" y2="54" stroke="#f8fafc" stroke-width="2.5" stroke-linecap="round"/>
+                            <polygon points="70,20 63,31 77,31" fill="#f8fafc"/>
+                        </g>
+
+                        <!-- Next Mark Bearing Bug (Amber triangle on outer rim) -->
+                        <g id="svg-mark-bug" transform="rotate(0 70 70)">
+                            <polygon points="70,8 65,18 75,18" fill="#fbbf24"/>
+                        </g>
+
+                        <!-- Boat Heading Silhouette in Center -->
+                        <g id="svg-boat" transform="rotate(0 70 70)">
+                            <path d="M 70 48 C 77 58 78 76 74 88 L 66 88 C 62 76 63 58 70 48 Z" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+                            <!-- Sail line inside boat -->
+                            <line id="svg-sail-line" x1="70" y1="58" x2="70" y2="85" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/>
+                        </g>
+                    </svg>
+                </div>
+                <!-- Wind & Current Readout -->
+                <div class="w-full flex items-center justify-between gap-1.5 text-[9px] sm:text-[10px] px-0.5">
+                    <div class="flex items-center gap-0.5" title="True Wind Speed">
+                        <span class="w-1.5 h-1.5 rounded-full bg-white inline-block"></span>
+                        <span id="hud-wind-spd" class="mono font-bold text-white">14kt</span>
+                    </div>
+                    <div class="flex items-center gap-0.5" title="Local Ocean Current">
+                        <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 inline-block"></span>
+                        <span id="hud-cur-spd" class="mono font-bold text-cyan-300">1.5kt</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOTTOM ROW: Speed & Sail Trim (Left), Bottom Advice / Tutorial & Controls (Center), Minimap & Camera (Right) -->
+        <div class="flex flex-col gap-1.5 w-full">
+
+            <!-- Mobile-Only Interactive Tutorial Card (Positioned cleanly at bottom above gauges) -->
+            <div id="tutorial-panel-mobile-anchor" class="sm:hidden flex justify-center w-full"></div>
+
+            <div class="flex items-end justify-between gap-1.5 sm:gap-2 w-full">
+                <!-- Far Bottom-Left Arrow (Desktop Only) -->
+                <button id="btn-steer-left" class="desktop-steer-btn hidden sm:flex pointer-events-auto nautical-btn w-12 sm:w-14 h-12 sm:h-14 rounded-2xl flex-col items-center justify-center text-sky-100 shrink-0" aria-label="Steer Port (Left)">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                    <span class="text-[8px] font-bold opacity-85 leading-none">PORT</span>
+                </button>
+
+                <!-- Bottom-Left: Compact Speedometer, Point of Sail, Sail Trim Control -->
+                <div class="hud-panel pointer-events-auto rounded-xl p-1.5 sm:p-2.5 w-[142px] sm:w-[215px] flex flex-col gap-1">
+                    <div class="flex items-end justify-between gap-1">
+                        <div>
+                            <div class="text-[8px] sm:text-[9px] uppercase tracking-wider text-slate-400 font-semibold leading-none">Speed</div>
+                            <div class="flex items-baseline gap-0.5">
+                                <span id="hud-speed" class="text-base sm:text-2xl font-extrabold text-white mono leading-none">0.0</span>
+                                <span class="text-[9px] sm:text-[10px] text-sky-300 font-semibold">kts</span>
+                            </div>
+                        </div>
+                        <div class="text-right leading-tight">
+                            <div id="hud-point-of-sail" class="text-[9px] sm:text-[11px] font-bold text-emerald-300 truncate max-w-[74px] sm:max-w-[115px]">Beam Reach</div>
+                            <div id="hud-sail-state" class="text-[8px] sm:text-[9px] text-slate-300">Optimal Lift</div>
+                        </div>
+                    </div>
+
+                    <!-- Sail Efficiency Bar -->
+                    <div class="w-full h-1 sm:h-1.5 bg-slate-900/75 rounded-full overflow-hidden border border-slate-700/50">
+                        <div id="hud-eff-bar" class="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 transition-all duration-150" style="width: 75%;"></div>
+                    </div>
+
+                    <!-- Sail Trim Slider with Optimal Sweet-Spot Indicator -->
+                    <div class="flex flex-col gap-0.5">
+                        <div class="flex items-center justify-between text-[8px] sm:text-[10px]">
+                            <span class="text-slate-300 font-semibold">TRIM <span class="hide-mobile text-slate-400">(W/S)</span></span>
+                            <button id="btn-autotrim" class="px-1.5 py-0.5 rounded-full text-[8px] sm:text-[9px] font-bold border border-emerald-400 bg-emerald-500/25 text-emerald-200 transition">
+                                Auto: ON
+                            </button>
+                        </div>
+                        <div class="relative flex items-center h-5">
+                            <!-- Optimal Trim Marker -->
+                            <div id="optimal-trim-marker" class="absolute top-0.5 h-4 w-2.5 -ml-1 rounded bg-emerald-400/35 border border-emerald-300 pointer-events-none transition-all duration-100" style="left: 50%;" title="Optimal Sail Trim"></div>
+                            <input id="trim-slider" type="range" min="0" max="100" value="42" class="trim-slider w-full relative z-10">
+                        </div>
+                        <div class="flex justify-between text-[7px] sm:text-[8px] text-slate-400 uppercase tracking-wider font-semibold">
+                            <span>Tight</span>
+                            <span>Eased</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bottom-Center: Advice Banner (Desktop Only), Tutorial Panel, & Compact Key Legend -->
+                <div class="hidden sm:flex flex-col items-center gap-1.5 flex-1 max-w-md mx-auto">
+                    <!-- Dynamic Tactical Advice Banner (Bottom of Screen; hidden on mobile via CSS) -->
+                    <div id="coach-banner" class="flex items-center gap-1.5 hud-panel rounded-full px-3 py-1 text-[11px] font-medium text-sky-100 transition-all duration-300 opacity-0 translate-y-2 text-center">
+                        <span id="coach-dot" class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
+                        <span id="coach-text">Trim your sail to match the green marker for maximum lift!</span>
+                    </div>
+
+                    <!-- Interactive Tutorial Guided Card (Bottom of Screen) -->
+                    <div id="tutorial-panel" class="hidden pointer-events-auto hud-panel rounded-xl p-2.5 border border-sky-400/50 shadow-xl w-full max-w-[330px]">
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span id="tut-step-badge" class="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/25 text-sky-300 border border-sky-400/40">Step 1 of 4</span>
+                            <button id="btn-tut-skip" class="text-[10px] font-semibold text-slate-300 hover:text-white underline">Skip to Race</button>
+                        </div>
+                        <h3 id="tut-title" class="text-xs sm:text-sm font-extrabold text-white mb-0.5">1. Steer the Rudder</h3>
+                        <p id="tut-desc" class="text-[10px] sm:text-[11px] text-slate-200 leading-snug mb-1.5">Use A / D (or PORT / STBD buttons) to turn your sailboat left and right.</p>
+                        <div class="w-full h-1.5 bg-slate-900/80 rounded-full overflow-hidden border border-slate-700/60">
+                            <div id="tut-progress-bar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-200" style="width: 0%;"></div>
+                        </div>
+                        <button id="btn-tut-finish" class="hidden primary-btn w-full mt-2 py-1.5 rounded-lg text-[11px] font-bold text-white">Start Regatta Race →</button>
+                    </div>
+
+                    <!-- Compact Key Legend -->
+                    <div class="hide-mobile text-[9px] text-slate-300/85 bg-slate-950/45 backdrop-blur px-2.5 py-0.5 rounded-full border border-slate-700/35">
+                        <span class="font-bold text-sky-300">A/D</span> Steer &nbsp;•&nbsp; <span class="font-bold text-emerald-300">W/S</span> Trim &nbsp;•&nbsp; <span class="font-bold text-amber-300">Drag</span> Orbit &nbsp;•&nbsp; <span class="font-bold text-slate-200">Scroll</span> Zoom
+                    </div>
+                </div>
+
+                <!-- Bottom-Right: Fully Transparent Live Tactical Minimap & Camera Controls -->
+                <div class="pointer-events-auto flex flex-col items-center gap-1">
+                    <div class="minimap-box relative w-20 h-20 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-transparent border border-sky-300/35 shadow-sm">
+                        <canvas id="minimap-canvas" width="160" height="160" class="w-full h-full bg-transparent"></canvas>
+                    </div>
+                    <div class="hud-panel rounded-lg p-1 flex items-center justify-between w-full gap-0.5 sm:gap-1">
+                        <button id="btn-cam-dyn" class="nautical-btn flex-1 text-[8px] sm:text-[9px] font-semibold py-0.5 sm:py-1 px-1 rounded-md text-sky-200" title="Dynamic Cinematic Camera">
+                            Cine
+                        </button>
+                        <button id="btn-cam-reset" class="nautical-btn flex-1 text-[8px] sm:text-[9px] font-semibold py-0.5 sm:py-1 px-1 rounded-md text-slate-200" title="Reset Isometric Camera">
+                            Iso
+                        </button>
+                        <button id="btn-cam-wide" class="nautical-btn flex-1 text-[8px] sm:text-[9px] font-semibold py-0.5 sm:py-1 px-1 rounded-md text-amber-200" title="Wide Course View">
+                            Wide
+                        </button>
+                        <button id="btn-zoom-in" class="nautical-btn text-[10px] font-bold py-0.5 sm:py-1 px-1 rounded-md text-slate-200" title="Zoom In">+</button>
+                        <button id="btn-zoom-out" class="nautical-btn text-[10px] font-bold py-0.5 sm:py-1 px-1 rounded-md text-slate-200" title="Zoom Out">−</button>
+                    </div>
+                </div>
+
+                <!-- Far Bottom-Right Arrow (Desktop Only) -->
+                <button id="btn-steer-right" class="desktop-steer-btn hidden sm:flex pointer-events-auto nautical-btn w-12 sm:w-14 h-12 sm:h-14 rounded-2xl flex-col items-center justify-center text-sky-100 shrink-0" aria-label="Steer Starboard (Right)">
+                    <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                    <span class="text-[8px] font-bold opacity-85 leading-none">STBD</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile Bottom-Quarter Steering Controls (Both Portrait & Landscape Orientations) -->
+    <div id="mobile-steer-overlay">
+        <button id="btn-steer-left-mob" class="steer-zone-btn rounded-2xl flex items-center justify-start sm:justify-center px-5 gap-2 text-sky-100 font-bold text-xs tracking-wider" aria-label="Steer Port (Left)">
+            <svg class="w-7 h-7 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            <span>PORT</span>
+        </button>
+        <button id="btn-steer-right-mob" class="steer-zone-btn rounded-2xl flex items-center justify-end sm:justify-center px-5 gap-2 text-sky-100 font-bold text-xs tracking-wider" aria-label="Steer Starboard (Right)">
+            <span>STBD</span>
+            <svg class="w-7 h-7 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+    </div>
+
+    <!-- MODAL: Course Selection / Welcome Screen -->
+    <div id="modal-menu" class="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4 transition-opacity duration-300">
+        <div class="hud-panel rounded-3xl max-w-2xl w-full p-5 sm:p-7 border border-sky-400/30 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <div class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-[11px] font-bold uppercase tracking-wider mb-1">
+                        Isometric Sailing Simulator
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">IsoSail Regatta</h1>
+                </div>
+                <button id="btn-close-menu" class="hidden nautical-btn w-9 h-9 rounded-xl flex items-center justify-center text-slate-300 font-bold">✕</button>
+            </div>
+
+            <p class="text-xs sm:text-sm text-slate-300 mb-5 leading-relaxed">
+                Harness true wind, tack out of the no-go zone, read ocean currents, and avoid island wind shadows as you race three AI skippers across realistic coastal courses.
+            </p>
+
+            <!-- Course Selection Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
+                <button data-course="0" class="course-card text-left p-3.5 rounded-2xl border-2 border-sky-400 bg-sky-950/50 hover:bg-sky-900/50 transition">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Beginner</span>
+                        <span class="text-xs text-slate-400 mono">4 Marks</span>
+                    </div>
+                    <div class="font-bold text-white text-sm mb-1">Emerald Sound</div>
+                    <p class="text-[11px] text-slate-300 leading-snug">Steady 13kt breeze, open triangle course, gentle coastal drift.</p>
+                </button>
+
+                <button data-course="1" class="course-card text-left p-3.5 rounded-2xl border border-slate-700 bg-slate-900/60 hover:bg-slate-800/70 transition">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Intermediate</span>
+                        <span class="text-xs text-slate-400 mono">5 Marks</span>
+                    </div>
+                    <div class="font-bold text-white text-sm mb-1">Archipelago Channel</div>
+                    <p class="text-[11px] text-slate-300 leading-snug">Weave through twin islands with a swift 3.5kt tidal channel &amp; wind shadows.</p>
+                </button>
+
+                <button data-course="2" class="course-card text-left p-3.5 rounded-2xl border border-slate-700 bg-slate-900/60 hover:bg-slate-800/70 transition">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300">Pro Regatta</span>
+                        <span class="text-xs text-slate-400 mono">6 Marks</span>
+                    </div>
+                    <div class="font-bold text-white text-sm mb-1">Cape Tempest</div>
+                    <p class="text-[11px] text-slate-300 leading-snug">Gusty 18kt shifting wind, strong cross-currents, and technical upwind tacks.</p>
+                </button>
+            </div>
+
+            <!-- Competitors Legend -->
+            <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-slate-700/50 mb-5">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Fleet Lineup</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-sky-400"></span><div><div class="font-bold text-white">You (#01)</div><div class="text-[10px] text-sky-300">Challenger</div></div></div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-amber-400"></span><div><div class="font-bold text-white">Breeze (#14)</div><div class="text-[10px] text-amber-300">Novice AI</div></div></div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-emerald-400"></span><div><div class="font-bold text-white">Zephyr (#27)</div><div class="text-[10px] text-emerald-300">Club AI</div></div></div>
+                    <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-rose-500"></span><div><div class="font-bold text-white">Valkyrie (#88)</div><div class="text-[10px] text-rose-300">Pro AI</div></div></div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div class="text-[11px] text-slate-400">
+                    <strong class="text-slate-200">Quick Tip:</strong> Round every pylon on the <span class="text-emerald-300 font-semibold">outside arc</span> and keep trim near the <span class="text-emerald-300 font-semibold">green zone</span>.
+                </div>
+                <div class="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto shrink-0">
+                    <button id="btn-start-tutorial" class="nautical-btn w-full sm:w-auto px-5 py-3 rounded-2xl font-bold text-sky-200 text-sm tracking-wide flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+                        <span>Interactive Tutorial</span>
+                    </button>
+                    <button id="btn-start-race" class="primary-btn pulse-glow w-full sm:w-auto px-7 py-3 rounded-2xl font-bold text-white text-sm tracking-wide">
+                        Set Sail &amp; Race →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Sailing Strategy & Controls Help -->
+    <div id="modal-help" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/75 backdrop-blur-md p-4">
+        <div class="hud-panel rounded-3xl max-w-lg w-full p-5 sm:p-6 border border-sky-400/30 shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-xl font-extrabold text-white">Sailing Tactics &amp; Controls</h2>
+                <button id="btn-close-help" class="nautical-btn w-8 h-8 rounded-xl flex items-center justify-center text-slate-200 font-bold">✕</button>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700/50">
+                    <div class="font-bold text-sky-300 mb-1">1. Controls &amp; Wide Camera</div>
+                    <p><strong>A / D</strong> (or PORT/STBD buttons) to steer. <strong>W / S</strong> (or slider / IN-OUT) to trim sails. Drag to orbit, scroll or <strong>pinch</strong> to zoom wide across the whole course, or tap <strong>Wide</strong>.</p>
+                </div>
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700/50">
+                    <div class="font-bold text-amber-300 mb-1">2. Rounding Pylons on the Outside</div>
+                    <p>Every turning pylon displays a glowing <strong>green outside rounding arc</strong>. All boats must sail around the outside of the pylon to count as rounding it—cutting inside will not register!</p>
+                </div>
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700/50">
+                    <div class="font-bold text-rose-300 mb-1">3. The No-Go Zone &amp; Tacking</div>
+                    <p>You cannot sail directly into the wind (red wedge on compass). Your sails will flap (luff) and you'll lose speed. Zig-zag at ~45° to the wind (<strong>Tacking</strong>) to climb upwind.</p>
+                </div>
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-slate-700/50">
+                    <div class="font-bold text-cyan-300 mb-1">4. Sail Trim, Wind Shadows &amp; Currents</div>
+                    <p>Pull sails <strong>Tight (In)</strong> upwind and <strong>Ease (Out)</strong> downwind to match the green bar. Avoid calm wind shadows behind tall islands, and read cyan current streaks to ride favorable channels.</p>
+                </div>
+            </div>
+            <button id="btn-help-ok" class="primary-btn w-full mt-4 py-2.5 rounded-xl font-bold text-white text-sm">Got It, Back to Helm</button>
+        </div>
+    </div>
+
+    <!-- MODAL: Pause Menu -->
+    <div id="modal-pause" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/70 backdrop-blur-md p-4">
+        <div class="hud-panel rounded-3xl max-w-xs w-full p-6 border border-sky-400/35 shadow-2xl text-center">
+            <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-sky-500/20 border border-sky-400/40 text-xl mb-2">⏸</div>
+            <h2 class="text-xl font-extrabold text-white mb-1">Race Paused</h2>
+            <p class="text-xs text-slate-300 mb-5">Take a breather or adjust your course.</p>
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-pause-resume" class="primary-btn w-full py-2.5 rounded-xl font-bold text-white text-sm">Resume Sailing</button>
+                <button id="btn-pause-restart" class="nautical-btn w-full py-2.5 rounded-xl font-bold text-sky-100 text-sm">Restart Round</button>
+                <button id="btn-pause-quit" class="nautical-btn w-full py-2.5 rounded-xl font-bold text-rose-300 border-rose-400/40 text-sm">Quit to Start Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: Race Finish Podium (Right-Aligned, Transparent Overlay) -->
+    <div id="modal-finish" class="fixed inset-0 z-40 hidden items-center justify-end p-4 sm:pr-8 pointer-events-none">
+        <div class="pointer-events-auto max-w-xs w-full text-right">
+            <div class="flex items-center justify-end gap-2.5 mb-1">
+                <div>
+                    <h2 id="finish-title" class="text-2xl sm:text-3xl font-black text-white leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">Race Complete!</h2>
+                    <p id="finish-subtitle" class="text-xs sm:text-sm font-semibold text-sky-100 drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">You crossed the finish line in 1st place!</p>
+                </div>
+                <div id="finish-badge" class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-amber-400/25 border border-amber-300/70 text-2xl shrink-0 drop-shadow">🏆</div>
+            </div>
+
+            <div id="finish-results" class="space-y-1.5 my-3 text-xs sm:text-sm">
+                <!-- Populated dynamically -->
+            </div>
+
+            <div class="flex justify-end gap-2 mt-3">
+                <button id="btn-finish-courses" class="nautical-btn px-3.5 py-2 rounded-xl font-bold text-slate-100 text-xs sm:text-sm">Change Course</button>
+                <button id="btn-finish-replay" class="primary-btn px-4 py-2 rounded-xl font-bold text-white text-xs sm:text-sm">Race Again</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    /**
+     * IsoSail — Realistic Isometric Sailing Simulator
+     * Built with Three.js r128, Custom GLSL Ocean Shader, Procedural Textures,
+     * Aerodynamic Foil Physics, Spatial Ocean Currents, and Multi-Skill AI Skippers.
+     */
+    window.onload = function () {
+        try {
+            initGame();
+        } catch (err) {
+            console.error("IsoSail initialization error:", err);
+        }
+    };
+
+    function initGame() {
+        // =========================================================================
+        // 1. COURSE DEFINITIONS & SPATIAL CURRENT FIELDS
+        // =========================================================================
+        const COURSES = [
+            {
+                id: 0,
+                name: "Emerald Sound",
+                windBaseDir: Math.PI * 0.22,
+                windSpeed: 13.5,
+                windShiftAmp: 0.12,
+                currentBase: { x: 0.8, z: 0.5 },
+                islands: [
+                    { x: -115, z: -45, radius: 42, height: 22, lighthouse: true },
+                    { x: 130, z: -135, radius: 36, height: 18, lighthouse: false },
+                    { x: 45, z: 95, radius: 30, height: 14, lighthouse: false }
+                ],
+                marks: [
+                    { x: -15, z: -155, name: "North Buoy" },
+                    { x: 155, z: -25, name: "East Reach" },
+                    { x: -45, z: 120, name: "South Shoal" },
+                    { x: 0, z: -15, name: "Finish Gate" }
+                ],
+                startPos: { x: 0, z: 30, heading: 0.35 }
+            },
+            {
+                id: 1,
+                name: "Archipelago Channel",
+                windBaseDir: Math.PI * 0.85,
+                windSpeed: 15.5,
+                windShiftAmp: 0.18,
+                currentBase: { x: 1.6, z: -0.9 },
+                islands: [
+                    { x: -55, z: -65, radius: 40, height: 26, lighthouse: true },
+                    { x: 62, z: -45, radius: 38, height: 24, lighthouse: false },
+                    { x: 155, z: 65, radius: 34, height: 19, lighthouse: false },
+                    { x: -135, z: 85, radius: 36, height: 20, lighthouse: false }
+                ],
+                marks: [
+                    { x: 5, z: -155, name: "Channel Exit" },
+                    { x: 150, z: -115, name: "Windward Rock" },
+                    { x: 105, z: 140, name: "Leeward Reef" },
+                    { x: -120, z: 10, name: "West Passage" },
+                    { x: 0, z: 45, name: "Finish Gate" }
+                ],
+                startPos: { x: -10, z: 90, heading: -0.15 }
+            },
+            {
+                id: 2,
+                name: "Cape Tempest",
+                windBaseDir: Math.PI * 1.15,
+                windSpeed: 18.0,
+                windShiftAmp: 0.28,
+                currentBase: { x: -2.1, z: 1.4 },
+                islands: [
+                    { x: 0, z: -85, radius: 44, height: 30, lighthouse: true },
+                    { x: -130, z: -120, radius: 34, height: 22, lighthouse: false },
+                    { x: 135, z: -10, radius: 38, height: 24, lighthouse: false },
+                    { x: -85, z: 95, radius: 32, height: 18, lighthouse: false },
+                    { x: 75, z: 125, radius: 30, height: 16, lighthouse: false }
+                ],
+                marks: [
+                    { x: -95, z: -20, name: "Tempest Point" },
+                    { x: 45, z: -185, name: "North Cape" },
+                    { x: 180, z: -95, name: "Outer Shoal" },
+                    { x: 40, z: 40, name: "Inner Sound" },
+                    { x: -155, z: 145, name: "Breaker Buoy" },
+                    { x: 0, z: 110, name: "Finish Gate" }
+                ],
+                startPos: { x: 10, z: 155, heading: -0.45 }
+            }
+        ];
+
+        // Precompute the outward-pointing rounding bisector vector for every turning pylon
+        function computeCourseMarkGeometry(course) {
+            const marks = course.marks;
+            for (let i = 0; i < marks.length; i++) {
+                const m = marks[i];
+                const isFinish = (i === marks.length - 1);
+                m.isFinish = isFinish;
+                if (isFinish) {
+                    m.outsideDir = { x: 0, z: -1 };
+                    m.turnSign = 1;
+                    continue;
+                }
+                const prev = (i === 0) ? course.startPos : marks[i - 1];
+                const next = marks[i + 1];
+
+                const inDx = m.x - prev.x;
+                const inDz = m.z - prev.z;
+                const inLen = Math.hypot(inDx, inDz) || 1;
+                const inX = inDx / inLen;
+                const inZ = inDz / inLen;
+
+                const outDx = next.x - m.x;
+                const outDz = next.z - m.z;
+                const outLen = Math.hypot(outDx, outDz) || 1;
+                const outX = outDx / outLen;
+                const outZ = outDz / outLen;
+
+                // Bisector pointing toward the convex outside of the turn: inDir - outDir
+                let bx = inX - outX;
+                let bz = inZ - outZ;
+                const bLen = Math.hypot(bx, bz);
+                if (bLen < 0.05) {
+                    bx = -inZ;
+                    bz = inX;
+                } else {
+                    bx /= bLen;
+                    bz /= bLen;
+                }
+                m.outsideDir = { x: bx, z: bz };
+                const cross = inX * outZ - inZ * outX;
+                m.turnSign = cross >= 0 ? 1 : -1;
+            }
+        }
+        COURSES.forEach(computeCourseMarkGeometry);
+
+        // =========================================================================
+        // 2. GAME STATE & CONFIGURATION
+        // =========================================================================
+        const state = {
+            courseIndex: 0,
+            running: false,
+            paused: false,
+            finished: false,
+            countdownActive: false,
+            countdownVal: 0,
+            countdownLastInt: 0,
+            countdownGoTimer: 0,
+            raceTime: 0,
+            simTime: 0,
+            autoTrim: true,
+            soundEnabled: true,
+            windDir: COURSES[0].windBaseDir,   // Fixed wind direction for the entire round
+            windSpeed: COURSES[0].windSpeed,   // Knots
+            keys: { left: false, right: false, trimIn: false, trimOut: false },
+            touch: { left: false, right: false, trimIn: false, trimOut: false },
+            // Camera orbit state (starts in Dynamic Cinematic mode)
+            camMode: 'dynamic',         // 'manual' | 'dynamic'
+            camYaw: Math.PI * 0.25,     // Azimuth angle
+            camPitch: 0.44,             // Cinematic elevation angle
+            camDist: 92,                // Cinematic follow distance
+            camTarget: new THREE.Vector3(0, 0, 0),
+            finishCamTime: 0,           // Drives victory swoop & spiraling orbit
+            isDragging: false,
+            lastPointer: { x: 0, y: 0 },
+            pinchStartDist: 0,
+            coachTimer: 0,
+            lastCoachMsg: "",
+            // Interactive Tutorial State
+            tutorialActive: false,
+            tutorialStep: 0,
+            tutorialProgress: 0,
+            tutorialSteerAccum: 0
+        };
+
+        // =========================================================================
+        // 3. THREE.JS SCENE, RENDERER & LIGHTING
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        container.appendChild(renderer.domElement);
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x8ec5e8);
+        scene.fog = new THREE.FogExp2(0x8ec5e8, 0.00092);
+
+        // Low-FOV telephoto perspective gives an ultra-clean isometric aesthetic with rich depth
+        const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 1, 1800);
+
+        // Realistic coastal sunlight & sky hemisphere bounce
+        const hemiLight = new THREE.HemisphereLight(0xdbf0ff, 0x164e63, 0.78);
+        scene.add(hemiLight);
+
+        const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
+        sunLight.position.set(160, 220, 110);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.camera.near = 20;
+        sunLight.shadow.camera.far = 750;
+        const dShadow = 220;
+        sunLight.shadow.camera.left = -dShadow;
+        sunLight.shadow.camera.right = dShadow;
+        sunLight.shadow.camera.top = dShadow;
+        sunLight.shadow.camera.bottom = -dShadow;
+        sunLight.shadow.bias = -0.0005;
+        scene.add(sunLight);
+        scene.add(sunLight.target);
+
+        // =========================================================================
+        // 4. PROCEDURAL HIGH-DETAIL CANVAS TEXTURES
+        // =========================================================================
+        function createTeakTexture() {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 256;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#b98952';
+            ctx.fillRect(0, 0, 256, 256);
+            // Wood plank grain & caulking seams
+            for (let x = 0; x < 256; x += 24) {
+                const shade = 165 + Math.floor(Math.random() * 28);
+                ctx.fillStyle = `rgb(${shade}, ${Math.floor(shade * 0.72)}, ${Math.floor(shade * 0.42)})`;
+                ctx.fillRect(x + 2, 0, 22, 256);
+                ctx.fillStyle = '#3b2614';
+                ctx.fillRect(x, 0, 2, 256);
+            }
+            ctx.strokeStyle = 'rgba(65, 38, 16, 0.14)';
+            for (let i = 0; i < 160; i++) {
+                ctx.beginPath();
+                const lx = Math.random() * 256;
+                ctx.moveTo(lx, 0);
+                ctx.lineTo(lx + (Math.random() - 0.5) * 3, 256);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(c);
+            tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(1.5, 3);
+            return tex;
+        }
+
+        function createSailTexture(accentHex, numberStr) {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+
+            // Woven Dacron sailcloth base
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, 512, 512);
+
+            // Subtle ripstop grid
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < 512; i += 16) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+            }
+
+            // Diagonal racing stripe
+            ctx.fillStyle = accentHex;
+            ctx.beginPath();
+            ctx.moveTo(0, 310);
+            ctx.lineTo(512, 210);
+            ctx.lineTo(512, 258);
+            ctx.lineTo(0, 358);
+            ctx.closePath();
+            ctx.fill();
+
+            // Horizontal batten pockets
+            ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+            ctx.lineWidth = 4;
+            [115, 225, 345].forEach(y => {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(512, y - 14);
+                ctx.stroke();
+            });
+
+            // Sail number
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 84px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(numberStr, 180, 195);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.anisotropy = 4;
+            return tex;
+        }
+
+        const teakTex = createTeakTexture();
+
+        // =========================================================================
+        // 5. ANIMATED GLSL OCEAN SHADER (WIND SWELLS, CURRENT STREAKS & FOAM)
+        // =========================================================================
+        const MAX_SHADER_ISLANDS = 6;
+        const islandUniformArray = [];
+        for (let i = 0; i < MAX_SHADER_ISLANDS; i++) {
+            islandUniformArray.push(new THREE.Vector3(9999, 9999, 1));
+        }
+
+        const oceanUniforms = {
+            uTime: { value: 0 },
+            uCurrentDir: { value: new THREE.Vector2(0.8, 0.5) },
+            uCurrentSpeed: { value: 1.2 },
+            uWindDir: { value: new THREE.Vector2(0.6, 0.8) },
+            uWindSpeed: { value: 13.5 },
+            uSunDir: { value: new THREE.Vector3(160, 220, 110).normalize() },
+            uIslands: { value: islandUniformArray },
+            uIslandCount: { value: 0 }
+        };
+
+        const oceanVertexShader = `
+            uniform float uTime;
+            uniform vec2 uCurrentDir;
+            uniform float uCurrentSpeed;
+            uniform vec2 uWindDir;
+            uniform float uWindSpeed;
+
+            varying vec3 vWorldPos;
+            varying float vWaveHeight;
+            varying float vWindCrest;
+
+            void main() {
+                vec4 worldPos = modelMatrix * vec4(position, 1.0);
+                vec2 p = worldPos.xz;
+                vec2 cDir = normalize(uCurrentDir + vec2(0.0001));
+                vec2 cPerp = vec2(-cDir.y, cDir.x);
+                vec2 wPerp = vec2(-uWindDir.y, uWindDir.x);
+
+                // Current-driven primary ocean swell advection
+                float cWave1 = sin(dot(p, cDir) * 0.095 - uTime * (1.7 + uCurrentSpeed * 0.72)) * (0.24 + uCurrentSpeed * 0.06);
+                float cWave2 = cos(dot(p, cDir * 0.8 + cPerp * 0.6) * 0.16 - uTime * (2.2 + uCurrentSpeed * 0.65)) * 0.14;
+
+                // Wind-driven chop & whitecap crests propagating along uWindDir
+                float wPhase = dot(p, uWindDir) * 0.135 - uTime * (2.1 + uWindSpeed * 0.075);
+                float wWave = sin(wPhase + sin(dot(p, wPerp) * 0.07) * 1.4) * (0.20 + uWindSpeed * 0.013);
+                float wChop = sin(dot(p, uWindDir * 0.85 - wPerp * 0.52) * 0.23 - uTime * (2.9 + uWindSpeed * 0.06)) * 0.11;
+
+                float h = cWave1 + cWave2 + wWave + wChop;
+                worldPos.y += h;
+
+                vWaveHeight = h;
+                vWindCrest = (wWave + wChop) / max(0.28, 0.31 + uWindSpeed * 0.013);
+                vWorldPos = worldPos.xyz;
+                gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+        `;
+
+        const oceanFragmentShader = `
+            uniform float uTime;
+            uniform vec2 uCurrentDir;
+            uniform float uCurrentSpeed;
+            uniform vec2 uWindDir;
+            uniform float uWindSpeed;
+            uniform vec3 uSunDir;
+            uniform vec3 uIslands[${MAX_SHADER_ISLANDS}];
+            uniform int uIslandCount;
+
+            varying vec3 vWorldPos;
+            varying float vWaveHeight;
+            varying float vWindCrest;
+
+            float hash(vec2 p) {
+                p = fract(p * vec2(234.34, 435.345));
+                p += dot(p, p + 34.23);
+                return fract(p.x * p.y);
+            }
+
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                    u.y
+                );
+            }
+
+            // Multi-octave rotated wave height for organic, randomized surface normals (no linear reflection banding)
+            float waterDetail(vec2 p, vec2 cDir, vec2 wDir, float t) {
+                mat2 rot1 = mat2(0.80, -0.60, 0.60, 0.80);
+                mat2 rot2 = mat2(-0.52, -0.85, 0.85, -0.52);
+
+                // Current-advected water surface flow
+                vec2 flowP = p - cDir * t * (1.8 + uCurrentSpeed * 1.15);
+                float d1 = noise(flowP * 0.16);
+                float d2 = noise((rot1 * flowP) * 0.33 + vec2(t * 0.45, -t * 0.32));
+
+                // Wind-rippled micro-facets moving in wind direction
+                vec2 windP = p - wDir * t * (2.2 + uWindSpeed * 0.12);
+                float d3 = noise((rot2 * windP) * 0.58 + vec2(d1 * 1.4, d2 * 1.4));
+                float d4 = noise((rot1 * windP) * 1.15 - vec2(d2 * 1.8, d3 * 1.3));
+
+                return d1 * 0.38 + d2 * 0.28 + d3 * 0.22 + d4 * 0.12;
+            }
+
+            void main() {
+                vec2 p = vWorldPos.xz;
+                vec2 cDir = normalize(uCurrentDir + vec2(0.0001));
+                vec2 cPerp = vec2(-cDir.y, cDir.x);
+                vec2 wDir = normalize(uWindDir + vec2(0.0001));
+                vec2 wPerp = vec2(-wDir.y, wDir.x);
+
+                // Compute organic normal via finite differences on domain-warped multi-octave noise
+                float eps = 0.85;
+                float hC = waterDetail(p, cDir, wDir, uTime);
+                float hX = waterDetail(p + vec2(eps, 0.0), cDir, wDir, uTime);
+                float hZ = waterDetail(p + vec2(0.0, eps), cDir, wDir, uTime);
+
+                // Add subtle high-frequency sparkle breakup so sun reflections scatter organically
+                float sparkleJitterX = (noise(p * 1.7 + vec2(uTime * 1.9, -uTime * 1.3)) - 0.5) * 0.22;
+                float sparkleJitterZ = (noise(p * 1.7 + vec2(-uTime * 1.5, uTime * 2.1) + 19.3) - 0.5) * 0.22;
+
+                vec3 normal = normalize(vec3(
+                    (hC - hX) * 2.35 + sparkleJitterX,
+                    1.0,
+                    (hC - hZ) * 2.35 + sparkleJitterZ
+                ));
+
+                vec3 viewDir = normalize(cameraPosition - vWorldPos);
+                float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.0);
+
+                // Deep marine & sunlit turquoise water palette
+                vec3 deepColor = vec3(0.03, 0.18, 0.33);
+                vec3 midColor = vec3(0.05, 0.33, 0.49);
+                vec3 shallowColor = vec3(0.11, 0.62, 0.67);
+                vec3 skyReflect = vec3(0.60, 0.82, 0.94);
+
+                // Distance to nearest island for coastal shallows & shoreline foam
+                float minCoastDist = 999.0;
+                for (int i = 0; i < ${MAX_SHADER_ISLANDS}; i++) {
+                    if (i < uIslandCount) {
+                        float d = length(p - uIslands[i].xy) - uIslands[i].z;
+                        minCoastDist = min(minCoastDist, d);
+                    }
+                }
+
+                float shallowMask = 1.0 - smoothstep(0.0, 26.0, minCoastDist);
+                vec3 waterBase = mix(deepColor, midColor, clamp(vWaveHeight * 0.75 + hC * 0.35 + 0.32, 0.0, 1.0));
+                waterBase = mix(waterBase, shallowColor, shallowMask * 0.78);
+
+                // Randomized broad + scattered pinpoint sun specular reflections
+                vec3 halfVec = normalize(uSunDir + viewDir);
+                float ndh = max(dot(normal, halfVec), 0.0);
+                float broadSpec = pow(ndh, 28.0) * 0.28;
+                float glintSpec = pow(ndh, 110.0) * (0.65 + 0.55 * noise(p * 0.9 - wDir * uTime * 2.4));
+
+                // Animated Current Flow Streaks (clearly advected along ocean current direction)
+                vec2 curWarp = vec2(hC - 0.5, hX - 0.5) * 2.2;
+                vec2 streakUV = vec2(
+                    dot(p + curWarp, cPerp) * 0.14,
+                    dot(p + curWarp, cDir) * 0.032 - uTime * (0.48 + uCurrentSpeed * 0.36)
+                );
+                float streakNoise = noise(streakUV * 3.0) * noise(streakUV * 6.2 + vec2(4.2, 1.7));
+                float currentStreak = smoothstep(0.42, 0.70, streakNoise) * clamp(uCurrentSpeed * 0.30, 0.14, 0.56);
+
+                // Wind-Driven Whitecaps: ridges perpendicular to wind, streaking & breaking downwind along uWindDir
+                vec2 windUV = vec2(
+                    dot(p, wPerp) * 0.085 + (hC - 0.5) * 1.4,
+                    dot(p, wDir) * 0.042 - uTime * (0.45 + uWindSpeed * 0.035)
+                );
+                float windFoamPattern = noise(windUV * 4.5) * noise(windUV * 9.5 + vec2(2.7, -5.1));
+                float windCrestMask = smoothstep(0.32, 0.85, vWindCrest + (hC - 0.45) * 0.55);
+                float whitecap = smoothstep(0.34, 0.62, windFoamPattern + windCrestMask * 0.35) * windCrestMask * clamp((uWindSpeed - 8.5) * 0.075, 0.12, 0.68);
+
+                // Animated shoreline breaking surf foam
+                float surfWave = sin(minCoastDist * 0.9 - uTime * 3.2) * 0.5 + 0.5;
+                float coastFoam = (1.0 - smoothstep(-1.5, 7.5, minCoastDist)) * (0.45 + 0.55 * surfWave * hC);
+
+                vec3 color = mix(waterBase, skyReflect, fresnel * 0.48);
+                color += vec3(0.30, 0.86, 0.96) * currentStreak;
+                color = mix(color, vec3(0.95, 0.98, 1.0), clamp(coastFoam + whitecap, 0.0, 0.92));
+                color += vec3(1.0, 0.96, 0.88) * (broadSpec + glintSpec);
+
+                // Atmospheric distance fog matching scene
+                float distToCam = length(cameraPosition - vWorldPos);
+                float fogFactor = 1.0 - exp(-pow(distToCam * 0.00092, 2.0));
+                color = mix(color, vec3(0.557, 0.773, 0.91), clamp(fogFactor, 0.0, 1.0));
+
+                // Subtle water translucency so underwater boat keels are visible beneath the surface
+                float waterAlpha = clamp(0.84 + fogFactor * 0.16 + clamp(coastFoam + whitecap, 0.0, 1.0) * 0.14, 0.82, 0.98);
+                gl_FragColor = vec4(color, waterAlpha);
+            }
+        `;
+
+        // Deep seabed plane beneath translucent ocean so sky never bleeds through
+        const seabedGeo = new THREE.PlaneGeometry(2000, 2000);
+        seabedGeo.rotateX(-Math.PI / 2);
+        const seabedMat = new THREE.MeshBasicMaterial({ color: 0x041526 });
+        const seabedMesh = new THREE.Mesh(seabedGeo, seabedMat);
+        seabedMesh.position.y = -18;
+        scene.add(seabedMesh);
+
+        const oceanGeo = new THREE.PlaneGeometry(1800, 1800, 140, 140);
+        oceanGeo.rotateX(-Math.PI / 2);
+        const oceanMat = new THREE.ShaderMaterial({
+            uniforms: oceanUniforms,
+            vertexShader: oceanVertexShader,
+            fragmentShader: oceanFragmentShader,
+            transparent: true
+        });
+        const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
+        scene.add(oceanMesh);
+
+        // =========================================================================
+        // 6. WORLD GROUPS: ISLANDS, BUOYS, WIND STREAMLINES
+        // =========================================================================
+        const courseGroup = new THREE.Group();
+        scene.add(courseGroup);
+
+        let markObjects = [];
+        let lighthouses = [];
+
+        // Subtle floating wind gusts particles in air so player visually "feels" wind direction
+        const WIND_STREAK_COUNT = 55;
+        const windStreaks = [];
+        const streakGeo = new THREE.BoxGeometry(0.14, 0.08, 6.5);
+        const streakMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.24 });
+        for (let i = 0; i < WIND_STREAK_COUNT; i++) {
+            const m = new THREE.Mesh(streakGeo, streakMat);
+            m.userData = {
+                ox: (Math.random() - 0.5) * 180,
+                oy: 3.5 + Math.random() * 14,
+                oz: (Math.random() - 0.5) * 180,
+                phase: Math.random() * 10
+            };
+            scene.add(m);
+            windStreaks.push(m);
+        }
+
+        function buildIsland(cfg) {
+            const group = new THREE.Group();
+            group.position.set(cfg.x, 0, cfg.z);
+
+            // Sculpted multi-biome island mesh with vertex colors (sand -> grass -> rock)
+            const segs = 28;
+            const geo = new THREE.ConeGeometry(cfg.radius, cfg.height, segs, 6);
+            const pos = geo.attributes.position;
+            const colors = [];
+            const colSand = new THREE.Color(0xe6d3a3);
+            const colGrass = new THREE.Color(0x3b7a45);
+            const colForest = new THREE.Color(0x275934);
+            const colRock = new THREE.Color(0x6c7278);
+
+            for (let i = 0; i < pos.count; i++) {
+                let vx = pos.getX(i);
+                let vy = pos.getY(i) + cfg.height * 0.44;
+                let vz = pos.getZ(i);
+                const r = Math.hypot(vx, vz);
+                const ang = Math.atan2(vz, vx);
+
+                // Organic coastline crags & ridge sculpting
+                const coastNoise = 1.0 + 0.16 * Math.sin(ang * 3.0 + cfg.x) + 0.1 * Math.cos(ang * 5.0 + cfg.z);
+                vx *= coastNoise;
+                vz *= coastNoise;
+
+                if (r > cfg.radius * 0.85) {
+                    vy = -2.2;
+                } else {
+                    const normH = Math.max(0, vy / cfg.height);
+                    vy = Math.pow(normH, 0.78) * cfg.height + Math.sin(vx * 0.14) * Math.cos(vz * 0.14) * 2.1;
+                }
+                pos.setXYZ(i, vx, vy, vz);
+
+                const c = new THREE.Color();
+                if (vy < 2.2) c.copy(colSand);
+                else if (vy < cfg.height * 0.45) c.copy(colGrass).lerp(colForest, (vy - 2.2) / (cfg.height * 0.45));
+                else c.copy(colForest).lerp(colRock, Math.min(1, (vy - cfg.height * 0.45) / (cfg.height * 0.4)));
+                colors.push(c.r, c.g, c.b);
+            }
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geo.computeVertexNormals();
+
+            const islandMat = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.9,
+                metalness: 0.04,
+                flatShading: true
+            });
+            const mesh = new THREE.Mesh(geo, islandMat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            group.add(mesh);
+
+            // Stylized coastal pine trees scattered along the mid-slopes
+            const treeCount = Math.floor(cfg.radius * 0.65);
+            const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.95 });
+            const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1e4d2b, roughness: 0.85, flatShading: true });
+            const trunkGeo = new THREE.CylinderGeometry(0.3, 0.45, 2.0, 5);
+            const coneGeo1 = new THREE.ConeGeometry(1.9, 4.2, 6);
+            const coneGeo2 = new THREE.ConeGeometry(1.4, 3.4, 6);
+
+            for (let t = 0; t < treeCount; t++) {
+                const a = (t / treeCount) * Math.PI * 2 + (t % 3) * 0.4;
+                const dist = cfg.radius * (0.28 + ((t * 17) % 100) / 100 * 0.42);
+                const tx = Math.cos(a) * dist;
+                const tz = Math.sin(a) * dist;
+                const estY = Math.max(1.5, (1.0 - dist / cfg.radius) * cfg.height * 0.85);
+
+                const tree = new THREE.Group();
+                const sc = 0.75 + ((t * 23) % 10) * 0.06;
+                tree.scale.setScalar(sc);
+                tree.position.set(tx, estY, tz);
+
+                const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                trunk.position.y = 1.0;
+                tree.add(trunk);
+
+                const c1 = new THREE.Mesh(coneGeo1, foliageMat);
+                c1.position.y = 3.2;
+                c1.castShadow = true;
+                tree.add(c1);
+
+                const c2 = new THREE.Mesh(coneGeo2, foliageMat);
+                c2.position.y = 5.0;
+                c2.castShadow = true;
+                tree.add(c2);
+
+                group.add(tree);
+            }
+
+            // Iconic Coastal Lighthouse on designated landmark islands
+            if (cfg.lighthouse) {
+                const lh = new THREE.Group();
+                lh.position.set(0, cfg.height * 0.88, 0);
+
+                const tower = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.3, 2.2, 11.5, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 })
+                );
+                tower.position.y = 5.75;
+                tower.castShadow = true;
+                lh.add(tower);
+
+                const stripe = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.58, 1.82, 3.0, 12),
+                    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+                );
+                stripe.position.y = 6.2;
+                lh.add(stripe);
+
+                const lantern = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.15, 1.15, 2.0, 10),
+                    new THREE.MeshBasicMaterial({ color: 0xfef08a })
+                );
+                lantern.position.y = 12.2;
+                lh.add(lantern);
+
+                const roof = new THREE.Mesh(
+                    new THREE.ConeGeometry(1.6, 2.2, 10),
+                    new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 })
+                );
+                roof.position.y = 14.2;
+                lh.add(roof);
+
+                // Rotating volumetric light beam
+                const beamGeo = new THREE.ConeGeometry(4.5, 34, 12, 1, true);
+                beamGeo.rotateX(Math.PI / 2);
+                beamGeo.translate(0, 0, 17);
+                const beam = new THREE.Mesh(
+                    beamGeo,
+                    new THREE.MeshBasicMaterial({
+                        color: 0xfef08a,
+                        transparent: true,
+                        opacity: 0.16,
+                        side: THREE.DoubleSide,
+                        depthWrite: false
+                    })
+                );
+                beam.position.y = 12.2;
+                lh.add(beam);
+                lighthouses.push(beam);
+
+                group.add(lh);
+            }
+
+            return group;
+        }
+
+        function buildMarkBuoy(mark, index, isFinish) {
+            const group = new THREE.Group();
+            group.position.set(mark.x, 0, mark.z);
+
+            const colorMain = isFinish ? 0xfbbf24 : 0xf97316;
+            const base = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.3, 2.6, 1.8, 14),
+                new THREE.MeshStandardMaterial({ color: colorMain, roughness: 0.35, metalness: 0.15 })
+            );
+            base.position.y = 0.6;
+            base.castShadow = true;
+            group.add(base);
+
+            const pylon = new THREE.Mesh(
+                new THREE.ConeGeometry(1.6, 6.2, 12),
+                new THREE.MeshStandardMaterial({ color: isFinish ? 0x1e293b : 0xf8fafc, roughness: 0.4 })
+            );
+            pylon.position.y = 4.2;
+            pylon.castShadow = true;
+            group.add(pylon);
+
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.14, 0.14, 6.5, 8),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6 })
+            );
+            pole.position.y = 8.2;
+            group.add(pole);
+
+            const flag = new THREE.Mesh(
+                new THREE.BoxGeometry(3.0, 1.6, 0.12),
+                new THREE.MeshStandardMaterial({
+                    color: isFinish ? 0xfbbf24 : 0xef4444,
+                    emissive: isFinish ? 0x78350f : 0x7f1d1d,
+                    emissiveIntensity: 0.35
+                })
+            );
+            flag.position.set(1.5, 10.6, 0);
+            group.add(flag);
+
+            // Glowing water ring + Outside Rounding Arc around active target mark
+            const ringGroup = new THREE.Group();
+            ringGroup.position.y = 0.48;
+            ringGroup.visible = (index === 0);
+
+            if (isFinish) {
+                const ringGeo = new THREE.RingGeometry(13.5, 16.0, 40);
+                ringGeo.rotateX(-Math.PI / 2);
+                const ringMat = new THREE.MeshBasicMaterial({
+                    color: 0xfbbf24,
+                    transparent: true,
+                    opacity: 0.72,
+                    side: THREE.DoubleSide
+                });
+                ringGroup.add(new THREE.Mesh(ringGeo, ringMat));
+            } else {
+                // Subtle inner boundary ring
+                const innerRingGeo = new THREE.RingGeometry(4.2, 5.2, 32);
+                innerRingGeo.rotateX(-Math.PI / 2);
+                const innerRingMat = new THREE.MeshBasicMaterial({
+                    color: 0xfb7185,
+                    transparent: true,
+                    opacity: 0.45,
+                    side: THREE.DoubleSide
+                });
+                ringGroup.add(new THREE.Mesh(innerRingGeo, innerRingMat));
+
+                // Prominent Glowing OUTSIDE Rounding Arc (160° crescent on the outside of the pylon)
+                const outsideArcGeo = new THREE.RingGeometry(11.5, 16.5, 32, 1, -Math.PI * 0.45, Math.PI * 0.90);
+                outsideArcGeo.rotateX(-Math.PI / 2);
+                const outsideArcMat = new THREE.MeshBasicMaterial({
+                    color: 0x34d399,
+                    transparent: true,
+                    opacity: 0.72,
+                    side: THREE.DoubleSide
+                });
+                const outsideArc = new THREE.Mesh(outsideArcGeo, outsideArcMat);
+                // Align arc center with mark.outsideDir in XZ plane
+                outsideArc.rotation.y = Math.atan2(mark.outsideDir.x, -mark.outsideDir.z) - Math.PI / 2;
+                ringGroup.add(outsideArc);
+
+                // Bright Beacon Marker at the Outside Apex so players immediately see where to pass
+                const apexBeacon = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.9, 1.3, 1.6, 10),
+                    new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 })
+                );
+                apexBeacon.position.set(mark.outsideDir.x * 14, 0.6, mark.outsideDir.z * 14);
+                ringGroup.add(apexBeacon);
+            }
+
+            group.add(ringGroup);
+
+            return {
+                group,
+                ring: ringGroup,
+                flag,
+                baseY: 0,
+                anchorX: mark.x,
+                anchorZ: mark.z,
+                x: mark.x,
+                z: mark.z,
+                yOffset: 0,
+                vy: 0,
+                submerged: false,
+                tiltX: 0,
+                tiltZ: 0
+            };
+        }
+
+        // =========================================================================
+        // 7. SAILBOAT 3D MODEL WITH DYNAMICALLY BILLOWING & FLAPPING SAILS
+        // =========================================================================
+        const BOAT_CONFIGS = [
+            { id: 'player', name: 'You', number: '01', hullHex: 0x0f172a, stripeHex: '#38bdf8', uiColor: '#38bdf8', isPlayer: true, skill: 1.0, speedMult: 1.0 },
+            { id: 'ai1', name: 'Breeze', number: '14', hullHex: 0x78350f, stripeHex: '#fbbf24', uiColor: '#fbbf24', isPlayer: false, skill: 0.56, speedMult: 0.90 },
+            { id: 'ai2', name: 'Zephyr', number: '27', hullHex: 0x064e3b, stripeHex: '#34d399', uiColor: '#34d399', isPlayer: false, skill: 0.78, speedMult: 0.96 },
+            { id: 'ai3', name: 'Valkyrie', number: '88', hullHex: 0x881337, stripeHex: '#fb7185', uiColor: '#fb7185', isPlayer: false, skill: 0.95, speedMult: 1.03 }
+        ];
+
+        function createDynamicSailMesh(width, height, texture) {
+            const cols = 10;
+            const rows = 12;
+            const geo = new THREE.PlaneGeometry(width, height, cols, rows);
+            const pos = geo.attributes.position;
+            const restPos = [];
+
+            for (let i = 0; i < pos.count; i++) {
+                // Convert plane from centered [-w/2..w/2, -h/2..h/2] to luff at x=0, foot at y=0
+                // Clamp to [0, 1] to prevent floating-point overshoot causing Math.pow(negative, 0.84) => NaN
+                const u = Math.max(0, Math.min(1, (pos.getX(i) / width) + 0.5));   // 0 at mast (luff) -> 1 at leech
+                const v = Math.max(0, Math.min(1, (pos.getY(i) / height) + 0.5));  // 0 at boom (foot) -> 1 at head
+
+                // Taper triangular racing sail profile with realistic roach curve
+                const maxChord = width * Math.pow(Math.max(0, 1.0 - v), 0.84) + width * 0.14 * Math.sin(v * Math.PI);
+                const x = u * maxChord;
+                const y = v * height;
+                pos.setXYZ(i, x, y, 0);
+                restPos.push({ x, y, u, v });
+            }
+            pos.needsUpdate = true;
+            geo.computeVertexNormals();
+            geo.computeBoundingSphere();
+
+            const mat = new THREE.MeshStandardMaterial({
+                map: texture,
+                roughness: 0.72,
+                metalness: 0.04,
+                side: THREE.DoubleSide
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            return { mesh, restPos, width, height };
+        }
+
+        function buildBoat(cfg) {
+            const root = new THREE.Group();
+            const hullGroup = new THREE.Group();
+            root.add(hullGroup);
+
+            // Sculpted yacht hull using a scaled, shaped geometry
+            const hullShape = new THREE.Shape();
+            hullShape.moveTo(0, 5.2);
+            hullShape.bezierCurveTo(1.8, 3.4, 2.2, 0.2, 1.75, -4.4);
+            hullShape.lineTo(-1.75, -4.4);
+            hullShape.bezierCurveTo(-2.2, 0.2, -1.8, 3.4, 0, 5.2);
+
+            const hullGeo = new THREE.ExtrudeGeometry(hullShape, {
+                depth: 1.45,
+                bevelEnabled: true,
+                bevelSegments: 3,
+                steps: 1,
+                bevelSize: 0.28,
+                bevelThickness: 0.35
+            });
+            hullGeo.rotateX(Math.PI / 2);
+            hullGeo.translate(0, 1.05, 0);
+
+            const hullMat = new THREE.MeshStandardMaterial({
+                color: cfg.hullHex,
+                roughness: 0.32,
+                metalness: 0.12
+            });
+            const hullMesh = new THREE.Mesh(hullGeo, hullMat);
+            hullMesh.castShadow = true;
+            hullMesh.receiveShadow = true;
+            hullGroup.add(hullMesh);
+
+            // Racing hull stripe
+            const stripeGeo = new THREE.ExtrudeGeometry(hullShape, {
+                depth: 0.22,
+                bevelEnabled: false
+            });
+            stripeGeo.rotateX(Math.PI / 2);
+            stripeGeo.scale(1.03, 1, 1.015);
+            stripeGeo.translate(0, 0.85, 0);
+            const stripeMat = new THREE.MeshStandardMaterial({
+                color: cfg.stripeHex,
+                roughness: 0.35
+            });
+            hullGroup.add(new THREE.Mesh(stripeGeo, stripeMat));
+            // Teak Wood Deck (rotateX(-PI/2) keeps top normal +Y; rotateY(PI) aligns bow to +Z and stern to -Z)
+            const deckGeo = new THREE.ShapeGeometry(hullShape);
+            deckGeo.rotateX(-Math.PI / 2);
+            deckGeo.rotateY(Math.PI);
+            deckGeo.scale(0.88, 1, 0.90);
+            deckGeo.translate(0, 1.24, 0);
+            const deckMat = new THREE.MeshStandardMaterial({
+                map: teakTex,
+                roughness: 0.82
+            });
+            const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+            deckMesh.receiveShadow = true;
+            hullGroup.add(deckMesh);
+
+            // White Cabin Coachroof
+            const cabin = new THREE.Mesh(
+                new THREE.BoxGeometry(1.75, 0.72, 3.2),
+                new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35 })
+            );
+            cabin.position.set(0, 1.55, 0.3);
+            cabin.castShadow = true;
+            hullGroup.add(cabin);
+
+            // Tinted Cabin Windshield
+            const windowBand = new THREE.Mesh(
+                new THREE.BoxGeometry(1.82, 0.32, 2.3),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.15, metalness: 0.45 })
+            );
+            windowBand.position.set(0, 1.62, 0.45);
+            hullGroup.add(windowBand);
+
+            // Rudder & Tiller at stern
+            const rudderPivot = new THREE.Group();
+            rudderPivot.position.set(0, 0.9, -4.3);
+            const rudderBlade = new THREE.Mesh(
+                new THREE.BoxGeometry(0.14, 1.45, 0.85),
+                new THREE.MeshStandardMaterial({ color: cfg.stripeHex, roughness: 0.4 })
+            );
+            rudderBlade.position.set(0, -0.75, -0.3);
+            rudderPivot.add(rudderBlade);
+            hullGroup.add(rudderPivot);
+
+            // Underwater Sculpted Fin Keel & Weighted Ballast Bulb
+            const keelGroup = new THREE.Group();
+            keelGroup.position.set(0, -0.35, 0.35);
+
+            const keelFinShape = new THREE.Shape();
+            keelFinShape.moveTo(0, 1.55);
+            keelFinShape.lineTo(0, -1.25);
+            keelFinShape.lineTo(-2.55, -0.85);
+            keelFinShape.lineTo(-2.55, 0.75);
+            keelFinShape.closePath();
+
+            const keelFinGeo = new THREE.ExtrudeGeometry(keelFinShape, {
+                depth: 0.24,
+                bevelEnabled: true,
+                bevelSegments: 2,
+                steps: 1,
+                bevelSize: 0.05,
+                bevelThickness: 0.05
+            });
+            keelFinGeo.rotateY(Math.PI / 2);
+            keelFinGeo.rotateZ(Math.PI / 2);
+            keelFinGeo.translate(-0.12, 0, 0);
+
+            const keelMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                roughness: 0.38,
+                metalness: 0.35
+            });
+            const keelFin = new THREE.Mesh(keelFinGeo, keelMat);
+            keelGroup.add(keelFin);
+
+            // Heavy streamlined torpedo ballast bulb at bottom of keel
+            const bulbGeo = new THREE.CylinderGeometry(0.28, 0.34, 2.35, 10);
+            bulbGeo.rotateX(Math.PI / 2);
+            const bulbMat = new THREE.MeshStandardMaterial({
+                color: 0x94a3b8,
+                roughness: 0.32,
+                metalness: 0.55
+            });
+            const keelBulb = new THREE.Mesh(bulbGeo, bulbMat);
+            keelBulb.position.set(0, -2.55, 0.05);
+            keelGroup.add(keelBulb);
+
+            const bulbTipGeo = new THREE.SphereGeometry(0.30, 10, 8);
+            const bulbFront = new THREE.Mesh(bulbTipGeo, bulbMat);
+            bulbFront.position.set(0, -2.55, 1.22);
+            keelGroup.add(bulbFront);
+
+            hullGroup.add(keelGroup);
+
+            // Aluminum Mast
+            const mast = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.16, 13.6, 10),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.3 })
+            );
+            mast.position.set(0, 7.9, 0.75);
+            mast.castShadow = true;
+            hullGroup.add(mast);
+
+            // Spreaders
+            const spreader = new THREE.Mesh(
+                new THREE.BoxGeometry(2.8, 0.08, 0.12),
+                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6 })
+            );
+            spreader.position.set(0, 9.8, 0.75);
+            hullGroup.add(spreader);
+
+            // Masthead Wind Windex Flag
+            const windex = new THREE.Mesh(
+                new THREE.ConeGeometry(0.22, 1.2, 6),
+                new THREE.MeshBasicMaterial({ color: cfg.stripeHex })
+            );
+            windex.rotation.x = Math.PI / 2;
+            windex.position.set(0, 14.8, 0.75);
+            hullGroup.add(windex);
+
+            // Mainsail & Boom Pivot (pivots around mast at z = +0.75)
+            const sailTex = createSailTexture(cfg.stripeHex, cfg.number);
+            const boomPivot = new THREE.Group();
+            boomPivot.position.set(0, 2.35, 0.75);
+            hullGroup.add(boomPivot);
+
+            const boom = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.08, 0.1, 5.2, 8),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5 })
+            );
+            boom.rotation.x = Math.PI / 2;
+            boom.position.set(0, 0, -2.55);
+            boomPivot.add(boom);
+
+            const mainSail = createDynamicSailMesh(5.0, 11.8, sailTex);
+            // Orient sail along -Z (from mast back along boom)
+            mainSail.mesh.rotation.y = Math.PI / 2;
+            boomPivot.add(mainSail.mesh);
+
+            // Jib / Headsail Pivot (pivots from forestay near bow at z = +4.9)
+            const jibPivot = new THREE.Group();
+            jibPivot.position.set(0, 2.2, 4.85);
+            hullGroup.add(jibPivot);
+
+            const jibTex = createSailTexture(cfg.stripeHex, '');
+            const jibSail = createDynamicSailMesh(3.4, 9.8, jibTex);
+            jibSail.mesh.rotation.y = Math.PI / 2;
+            jibPivot.add(jibSail.mesh);
+
+            // Prominent 3D Next-Target Guidance Arrow & Compass Ring (Player Only)
+            let targetArrowGroup = null;
+            if (cfg.isPlayer) {
+                targetArrowGroup = new THREE.Group();
+                targetArrowGroup.position.set(0, 0.55, 0);
+
+                // Subtle glowing ring around boat base
+                const baseRingGeo = new THREE.RingGeometry(6.8, 7.45, 40);
+                baseRingGeo.rotateX(-Math.PI / 2);
+                const baseRing = new THREE.Mesh(
+                    baseRingGeo,
+                    new THREE.MeshBasicMaterial({
+                        color: 0x38bdf8,
+                        transparent: true,
+                        opacity: 0.42,
+                        side: THREE.DoubleSide
+                    })
+                );
+                targetArrowGroup.add(baseRing);
+
+                // High-contrast Gold & White 3D Chevron Arrow floating ahead on ring
+                const arrowHolder = new THREE.Group();
+                arrowHolder.position.set(0, 0.45, 9.6);
+
+                // Rotate geometry directly (Y spin first, then X tip forward along +Z) so arrowhead aligns dead-straight with shaft
+                const arrowHeadGeo = new THREE.ConeGeometry(1.75, 4.0, 4);
+                arrowHeadGeo.rotateY(Math.PI / 4);
+                arrowHeadGeo.rotateX(Math.PI / 2);
+                arrowHeadGeo.scale(1.0, 0.45, 1.0);
+
+                const arrowHead = new THREE.Mesh(
+                    arrowHeadGeo,
+                    new THREE.MeshStandardMaterial({
+                        color: 0xfbbf24,
+                        emissive: 0xd97706,
+                        emissiveIntensity: 0.65,
+                        roughness: 0.25
+                    })
+                );
+                arrowHead.position.set(0, 0.15, 1.5);
+                arrowHolder.add(arrowHead);
+
+                const arrowCoreGeo = new THREE.ConeGeometry(0.95, 2.5, 4);
+                arrowCoreGeo.rotateY(Math.PI / 4);
+                arrowCoreGeo.rotateX(Math.PI / 2);
+                arrowCoreGeo.scale(1.0, 0.45, 1.0);
+
+                const arrowCore = new THREE.Mesh(
+                    arrowCoreGeo,
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                arrowCore.position.set(0, 0.35, 1.65);
+                arrowHolder.add(arrowCore);
+
+                const arrowShaft = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.95, 0.36, 2.8),
+                    new THREE.MeshStandardMaterial({
+                        color: 0xf59e0b,
+                        emissive: 0xb45309,
+                        emissiveIntensity: 0.5
+                    })
+                );
+                arrowShaft.position.set(0, 0.15, -1.1);
+                arrowHolder.add(arrowShaft);
+
+                targetArrowGroup.add(arrowHolder);
+                targetArrowGroup.userData.arrowHolder = arrowHolder;
+                root.add(targetArrowGroup);
+            }
+
+            // Realistic Dual-Track Kelvin V-Wake Foam Pool
+            const wakeParticles = [];
+            const wakeGeo = new THREE.CircleGeometry(1.0, 10);
+            wakeGeo.rotateX(-Math.PI / 2);
+            for (let i = 0; i < 42; i++) {
+                const wMat = new THREE.MeshBasicMaterial({
+                    color: 0xe6f7ff,
+                    transparent: true,
+                    opacity: 0,
+                    depthWrite: false
+                });
+                const wm = new THREE.Mesh(wakeGeo, wMat);
+                wm.position.set(0, -10, 0);
+                scene.add(wm);
+                wakeParticles.push({
+                    mesh: wm,
+                    vx: 0,
+                    vz: 0,
+                    age: 99,
+                    maxAge: 2.2,
+                    startScale: 0.7
+                });
+            }
+
+            // 3D Arcing Bow & Stern Water Spray Droplets
+            const sprayParticles = [];
+            const sprayGeo = new THREE.IcosahedronGeometry(0.26, 0);
+            for (let i = 0; i < 36; i++) {
+                const sMat = new THREE.MeshBasicMaterial({
+                    color: 0xf8fafc,
+                    transparent: true,
+                    opacity: 0,
+                    depthWrite: false
+                });
+                const sm = new THREE.Mesh(sprayGeo, sMat);
+                sm.position.set(0, -10, 0);
+                scene.add(sm);
+                sprayParticles.push({
+                    mesh: sm,
+                    vx: 0,
+                    vy: 0,
+                    vz: 0,
+                    age: 99,
+                    maxAge: 0.75
+                });
+            }
+
+            scene.add(root);
+
+            return {
+                cfg,
+                root,
+                hullGroup,
+                boomPivot,
+                jibPivot,
+                mainSail,
+                jibSail,
+                rudderPivot,
+                windex,
+                targetArrowGroup,
+                wakeParticles,
+                wakeCursor: 0,
+                wakeTimer: 0,
+                sprayParticles,
+                sprayCursor: 0,
+                sprayTimer: 0,
+                x: 0,
+                z: 0,
+                vx: 0,
+                vz: 0,
+                heading: 0,
+                turnRate: 0,
+                speed: 0,
+                sailTrim: 0.42,
+                boomAngle: 0.4,
+                heel: 0,
+                pitch: 0,
+                luffAmount: 0,
+                efficiency: 0.8,
+                pointOfSail: 'Beam Reach',
+                inShadow: false,
+                currentMark: 0,
+                markOutsidePassed: false,
+                insideWarnCooldown: 0,
+                collisionCooldown: 0,
+                finished: false,
+                finishTime: 0,
+                // AI state
+                aiTackSide: cfg.id === 'ai2' ? -1 : 1,
+                aiTackTimer: 0,
+                aiNoiseSeed: Math.random() * 100
+            };
+        }
+
+        const boats = BOAT_CONFIGS.map(buildBoat);
+        const playerBoat = boats[0];
+
+        // =========================================================================
+        // 8. PROCEDURAL WEB AUDIO ENGINE (OCEAN, WIND, LUFFING & CHIMES)
+        // =========================================================================
+        const sound = {
+            ctx: null,
+            windGain: null,
+            windFilter: null,
+            luffGain: null,
+            initialized: false,
+            init() {
+                if (this.initialized) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                try {
+                    this.ctx = new AudioCtx();
+                    const bufSize = this.ctx.sampleRate * 2;
+                    const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+                    const data = noiseBuf.getChannelData(0);
+                    let last = 0;
+                    for (let i = 0; i < bufSize; i++) {
+                        const white = Math.random() * 2 - 1;
+                        data[i] = (last + 0.04 * white) / 1.04;
+                        last = data[i];
+                        data[i] *= 2.5;
+                    }
+
+                    // Ambient wind & water swoosh
+                    const windSrc = this.ctx.createBufferSource();
+                    windSrc.buffer = noiseBuf;
+                    windSrc.loop = true;
+                    this.windFilter = this.ctx.createBiquadFilter();
+                    this.windFilter.type = 'bandpass';
+                    this.windFilter.frequency.value = 320;
+                    this.windFilter.Q.value = 0.9;
+                    this.windGain = this.ctx.createGain();
+                    this.windGain.gain.value = 0.0;
+                    windSrc.connect(this.windFilter);
+                    this.windFilter.connect(this.windGain);
+                    this.windGain.connect(this.ctx.destination);
+                    windSrc.start();
+
+                    // Sail luffing flutter
+                    const luffSrc = this.ctx.createBufferSource();
+                    luffSrc.buffer = noiseBuf;
+                    luffSrc.loop = true;
+                    const luffFilter = this.ctx.createBiquadFilter();
+                    luffFilter.type = 'lowpass';
+                    luffFilter.frequency.value = 240;
+                    this.luffGain = this.ctx.createGain();
+                    this.luffGain.gain.value = 0.0;
+                    luffSrc.connect(luffFilter);
+                    luffFilter.connect(this.luffGain);
+                    this.luffGain.connect(this.ctx.destination);
+                    luffSrc.start();
+
+                    this.initialized = true;
+                } catch (e) {
+                    // Ignore audio restriction errors
+                }
+            },
+            resume() {
+                if (!this.initialized) this.init();
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            },
+            update(speed, luffAmt, windSpd) {
+                if (!this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                if (!state.soundEnabled || !state.running) {
+                    this.windGain.gain.setTargetAtTime(0, now, 0.15);
+                    this.luffGain.gain.setTargetAtTime(0, now, 0.15);
+                    return;
+                }
+                const targetWind = Math.min(0.14, 0.02 + speed * 0.009 + windSpd * 0.002);
+                this.windGain.gain.setTargetAtTime(targetWind, now, 0.12);
+                this.windFilter.frequency.setTargetAtTime(240 + speed * 38, now, 0.12);
+
+                const flutterPulse = 0.5 + 0.5 * Math.sin(state.simTime * 28.0);
+                const targetLuff = luffAmt > 0.25 ? (luffAmt - 0.2) * 0.11 * flutterPulse : 0;
+                this.luffGain.gain.setTargetAtTime(targetLuff, now, 0.06);
+            },
+            playChime(freqStart, freqEnd, dur = 0.28) {
+                if (!state.soundEnabled || !this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freqStart, now);
+                osc.frequency.exponentialRampToValueAtTime(freqEnd, now + dur);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + dur + 0.02);
+            },
+            playThud(intensity = 0.6) {
+                if (!state.soundEnabled || !this.initialized || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(125, now);
+                osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+                gain.gain.setValueAtTime(Math.min(0.22, 0.08 + intensity * 0.14), now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+        };
+
+        // =========================================================================
+        // 9. COURSE LOADING & RESET
+        // =========================================================================
+        function clearGroup(grp) {
+            while (grp.children.length > 0) {
+                grp.remove(grp.children[0]);
+            }
+        }
+
+        function triggerCountdownDisplay(text, label, isGo = false) {
+            const overlay = document.getElementById('countdown-overlay');
+            const textEl = document.getElementById('countdown-text');
+            const labelEl = document.getElementById('countdown-label');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            labelEl.textContent = label;
+            textEl.textContent = text;
+            textEl.className = isGo
+                ? 'text-6xl sm:text-8xl font-black text-emerald-300 mono drop-shadow-[0_6px_28px_rgba(16,185,129,0.9)]'
+                : 'text-6xl sm:text-8xl font-black text-white mono drop-shadow-[0_6px_28px_rgba(2,132,199,0.85)]';
+            // Restart pop animation cleanly
+            void textEl.offsetWidth;
+            textEl.classList.add('countdown-pop');
+        }
+
+        function hideCountdownDisplay() {
+            const overlay = document.getElementById('countdown-overlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+        }
+
+        function loadCourse(index, autoStart = false, withCountdown = false) {
+            state.courseIndex = index;
+            const course = COURSES[index];
+
+            clearGroup(courseGroup);
+            markObjects = [];
+            lighthouses = [];
+
+            // Build Islands & push to Ocean Shader uniforms
+            oceanUniforms.uIslandCount.value = Math.min(course.islands.length, MAX_SHADER_ISLANDS);
+            for (let i = 0; i < MAX_SHADER_ISLANDS; i++) {
+                if (i < course.islands.length) {
+                    const isl = course.islands[i];
+                    islandUniformArray[i].set(isl.x, isl.z, isl.radius);
+                    courseGroup.add(buildIsland(isl));
+                } else {
+                    islandUniformArray[i].set(9999, 9999, 1);
+                }
+            }
+
+            // Build Course Pylons / Marks
+            course.marks.forEach((m, idx) => {
+                const isFin = idx === course.marks.length - 1;
+                const mo = buildMarkBuoy(m, idx, isFin);
+                courseGroup.add(mo.group);
+                markObjects.push(mo);
+            });
+
+            // Reset Fleet Positions along Start Line
+            const sp = course.startPos;
+            const perpX = Math.cos(sp.heading);
+            const perpZ = -Math.sin(sp.heading);
+            const offsets = [-13.5, -4.5, 4.5, 13.5];
+
+            boats.forEach((b, idx) => {
+                const off = offsets[idx];
+                b.x = sp.x + perpX * off;
+                b.z = sp.z + perpZ * off;
+                b.vx = 0;
+                b.vz = 0;
+                b.heading = sp.heading;
+                b.turnRate = 0;
+                b.speed = 2.0;
+                b.sailTrim = 0.42;
+                b.boomAngle = 0.4;
+                b.heel = 0;
+                b.pitch = 0;
+                b.luffAmount = 0;
+                b.efficiency = 0.8;
+                b.currentMark = 0;
+                b.markOutsidePassed = false;
+                b.insideWarnCooldown = 0;
+                b.collisionCooldown = 0;
+                b.finished = false;
+                b.finishTime = 0;
+                b.aiTackTimer = 0;
+                b.root.position.set(b.x, 0, b.z);
+                b.root.rotation.y = b.heading;
+                b.wakeParticles.forEach(wp => {
+                    wp.age = 99;
+                    wp.mesh.material.opacity = 0;
+                });
+                b.sprayParticles.forEach(sp => {
+                    sp.age = 99;
+                    sp.mesh.material.opacity = 0;
+                });
+            });
+
+            state.windDir = course.windBaseDir;
+            state.windSpeed = course.windSpeed;
+            state.raceTime = 0;
+            state.paused = false;
+            state.finished = false;
+            state.finishCamTime = 0;
+            state.running = autoStart;
+            state.countdownActive = autoStart && withCountdown;
+            state.countdownVal = state.countdownActive ? 3.15 : 0;
+            state.countdownLastInt = 4;
+            state.countdownGoTimer = 0;
+            if (!state.countdownActive) hideCountdownDisplay();
+            state.camTarget.set(playerBoat.x, 0, playerBoat.z);
+
+            // Sync trim slider
+            document.getElementById('trim-slider').value = Math.round(playerBoat.sailTrim * 100);
+            updateCourseCardsUI();
+            hideModal('modal-finish');
+            hideModal('modal-pause');
+        }
+
+        // =========================================================================
+        // 10. SPATIAL CURRENTS, ISLAND WIND SHADOWS & SAILING PHYSICS
+        // =========================================================================
+        function wrapAngle(a) {
+            while (a > Math.PI) a -= Math.PI * 2;
+            while (a < -Math.PI) a += Math.PI * 2;
+            return a;
+        }
+
+        function getLocalCurrent(x, z, course) {
+            let cx = course.currentBase.x;
+            let cz = course.currentBase.z;
+
+            // Spatial deflection & Venturi channel speedup near islands
+            for (let i = 0; i < course.islands.length; i++) {
+                const isl = course.islands[i];
+                const dx = x - isl.x;
+                const dz = z - isl.z;
+                const dist = Math.hypot(dx, dz);
+                const influenceR = isl.radius + 52;
+                if (dist < influenceR && dist > 1) {
+                    const t = 1.0 - (dist - isl.radius) / 52;
+                    const factor = Math.max(0, Math.min(1, t));
+                    const nx = dx / dist;
+                    const nz = dz / dist;
+                    // Push current tangentially around island & accelerate slightly in channels
+                    const dot = cx * nx + cz * nz;
+                    cx = (cx - nx * dot * factor * 0.9) * (1 + factor * 0.38);
+                    cz = (cz - nz * dot * factor * 0.9) * (1 + factor * 0.38);
+                }
+            }
+            return { x: cx, z: cz, speed: Math.hypot(cx, cz) };
+        }
+
+        function getLocalWind(x, z, course) {
+            let wSpeed = state.windSpeed;
+            let inShadow = false;
+            // Wind vector blowing TOWARD (sin(windDir), -cos(windDir))
+            const wx = Math.sin(state.windDir);
+            const wz = -Math.cos(state.windDir);
+
+            for (let i = 0; i < course.islands.length; i++) {
+                const isl = course.islands[i];
+                const dx = x - isl.x;
+                const dz = z - isl.z;
+                // Projection downwind of island
+                const downwind = dx * wx + dz * wz;
+                if (downwind > isl.radius * 0.3 && downwind < isl.radius + isl.height * 4.5) {
+                    const perp = Math.abs(dx * (-wz) + dz * wx);
+                    const coneWidth = isl.radius * (0.95 - (downwind / (isl.radius + isl.height * 5.0)) * 0.35);
+                    if (perp < coneWidth) {
+                        const atten = 0.42 + 0.58 * (perp / coneWidth);
+                        wSpeed *= Math.min(1, atten);
+                        if (atten < 0.78) inShadow = true;
+                    }
+                }
+            }
+            return { dir: state.windDir, speed: wSpeed, inShadow };
+        }
+
+        function updateSailGeometry(sailObj, fillAmt, luffAmt, sideSign, simTime) {
+            const pos = sailObj.mesh.geometry.attributes.position;
+            const rest = sailObj.restPos;
+            const w = sailObj.width;
+
+            for (let i = 0; i < rest.length; i++) {
+                const r = rest[i];
+                // Realistic airfoil camber (deepest around u=0.38, tapers to 0 at mast & leech)
+                const draftProfile = Math.sin(Math.pow(r.u, 0.72) * Math.PI) * Math.sin(r.v * Math.PI * 0.92 + 0.08);
+                const billow = draftProfile * fillAmt * w * 0.24 * sideSign;
+
+                // High-frequency traveling wave flutter along the leech when luffing
+                const flap = luffAmt * Math.pow(r.u, 1.35) * Math.sin(r.u * 10.0 - simTime * 22.0 + r.v * 3.5) * 0.55;
+
+                pos.setXYZ(i, r.x, r.y, billow + flap);
+            }
+            pos.needsUpdate = true;
+        }
+
+        function showCoachTip(msg, colorClass = 'bg-sky-400', duration = 3.2) {
+            if (window.innerWidth <= 640) return; // Never display advice popups on mobile
+            if (state.lastCoachMsg === msg && state.coachTimer > 0.5) return;
+            state.lastCoachMsg = msg;
+            state.coachTimer = duration;
+            const banner = document.getElementById('coach-banner');
+            const dot = document.getElementById('coach-dot');
+            const text = document.getElementById('coach-text');
+            text.textContent = msg;
+            dot.className = `w-2 h-2 rounded-full shrink-0 ${colorClass}`;
+            banner.classList.remove('opacity-0', 'translate-y-2');
+            banner.classList.add('opacity-100', 'translate-y-0');
+        }
+
+        function updateBoatPhysics(boat, dt, course) {
+            const isPlayer = boat.cfg.isPlayer;
+
+            // 1. Steering & Sail Trim Inputs
+            if (isPlayer) {
+                const steerLeft = state.keys.left || state.touch.left;
+                const steerRight = state.keys.right || state.touch.right;
+                const targetTurn = (steerLeft ? 1 : 0) - (steerRight ? 1 : 0);
+                boat.turnRate += (targetTurn * 1.45 - boat.turnRate) * Math.min(1, dt * 7.0);
+                boat.heading = wrapAngle(boat.heading + boat.turnRate * dt);
+                boat.rudderPivot.rotation.y = -boat.turnRate * 0.42;
+
+                if (state.tutorialActive && Math.abs(targetTurn) > 0) {
+                    state.tutorialSteerAccum += dt;
+                }
+
+                const trimIn = state.keys.trimIn || state.touch.trimIn;
+                const trimOut = state.keys.trimOut || state.touch.trimOut;
+                if (trimIn) {
+                    boat.sailTrim = Math.max(0, boat.sailTrim - dt * 0.55);
+                    if (state.autoTrim) toggleAutoTrim(false);
+                }
+                if (trimOut) {
+                    boat.sailTrim = Math.min(1, boat.sailTrim + dt * 0.55);
+                    if (state.autoTrim) toggleAutoTrim(false);
+                }
+            } else {
+                updateAI(boat, dt, course);
+            }
+
+            // 2. Local Wind (with island shadows) & Spatial Ocean Current
+            const localWind = getLocalWind(boat.x, boat.z, course);
+            const localCur = getLocalCurrent(boat.x, boat.z, course);
+            boat.inShadow = localWind.inShadow;
+
+            // Relative wind angle (0 = head-to-wind No-Go Zone, PI = dead downwind)
+            const windFrom = wrapAngle(localWind.dir + Math.PI);
+            const relWind = wrapAngle(windFrom - boat.heading);
+            const absWindAngle = Math.abs(relWind);
+            const deg = absWindAngle * 180 / Math.PI;
+            const sideSign = relWind >= 0 ? -1 : 1;
+
+            // Optimal sail trim for current point of sail (tight upwind -> eased downwind)
+            const optimalTrim = Math.max(0.05, Math.min(0.95, (deg - 32) / 140));
+            if (isPlayer && state.autoTrim) {
+                boat.sailTrim += (optimalTrim - boat.sailTrim) * Math.min(1, dt * 4.5);
+            }
+
+            const trimError = Math.abs(boat.sailTrim - optimalTrim);
+
+            // 3. Polar Performance Curve & Point of Sail Classification
+            let polarFactor = 0.0;
+            if (deg < 34) {
+                boat.pointOfSail = 'No-Go Zone';
+                polarFactor = 0.06 + (deg / 34) * 0.10;
+            } else if (deg < 62) {
+                boat.pointOfSail = 'Close-Hauled';
+                polarFactor = 0.66 + ((deg - 34) / 28) * 0.24;
+            } else if (deg < 118) {
+                boat.pointOfSail = 'Beam Reach';
+                polarFactor = 0.94 + Math.sin(((deg - 62) / 56) * Math.PI) * 0.12;
+            } else if (deg < 156) {
+                boat.pointOfSail = 'Broad Reach';
+                polarFactor = 0.98 - ((deg - 118) / 38) * 0.14;
+            } else {
+                boat.pointOfSail = 'Running';
+                polarFactor = 0.80 - ((deg - 156) / 24) * 0.08;
+            }
+
+            // Sail aerodynamic efficiency & luffing calculation
+            const inNoGo = deg < 34;
+            const trimEfficiency = Math.max(0.18, 1.0 - Math.pow(trimError * 1.45, 1.35));
+            boat.efficiency = inNoGo ? 0.12 : trimEfficiency;
+            boat.luffAmount = inNoGo
+                ? 0.92
+                : Math.max(0, Math.min(1, (trimError - 0.14) * 2.1));
+
+            // Hull speed through water (knots) + hydrodynamic drag/inertia
+            const windFactor = Math.pow(localWind.speed / 14.0, 0.82);
+            const targetWaterSpeed = Math.min(13.5, 9.4 * windFactor * polarFactor * (0.28 + 0.72 * boat.efficiency) * boat.cfg.speedMult);
+            const accelRate = targetWaterSpeed > boat.speed ? 1.55 : 2.1;
+            boat.speed += (targetWaterSpeed - boat.speed) * Math.min(1, dt * accelRate);
+
+            // 4. Integrate Velocity Over Ground (Hull Heading + Ocean Current Drift)
+            const fwdX = Math.sin(boat.heading);
+            const fwdZ = Math.cos(boat.heading);
+            boat.vx = fwdX * boat.speed * 1.28 + localCur.x * 1.28;
+            boat.vz = fwdZ * boat.speed * 1.28 + localCur.z * 1.28;
+            boat.x += boat.vx * dt;
+            boat.z += boat.vz * dt;
+
+            if (boat.collisionCooldown > 0) boat.collisionCooldown -= dt;
+
+            // Solid Island Shoreline Collision with Bounce & Speed Loss
+            for (let i = 0; i < course.islands.length; i++) {
+                const isl = course.islands[i];
+                const dx = boat.x - isl.x;
+                const dz = boat.z - isl.z;
+                const dist = Math.hypot(dx, dz);
+                const ang = Math.atan2(dz, dx);
+                // Match sculpted coastline crags so hull never clips into shore geometry
+                const coastNoise = 1.0 + 0.16 * Math.sin(ang * 3.0 + isl.x) + 0.10 * Math.cos(ang * 5.0 + isl.z);
+                const minR = isl.radius * Math.max(1.0, coastNoise) + 5.2;
+                if (dist < minR && dist > 0.001) {
+                    const nx = dx / dist;
+                    const nz = dz / dist;
+                    const bounceDist = Math.min(2.4, 0.7 + boat.speed * 0.18);
+                    boat.x = isl.x + nx * (minR + bounceDist);
+                    boat.z = isl.z + nz * (minR + bounceDist);
+
+                    // Deflect heading slightly away from shore if sailing inward
+                    const intoShore = Math.sin(boat.heading) * nx + Math.cos(boat.heading) * nz;
+                    if (intoShore < 0) {
+                        const awayAngle = Math.atan2(nx, nz);
+                        boat.heading = wrapAngle(boat.heading + wrapAngle(awayAngle - boat.heading) * 0.35);
+                    }
+                    boat.speed *= 0.42;
+                    boat.vx = nx * Math.max(2.2, boat.speed * 0.75);
+                    boat.vz = nz * Math.max(2.2, boat.speed * 0.75);
+
+                    if (isPlayer && boat.collisionCooldown <= 0) {
+                        boat.collisionCooldown = 0.45;
+                        sound.playThud(0.8);
+                    }
+                }
+            }
+
+            // World soft boundary clamp
+            const maxBound = 420;
+            boat.x = Math.max(-maxBound, Math.min(maxBound, boat.x));
+            boat.z = Math.max(-maxBound, Math.min(maxBound, boat.z));
+
+            // 5. Strict Outside-of-Pylon Rounding Validation
+            if (boat.insideWarnCooldown > 0) boat.insideWarnCooldown -= dt;
+            if (!boat.finished && boat.currentMark < course.marks.length) {
+                const mark = course.marks[boat.currentMark];
+                const dx = boat.x - mark.x;
+                const dz = boat.z - mark.z;
+                const dist = Math.hypot(dx, dz);
+
+                if (mark.isFinish) {
+                    if (dist < 18.5) {
+                        boat.finished = true;
+                        boat.finishTime = state.raceTime;
+                        boat.currentMark = course.marks.length;
+                        if (isPlayer) onPlayerFinish();
+                    }
+                } else {
+                    // Dot product with the convex outside bisector vector
+                    const normDx = dist > 0.01 ? dx / dist : 0;
+                    const normDz = dist > 0.01 ? dz / dist : 0;
+                    const outsideDot = normDx * mark.outsideDir.x + normDz * mark.outsideDir.z;
+
+                    // Boat MUST pass through the outside sector of the pylon (not cut inside!)
+                    if (dist < 30.0 && dist > 3.2 && outsideDot > 0.22) {
+                        boat.markOutsidePassed = true;
+                    } else if (isPlayer && dist < 22.0 && outsideDot < -0.18 && !boat.markOutsidePassed && boat.insideWarnCooldown <= 0) {
+                        boat.insideWarnCooldown = 2.8;
+                        showCoachTip("Cut inside! Sail around the GREEN outside arc of the pylon!", "bg-rose-400", 3.2);
+                    }
+
+                    // Complete mark rounding once outside arc has been cleared
+                    if (boat.markOutsidePassed) {
+                        boat.currentMark++;
+                        boat.markOutsidePassed = false;
+                        if (isPlayer) {
+                            sound.playChime(520, 780, 0.26);
+                            const nextName = course.marks[boat.currentMark] ? course.marks[boat.currentMark].name : "Finish";
+                            showCoachTip(`Pylon rounded cleanly! Next target: ${nextName}`, "bg-emerald-400", 2.8);
+                            updateMarkRings();
+                        }
+                    }
+                }
+            }
+
+            // 6. Visual 3D Orientation: Heeling, Wave Pitching, Boom Swing & Sail Deformation
+            const targetBoom = (0.14 + boat.sailTrim * 1.32) * sideSign;
+            boat.boomAngle += (targetBoom - boat.boomAngle) * Math.min(1, dt * 6.0);
+            boat.boomPivot.rotation.y = boat.boomAngle;
+            boat.jibPivot.rotation.y = boat.boomAngle * 0.88;
+
+            // Realistic aerodynamic heeling: tilts leeward proportional to wind strength, lateral wind angle & sail drive
+            const lateralFactor = Math.pow(Math.sin(absWindAngle), 0.85) * (1.0 - boat.luffAmount * 0.72);
+            const upwindBoost = deg < 95 ? 1.18 : 0.88;
+            const heelStrength = (localWind.speed / 14.0) * 0.44 * lateralFactor * upwindBoost * (0.42 + 0.58 * boat.efficiency);
+            const targetHeel = sideSign * Math.min(0.58, heelStrength);
+            boat.heel += (targetHeel - boat.heel) * Math.min(1, dt * 4.2);
+
+            const waveBob = Math.sin(state.simTime * 2.4 + boat.x * 0.08 + boat.z * 0.08) * 0.22;
+            const wavePitch = Math.cos(state.simTime * 2.1 + boat.x * 0.06) * 0.045;
+
+            boat.root.position.set(boat.x, waveBob, boat.z);
+            boat.root.rotation.y = boat.heading;
+            boat.hullGroup.rotation.z = boat.heel;
+            boat.hullGroup.rotation.x = wavePitch;
+            boat.windex.rotation.y = wrapAngle(localWind.dir - boat.heading);
+
+            // Animate dynamically billowing & flapping sails
+            const sailFill = Math.max(0.08, (1.0 - boat.luffAmount) * (0.45 + 0.55 * boat.efficiency));
+            updateSailGeometry(boat.mainSail, sailFill, boat.luffAmount, sideSign, state.simTime);
+            updateSailGeometry(boat.jibSail, sailFill * 0.92, boat.luffAmount * 1.1, sideSign, state.simTime + 0.8);
+
+            // Prominent Player Next-Target 3D Arrow
+            if (isPlayer && boat.targetArrowGroup) {
+                const targetIdx = Math.min(boat.currentMark, course.marks.length - 1);
+                const m = course.marks[targetIdx];
+                // Point directly to the outside apex of turning marks (or center of finish gate)
+                const aimX = m.isFinish ? m.x : m.x + m.outsideDir.x * 14.0;
+                const aimZ = m.isFinish ? m.z : m.z + m.outsideDir.z * 14.0;
+                const worldBearing = Math.atan2(aimX - boat.x, aimZ - boat.z);
+                boat.targetArrowGroup.rotation.y = wrapAngle(worldBearing - boat.heading);
+                const pulse = 1.0 + Math.sin(state.simTime * 5.0) * 0.1;
+                boat.targetArrowGroup.userData.arrowHolder.scale.setScalar(pulse);
+            }
+
+            // 7. Realistic Dual-Track Kelvin V-Wake Foam & 3D Bow/Stern Water Spray
+            const rightX = Math.cos(boat.heading);
+            const rightZ = -Math.sin(boat.heading);
+
+            boat.wakeTimer += dt;
+            if (boat.wakeTimer > 0.085 && boat.speed > 1.4) {
+                boat.wakeTimer = 0;
+                for (let side = -1; side <= 1; side += 2) {
+                    const wp = boat.wakeParticles[boat.wakeCursor];
+                    boat.wakeCursor = (boat.wakeCursor + 1) % boat.wakeParticles.length;
+                    wp.age = 0;
+                    wp.maxAge = 1.6 + Math.min(1.1, boat.speed * 0.11);
+                    wp.startScale = 0.55 + Math.min(0.65, boat.speed * 0.06);
+                    const spread = 1.35 + Math.random() * 0.4;
+                    wp.mesh.position.set(
+                        boat.x - fwdX * 4.3 + rightX * side * spread,
+                        0.26,
+                        boat.z - fwdZ * 4.3 + rightZ * side * spread
+                    );
+                    const vOut = (1.1 + boat.speed * 0.24) * side;
+                    wp.vx = rightX * vOut + localCur.x * 0.9 - fwdX * 0.6;
+                    wp.vz = rightZ * vOut + localCur.z * 0.9 - fwdZ * 0.6;
+                    wp.mesh.scale.set(wp.startScale, 1, wp.startScale * 1.4);
+                    wp.mesh.rotation.y = boat.heading;
+                }
+            }
+            for (let i = 0; i < boat.wakeParticles.length; i++) {
+                const wp = boat.wakeParticles[i];
+                if (wp.age < wp.maxAge) {
+                    wp.age += dt;
+                    const t = wp.age / wp.maxAge;
+                    wp.mesh.position.x += wp.vx * dt * (1.0 - t * 0.55);
+                    wp.mesh.position.z += wp.vz * dt * (1.0 - t * 0.55);
+                    const sc = wp.startScale + t * 2.9;
+                    wp.mesh.scale.set(sc, 1, sc * (1.2 + t * 0.4));
+                    wp.mesh.material.opacity = (1.0 - t) * (1.0 - t) * 0.38;
+                } else {
+                    wp.mesh.material.opacity = 0;
+                }
+            }
+
+            // 3D Arcing Water Spray Particles from Bow & Transom
+            boat.sprayTimer += dt;
+            const sprayInterval = Math.max(0.025, 0.11 - boat.speed * 0.008);
+            if (boat.sprayTimer > sprayInterval && boat.speed > 2.4) {
+                boat.sprayTimer = 0;
+                const burstCount = boat.speed > 6.5 ? 2 : 1;
+                for (let b = 0; b < burstCount; b++) {
+                    const sp = boat.sprayParticles[boat.sprayCursor];
+                    boat.sprayCursor = (boat.sprayCursor + 1) % boat.sprayParticles.length;
+                    sp.age = 0;
+                    sp.maxAge = 0.45 + Math.random() * 0.35;
+                    const isBow = Math.random() < 0.72;
+                    const side = Math.random() < 0.5 ? -1 : 1;
+                    const along = isBow ? (3.6 + Math.random() * 1.2) : (-4.2 - Math.random() * 0.5);
+                    const lateral = (isBow ? 0.75 : 1.25) * side;
+
+                    sp.mesh.position.set(
+                        boat.x + fwdX * along + rightX * lateral,
+                        isBow ? 0.75 : 0.45,
+                        boat.z + fwdZ * along + rightZ * lateral
+                    );
+                    const outSpd = (1.8 + boat.speed * 0.36 + Math.random() * 1.6) * side;
+                    const windPushX = Math.sin(localWind.dir) * localWind.speed * 0.12;
+                    const windPushZ = -Math.cos(localWind.dir) * localWind.speed * 0.12;
+                    sp.vx = rightX * outSpd + boat.vx * 0.32 + windPushX;
+                    sp.vz = rightZ * outSpd + boat.vz * 0.32 + windPushZ;
+                    sp.vy = (isBow ? 2.4 : 1.4) + boat.speed * 0.24 + Math.random() * 1.4;
+                    const sc = 0.55 + Math.random() * 0.7;
+                    sp.mesh.scale.setScalar(sc);
+                }
+            }
+            for (let i = 0; i < boat.sprayParticles.length; i++) {
+                const sp = boat.sprayParticles[i];
+                if (sp.age < sp.maxAge) {
+                    sp.age += dt;
+                    const t = sp.age / sp.maxAge;
+                    sp.vy -= 11.5 * dt;
+                    sp.mesh.position.x += sp.vx * dt;
+                    sp.mesh.position.y = Math.max(0.12, sp.mesh.position.y + sp.vy * dt);
+                    sp.mesh.position.z += sp.vz * dt;
+                    sp.mesh.material.opacity = (1.0 - t) * 0.72;
+                } else {
+                    sp.mesh.material.opacity = 0;
+                }
+            }
+
+            // 8. Subtle Coaching Tips for Player during Race (desktop only)
+            if (isPlayer && state.running && !state.tutorialActive && !boat.finished) {
+                if (deg < 32 && boat.speed < 2.8) {
+                    showCoachTip("In the No-Go Zone! Steer 45° left or right to fill your sails.", "bg-rose-400", 3.0);
+                } else if (boat.inShadow) {
+                    showCoachTip("Island wind shadow! Sail into open water for stronger breeze.", "bg-amber-400", 2.8);
+                } else if (!state.autoTrim && trimError > 0.28 && deg > 40) {
+                    const hint = boat.sailTrim > optimalTrim ? "Pull sail IN (W)" : "Ease sail OUT (S)";
+                    showCoachTip(`Sail luffing! ${hint} toward the green optimal zone.`, "bg-sky-400", 2.6);
+                }
+            }
+        }
+
+        function updateAI(boat, dt, course) {
+            if (boat.finished) {
+                boat.turnRate *= 0.9;
+                return;
+            }
+            const skill = boat.cfg.skill;
+            const mark = course.marks[Math.min(boat.currentMark, course.marks.length - 1)];
+
+            // Aim for the OUTSIDE apex of turning pylons so AI strictly obeys outside rounding rules
+            const apexOffset = mark.isFinish ? 0 : 15.5 + (1 - skill) * 4.0;
+            const targetX = mark.x + (mark.isFinish ? 0 : mark.outsideDir.x * apexOffset);
+            const targetZ = mark.z + (mark.isFinish ? 0 : mark.outsideDir.z * apexOffset);
+
+            let desiredAngle = Math.atan2(targetX - boat.x, targetZ - boat.z);
+
+            // Island Avoidance Steering
+            for (let i = 0; i < course.islands.length; i++) {
+                const isl = course.islands[i];
+                const dx = boat.x - isl.x;
+                const dz = boat.z - isl.z;
+                const dist = Math.hypot(dx, dz);
+                const safeR = isl.radius + 26;
+                if (dist < safeR) {
+                    const awayAngle = Math.atan2(dx, dz);
+                    const blend = Math.min(1, (safeR - dist) / 22);
+                    desiredAngle = wrapAngle(desiredAngle + wrapAngle(awayAngle - desiredAngle) * blend);
+                }
+            }
+
+            // Upwind Tacking Intelligence when desired bearing is inside the No-Go Zone
+            const windFrom = wrapAngle(state.windDir + Math.PI);
+            const targetToWind = wrapAngle(desiredAngle - windFrom);
+            const tackAngle = 0.80 + (1 - skill) * 0.14; // ~46-54 deg off wind
+
+            boat.aiTackTimer -= dt;
+            if (Math.abs(targetToWind) < tackAngle) {
+                if (boat.aiTackTimer <= 0) {
+                    boat.aiTackSide = targetToWind >= 0 ? 1 : -1;
+                    boat.aiTackTimer = 4.5 + (1 - skill) * 3.5;
+                }
+                desiredAngle = wrapAngle(windFrom + boat.aiTackSide * tackAngle);
+            }
+
+            // Smooth Rudder Steering
+            const headingErr = wrapAngle(desiredAngle - boat.heading);
+            const maxTurn = 1.25 + skill * 0.25;
+            const targetTurn = Math.max(-maxTurn, Math.min(maxTurn, headingErr * 2.2));
+            boat.turnRate += (targetTurn - boat.turnRate) * Math.min(1, dt * 6.0);
+            boat.heading = wrapAngle(boat.heading + boat.turnRate * dt);
+            boat.rudderPivot.rotation.y = -boat.turnRate * 0.4;
+
+            // Skill-based Sail Trimming
+            const absWind = Math.abs(wrapAngle(windFrom - boat.heading)) * 180 / Math.PI;
+            const optTrim = Math.max(0.05, Math.min(0.95, (absWind - 32) / 140));
+            const trimNoise = Math.sin(state.simTime * 0.9 + boat.aiNoiseSeed) * (1 - skill) * 0.24;
+            const targetTrim = Math.max(0.05, Math.min(0.95, optTrim + trimNoise));
+            boat.sailTrim += (targetTrim - boat.sailTrim) * Math.min(1, dt * (1.2 + skill * 2.8));
+        }
+
+        function resolveBoatCollisions() {
+            // 2-circle hull representation (bow & stern) prevents intersection without bouncing or losing speed
+            const hullOffsets = [2.5, -2.1];
+            const circleR = 2.6;
+            const minSep = circleR * 2.0;
+
+            for (let iter = 0; iter < 3; iter++) {
+                for (let i = 0; i < boats.length; i++) {
+                    for (let j = i + 1; j < boats.length; j++) {
+                        const a = boats[i];
+                        const b = boats[j];
+                        const afx = Math.sin(a.heading), afz = Math.cos(a.heading);
+                        const bfx = Math.sin(b.heading), bfz = Math.cos(b.heading);
+
+                        let collided = false;
+                        let bestNx = 0, bestNz = 0, maxOverlap = 0;
+
+                        for (let oa = 0; oa < hullOffsets.length; oa++) {
+                            const ax = a.x + afx * hullOffsets[oa];
+                            const az = a.z + afz * hullOffsets[oa];
+                            for (let ob = 0; ob < hullOffsets.length; ob++) {
+                                const bx = b.x + bfx * hullOffsets[ob];
+                                const bz = b.z + bfz * hullOffsets[ob];
+                                const dx = bx - ax;
+                                const dz = bz - az;
+                                const d = Math.hypot(dx, dz);
+                                if (d < minSep && d > 0.001) {
+                                    const overlap = minSep - d;
+                                    if (overlap > maxOverlap) {
+                                        maxOverlap = overlap;
+                                        bestNx = dx / d;
+                                        bestNz = dz / d;
+                                        collided = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (collided) {
+                            // Pure geometric separation — no bounce impulse and no speed loss
+                            const push = maxOverlap * 0.51;
+                            a.x -= bestNx * push;
+                            a.z -= bestNz * push;
+                            b.x += bestNx * push;
+                            b.z += bestNz * push;
+
+                            if (iter === 0) {
+                                // Determine which boat is behind the other along their forward headings
+                                const bAheadOfA = (b.x - a.x) * afx + (b.z - a.z) * afz;
+                                const aAheadOfB = (a.x - b.x) * bfx + (a.z - b.z) * bfz;
+                                const rearBoat = bAheadOfA >= aAheadOfB ? a : b;
+                                const frontBoat = rearBoat === a ? b : a;
+
+                                // Rotate the trailing boat to align parallel with the boat in front
+                                const headingDiff = wrapAngle(frontBoat.heading - rearBoat.heading);
+                                rearBoat.heading = wrapAngle(rearBoat.heading + headingDiff * 0.32);
+                                rearBoat.turnRate *= 0.6;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function updateBuoyPhysics(dt) {
+            // Check each buoy against the fleet: slide with a single boat, or submerge & bounce back up if pinned by multiple boats
+            const hullOffsets = [2.5, -2.1];
+            const contactR = 4.9; // Buoy radius + hull circle radius
+
+            function findBoatOverlap(bx, bz, boat) {
+                const fx = Math.sin(boat.heading);
+                const fz = Math.cos(boat.heading);
+                let best = null;
+                for (let o = 0; o < hullOffsets.length; o++) {
+                    const hx = boat.x + fx * hullOffsets[o];
+                    const hz = boat.z + fz * hullOffsets[o];
+                    const dx = bx - hx;
+                    const dz = bz - hz;
+                    const d = Math.hypot(dx, dz);
+                    if (d < contactR && (!best || d < best.dist)) {
+                        const nx = d > 0.001 ? dx / d : Math.cos(boat.heading);
+                        const nz = d > 0.001 ? dz / d : -Math.sin(boat.heading);
+                        best = { boat, dist: d, overlap: contactR - d, nx, nz };
+                    }
+                }
+                return best;
+            }
+
+            for (let i = 0; i < markObjects.length; i++) {
+                const mo = markObjects[i];
+                const hits = [];
+                for (let b = 0; b < boats.length; b++) {
+                    const hit = findBoatOverlap(mo.x, mo.z, boats[b]);
+                    if (hit) hits.push(hit);
+                }
+
+                if (mo.submerged) {
+                    // Stay underwater while any boat is still directly above the buoy
+                    const boatAbove = hits.length > 0;
+                    if (boatAbove) {
+                        mo.yOffset += (-12.5 - mo.yOffset) * Math.min(1, dt * 8.5);
+                        mo.vy = 0;
+                        // Gently drift back toward mooring while submerged
+                        mo.x += (mo.anchorX - mo.x) * Math.min(1, dt * 0.8);
+                        mo.z += (mo.anchorZ - mo.z) * Math.min(1, dt * 0.8);
+                    } else {
+                        // Clear of boats: release buoy with upward buoyant impulse so it pops and bounces out of the water
+                        mo.submerged = false;
+                        mo.vy = 26.5;
+                    }
+                } else if (hits.length >= 2) {
+                    // Trapped between multiple boats: submerge immediately
+                    mo.submerged = true;
+                    mo.vy = -14.0;
+                } else if (hits.length === 1) {
+                    // Single boat contact: move the buoy with the boat so the boat keeps sailing cleanly through
+                    const h = hits[0];
+                    const candX = mo.x + h.nx * (h.overlap + 0.15) + h.boat.vx * dt * 0.45;
+                    const candZ = mo.z + h.nz * (h.overlap + 0.15) + h.boat.vz * dt * 0.45;
+
+                    // Verify the displaced buoy wouldn't collide with a second boat
+                    let blockedByOther = false;
+                    for (let b = 0; b < boats.length; b++) {
+                        if (boats[b] === h.boat) continue;
+                        if (findBoatOverlap(candX, candZ, boats[b])) {
+                            blockedByOther = true;
+                            break;
+                        }
+                    }
+
+                    if (blockedByOther) {
+                        mo.submerged = true;
+                        mo.vy = -14.0;
+                    } else {
+                        mo.x = candX;
+                        mo.z = candZ;
+                        mo.tiltZ += (-h.nx * 0.35 - mo.tiltZ) * Math.min(1, dt * 10.0);
+                        mo.tiltX += (h.nz * 0.35 - mo.tiltX) * Math.min(1, dt * 10.0);
+                    }
+                } else {
+                    // No boat touching: gently return toward moored anchor position and upright tilt
+                    mo.x += (mo.anchorX - mo.x) * Math.min(1, dt * 0.65);
+                    mo.z += (mo.anchorZ - mo.z) * Math.min(1, dt * 0.65);
+                    mo.tiltX *= Math.max(0, 1 - dt * 4.5);
+                    mo.tiltZ *= Math.max(0, 1 - dt * 4.5);
+                }
+
+                // Spring-damper vertical buoyancy animation (creates lively bounce-up out of the water)
+                if (!mo.submerged) {
+                    const springK = 34.0;
+                    const damping = 3.8;
+                    mo.vy += (-springK * mo.yOffset - damping * mo.vy) * dt;
+                    mo.yOffset += mo.vy * dt;
+                }
+            }
+        }
+
+        function updateMarkRings() {
+            markObjects.forEach((mo, idx) => {
+                mo.ring.visible = (idx === playerBoat.currentMark);
+            });
+        }
+
+        // =========================================================================
+        // 11. INTERACTIVE ON-WATER TUTORIAL SYSTEM
+        // =========================================================================
+        const TUTORIAL_STEPS = [
+            {
+                title: "1. Steer the Rudder",
+                desc: "Press A / D (or tap PORT / STBD) to turn your boat left and right across the water."
+            },
+            {
+                title: "2. Trim Your Sails",
+                desc: "Use W / S, the Sail Trim slider, or IN / OUT to align your sail with the green optimal marker."
+            },
+            {
+                title: "3. Catch the Breeze",
+                desc: "Steer out of the red No-Go Zone and trim well to reach 5.5 knots of boat speed!"
+            },
+            {
+                title: "4. Round Pylon #1 Outside",
+                desc: "Follow your golden arrow and sail around the GREEN outside arc of the first pylon."
+            }
+        ];
+
+        function startTutorial() {
+            sound.resume();
+            hideModal('modal-menu');
+            document.getElementById('btn-close-menu').classList.remove('hidden');
+            state.tutorialActive = true;
+            state.tutorialStep = 0;
+            state.tutorialProgress = 0;
+            state.tutorialSteerAccum = 0;
+            loadCourse(0, true);
+            syncTutorialPlacement();
+            document.getElementById('tutorial-panel').classList.remove('hidden');
+            document.getElementById('btn-tut-finish').classList.add('hidden');
+            renderTutorialUI();
+        }
+
+        function syncTutorialPlacement() {
+            const tutPanel = document.getElementById('tutorial-panel');
+            const mobAnchor = document.getElementById('tutorial-panel-mobile-anchor');
+            const coachBanner = document.getElementById('coach-banner');
+            if (!tutPanel || !mobAnchor || !coachBanner) return;
+            if (window.innerWidth < 640) {
+                if (tutPanel.parentElement !== mobAnchor) mobAnchor.appendChild(tutPanel);
+            } else {
+                const desktopCenter = coachBanner.parentElement;
+                if (tutPanel.parentElement !== desktopCenter) {
+                    desktopCenter.insertBefore(tutPanel, coachBanner.nextSibling);
+                }
+            }
+        }
+
+        function renderTutorialUI() {
+            const step = TUTORIAL_STEPS[Math.min(state.tutorialStep, TUTORIAL_STEPS.length - 1)];
+            document.getElementById('tut-step-badge').textContent =
+                state.tutorialStep >= TUTORIAL_STEPS.length ? "Training Complete!" : `Step ${state.tutorialStep + 1} of ${TUTORIAL_STEPS.length}`;
+            document.getElementById('tut-title').textContent =
+                state.tutorialStep >= TUTORIAL_STEPS.length ? "You're Ready to Race!" : step.title;
+            document.getElementById('tut-desc').textContent =
+                state.tutorialStep >= TUTORIAL_STEPS.length
+                    ? "Great sailing! You know how to steer, trim for lift, and round pylons cleanly."
+                    : step.desc;
+            document.getElementById('tut-progress-bar').style.width = `${Math.min(100, Math.round(state.tutorialProgress * 100))}%`;
+        }
+
+        function updateTutorial(dt) {
+            if (!state.tutorialActive) return;
+
+            if (state.tutorialStep === 0) {
+                state.tutorialProgress = Math.min(1, state.tutorialSteerAccum / 1.4);
+                if (state.tutorialProgress >= 1) advanceTutorialStep();
+            } else if (state.tutorialStep === 1) {
+                const windFrom = wrapAngle(state.windDir + Math.PI);
+                const deg = Math.abs(wrapAngle(windFrom - playerBoat.heading)) * 180 / Math.PI;
+                const opt = Math.max(0.05, Math.min(0.95, (deg - 32) / 140));
+                if (Math.abs(playerBoat.sailTrim - opt) < 0.16) {
+                    state.tutorialProgress += dt * 0.7;
+                }
+                if (state.tutorialProgress >= 1) advanceTutorialStep();
+            } else if (state.tutorialStep === 2) {
+                const sog = Math.hypot(playerBoat.vx, playerBoat.vz) / 1.28;
+                if (sog >= 5.5 && playerBoat.efficiency > 0.65) {
+                    state.tutorialProgress += dt * 0.65;
+                }
+                if (state.tutorialProgress >= 1) advanceTutorialStep();
+            } else if (state.tutorialStep === 3) {
+                if (playerBoat.currentMark >= 1) {
+                    state.tutorialProgress = 1;
+                    advanceTutorialStep();
+                } else {
+                    const m = COURSES[state.courseIndex].marks[0];
+                    const d = Math.hypot(playerBoat.x - m.x, playerBoat.z - m.z);
+                    state.tutorialProgress = Math.max(state.tutorialProgress, Math.max(0, Math.min(0.95, 1 - d / 190)));
+                }
+            }
+            renderTutorialUI();
+        }
+
+        function advanceTutorialStep() {
+            sound.playChime(560, 860, 0.25);
+            state.tutorialStep++;
+            state.tutorialProgress = state.tutorialStep >= TUTORIAL_STEPS.length ? 1 : 0;
+            if (state.tutorialStep >= TUTORIAL_STEPS.length) {
+                document.getElementById('btn-tut-finish').classList.remove('hidden');
+            }
+            renderTutorialUI();
+        }
+
+        function stopTutorial(startRace = false) {
+            state.tutorialActive = false;
+            document.getElementById('tutorial-panel').classList.add('hidden');
+            if (startRace) {
+                loadCourse(state.courseIndex, true, true);
+                updateMarkRings();
+            }
+        }
+
+        // =========================================================================
+        // 12. STANDINGS, HUD TELEMETRY & TACTICAL MINIMAP
+        // =========================================================================
+        function getRaceStandings() {
+            const course = COURSES[state.courseIndex];
+            return [...boats].sort((a, b) => {
+                if (a.finished && b.finished) return a.finishTime - b.finishTime;
+                if (a.finished) return -1;
+                if (b.finished) return 1;
+                if (a.currentMark !== b.currentMark) return b.currentMark - a.currentMark;
+                const m = course.marks[Math.min(a.currentMark, course.marks.length - 1)];
+                const da = Math.hypot(a.x - m.x, a.z - m.z);
+                const db = Math.hypot(b.x - m.x, b.z - m.z);
+                return da - db;
+            });
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+        }
+
+        function ordinal(n) {
+            return ['1st', '2nd', '3rd', '4th'][n - 1] || `${n}th`;
+        }
+
+        function onPlayerFinish() {
+            state.finished = true;
+            state.finishCamTime = 0;
+            sound.playChime(440, 880, 0.45);
+            const standings = getRaceStandings();
+            const place = standings.findIndex(b => b.cfg.isPlayer) + 1;
+
+            document.getElementById('finish-badge').textContent = place === 1 ? '🏆' : (place === 2 ? '🥈' : '⛵');
+            document.getElementById('finish-title').textContent = place === 1 ? 'Regatta Champion!' : `Finished ${ordinal(place)}!`;
+            document.getElementById('finish-subtitle').textContent =
+                `You completed ${COURSES[state.courseIndex].name} in ${formatTime(playerBoat.finishTime)}.`;
+
+            const listEl = document.getElementById('finish-results');
+            listEl.innerHTML = standings.map((b, i) => `
+                <div class="flex items-center justify-end gap-3 py-1 px-2 rounded-lg ${b.cfg.isPlayer ? 'border-r-4 border-sky-400 pr-2.5' : ''}">
+                    <span class="mono font-bold text-amber-200 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">${b.finished ? formatTime(b.finishTime) : 'Racing...'}</span>
+                    <span class="font-extrabold ${b.cfg.isPlayer ? 'text-sky-300' : 'text-white'} drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">${b.cfg.name} (#${b.cfg.number})</span>
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow" style="background:${b.cfg.uiColor}"></span>
+                    <span class="mono font-black text-slate-200 w-7 text-right drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">${ordinal(i + 1)}</span>
+                </div>
+            `).join('');
+
+            showModal('modal-finish');
+        }
+
+        const minimapCanvas = document.getElementById('minimap-canvas');
+        const mmCtx = minimapCanvas.getContext('2d');
+
+        function drawMinimap() {
+            const w = minimapCanvas.width;
+            const h = minimapCanvas.height;
+            const course = COURSES[state.courseIndex];
+
+            // Keep minimap canvas 100% transparent so the live ocean water shows behind it
+            mmCtx.clearRect(0, 0, w, h);
+
+            const scale = w / 460;
+            const toX = x => w * 0.5 + x * scale;
+            const toY = z => h * 0.5 + z * scale;
+
+            // Draw dashed course route
+            mmCtx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
+            mmCtx.lineWidth = 1.5;
+            mmCtx.setLineDash([4, 4]);
+            mmCtx.beginPath();
+            mmCtx.moveTo(toX(course.startPos.x), toY(course.startPos.z));
+            course.marks.forEach(m => mmCtx.lineTo(toX(m.x), toY(m.z)));
+            mmCtx.stroke();
+            mmCtx.setLineDash([]);
+
+            // Draw islands as distinct organic polygons (visually distinct from circular waypoints & ship dots)
+            course.islands.forEach(isl => {
+                const cx = toX(isl.x);
+                const cy = toY(isl.z);
+                const baseR = Math.max(5.5, isl.radius * scale);
+                const sides = 9;
+
+                mmCtx.beginPath();
+                for (let s = 0; s < sides; s++) {
+                    const ang = (s / sides) * Math.PI * 2;
+                    const crag = 1.0 + 0.19 * Math.sin(ang * 3.0 + isl.x) + 0.12 * Math.cos(ang * 5.0 + isl.z);
+                    const px = cx + Math.cos(ang) * baseR * crag;
+                    const py = cy + Math.sin(ang) * baseR * crag;
+                    if (s === 0) mmCtx.moveTo(px, py);
+                    else mmCtx.lineTo(px, py);
+                }
+                mmCtx.closePath();
+                mmCtx.fillStyle = 'rgba(45, 106, 79, 0.88)';
+                mmCtx.fill();
+                mmCtx.strokeStyle = 'rgba(230, 211, 163, 0.95)';
+                mmCtx.lineWidth = 1.6;
+                mmCtx.stroke();
+
+                // Inner ridge polygon for clear topographic land feel
+                mmCtx.beginPath();
+                for (let s = 0; s < 6; s++) {
+                    const ang = (s / 6) * Math.PI * 2 + 0.35;
+                    const px = cx + Math.cos(ang) * baseR * 0.48;
+                    const py = cy + Math.sin(ang) * baseR * 0.48;
+                    if (s === 0) mmCtx.moveTo(px, py);
+                    else mmCtx.lineTo(px, py);
+                }
+                mmCtx.closePath();
+                mmCtx.fillStyle = 'rgba(27, 67, 50, 0.72)';
+                mmCtx.fill();
+            });
+
+            // Draw marks (waypoints)
+            course.marks.forEach((m, idx) => {
+                const isNext = idx === playerBoat.currentMark;
+                mmCtx.fillStyle = m.isFinish ? '#fbbf24' : (isNext ? '#34d399' : '#f97316');
+                mmCtx.beginPath();
+                mmCtx.arc(toX(m.x), toY(m.z), isNext ? 4.8 : 3.2, 0, Math.PI * 2);
+                mmCtx.fill();
+                mmCtx.strokeStyle = isNext ? '#ffffff' : 'rgba(15, 23, 42, 0.75)';
+                mmCtx.lineWidth = isNext ? 1.5 : 1.0;
+                mmCtx.stroke();
+            });
+
+            // Draw boats (ship dots)
+            boats.forEach(b => {
+                mmCtx.fillStyle = b.cfg.uiColor;
+                mmCtx.beginPath();
+                mmCtx.arc(toX(b.x), toY(b.z), b.cfg.isPlayer ? 4.5 : 3.2, 0, Math.PI * 2);
+                mmCtx.fill();
+                mmCtx.strokeStyle = b.cfg.isPlayer ? '#ffffff' : 'rgba(15, 23, 42, 0.8)';
+                mmCtx.lineWidth = b.cfg.isPlayer ? 1.6 : 1.0;
+                mmCtx.stroke();
+            });
+        }
+
+        function updateHUD() {
+            const course = COURSES[state.courseIndex];
+            const standings = getRaceStandings();
+            const playerPos = standings.findIndex(b => b.cfg.isPlayer) + 1;
+
+            document.getElementById('hud-pos').textContent = ordinal(playerPos);
+            document.getElementById('hud-mark').textContent = `${Math.min(playerBoat.currentMark + 1, course.marks.length)} / ${course.marks.length}`;
+            document.getElementById('hud-time').textContent = formatTime(state.raceTime);
+
+            // Mini standings strip
+            document.getElementById('hud-standings').innerHTML = standings.map((b, i) => `
+                <div class="flex items-center gap-1 ${b.cfg.isPlayer ? 'text-white font-bold' : 'text-slate-400'}">
+                    <span>${i + 1}.</span>
+                    <span class="w-2 h-2 rounded-full inline-block" style="background:${b.cfg.uiColor}"></span>
+                    <span class="truncate max-w-[42px]">${b.cfg.name}</span>
+                </div>
+            `).join('');
+
+            // Speed over ground (knots)
+            const sog = Math.hypot(playerBoat.vx, playerBoat.vz) / 1.28;
+            document.getElementById('hud-speed').textContent = sog.toFixed(1);
+            document.getElementById('hud-point-of-sail').textContent = playerBoat.pointOfSail;
+
+            const sailStateEl = document.getElementById('hud-sail-state');
+            if (playerBoat.luffAmount > 0.35) {
+                sailStateEl.textContent = 'Sail Luffing!';
+                sailStateEl.className = 'text-[9px] sm:text-[10px] font-bold text-rose-300';
+            } else if (playerBoat.inShadow) {
+                sailStateEl.textContent = 'Wind Shadow';
+                sailStateEl.className = 'text-[9px] sm:text-[10px] font-bold text-amber-300';
+            } else if (playerBoat.efficiency > 0.85) {
+                sailStateEl.textContent = 'Optimal Lift';
+                sailStateEl.className = 'text-[9px] sm:text-[10px] font-bold text-emerald-300';
+            } else {
+                sailStateEl.textContent = 'Trim Needed';
+                sailStateEl.className = 'text-[9px] sm:text-[10px] text-sky-200';
+            }
+
+            document.getElementById('hud-eff-bar').style.width = `${Math.round(playerBoat.efficiency * 100)}%`;
+
+            // Optimal trim indicator on slider
+            const localWind = getLocalWind(playerBoat.x, playerBoat.z, course);
+            const localCur = getLocalCurrent(playerBoat.x, playerBoat.z, course);
+            const windFrom = wrapAngle(localWind.dir + Math.PI);
+            const deg = Math.abs(wrapAngle(windFrom - playerBoat.heading)) * 180 / Math.PI;
+            const optTrim = Math.max(0.05, Math.min(0.95, (deg - 32) / 140));
+            document.getElementById('optimal-trim-marker').style.left = `${Math.round(optTrim * 100)}%`;
+            document.getElementById('trim-slider').value = Math.round(playerBoat.sailTrim * 100);
+
+            // Wind & Current Readouts + Compass Rose SVG Rotations (North = -Z = 0 deg)
+            document.getElementById('hud-wind-spd').textContent = `${localWind.speed.toFixed(0)}kt`;
+            document.getElementById('hud-cur-spd').textContent = `${localCur.speed.toFixed(1)}kt`;
+
+            const toCompassDeg = (dx, dz) => Math.atan2(dx, -dz) * 180 / Math.PI;
+            const windFromDeg = toCompassDeg(-Math.sin(localWind.dir), Math.cos(localWind.dir));
+            const windBlowDeg = windFromDeg + 180;
+            const curDeg = toCompassDeg(localCur.x, localCur.z);
+            const boatDeg = toCompassDeg(Math.sin(playerBoat.heading), Math.cos(playerBoat.heading));
+
+            const m = course.marks[Math.min(playerBoat.currentMark, course.marks.length - 1)];
+            const markDeg = toCompassDeg(m.x - playerBoat.x, m.z - playerBoat.z);
+
+            document.getElementById('svg-nogo').setAttribute('transform', `rotate(${windFromDeg} 70 70)`);
+            document.getElementById('svg-wind').setAttribute('transform', `rotate(${windBlowDeg} 70 70)`);
+            document.getElementById('svg-current').setAttribute('transform', `rotate(${curDeg} 70 70)`);
+            document.getElementById('svg-boat').setAttribute('transform', `rotate(${boatDeg} 70 70)`);
+            document.getElementById('svg-mark-bug').setAttribute('transform', `rotate(${markDeg} 70 70)`);
+
+            const sailBoomDeg = -playerBoat.boomAngle * 180 / Math.PI;
+            document.getElementById('svg-sail-line').setAttribute('transform', `rotate(${sailBoomDeg} 70 58)`);
+
+            drawMinimap();
+        }
+
+        // =========================================================================
+        // 13. UI, MODALS, CAMERA & TOUCH/KEYBOARD INPUTS
+        // =========================================================================
+        function showModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+        function hideModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function updateCourseCardsUI() {
+            document.querySelectorAll('.course-card').forEach(card => {
+                const idx = Number(card.dataset.course);
+                if (idx === state.courseIndex) {
+                    card.className = 'course-card text-left p-3.5 rounded-2xl border-2 border-sky-400 bg-sky-950/50 hover:bg-sky-900/50 transition';
+                } else {
+                    card.className = 'course-card text-left p-3.5 rounded-2xl border border-slate-700 bg-slate-900/60 hover:bg-slate-800/70 transition';
+                }
+            });
+        }
+
+        function toggleAutoTrim(forceVal) {
+            state.autoTrim = typeof forceVal === 'boolean' ? forceVal : !state.autoTrim;
+            const btn = document.getElementById('btn-autotrim');
+            btn.textContent = state.autoTrim ? 'Auto: ON' : 'Auto: OFF';
+            btn.className = state.autoTrim
+                ? 'px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border border-emerald-400 bg-emerald-500/25 text-emerald-200 transition'
+                : 'px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border border-slate-600 bg-slate-800/80 text-slate-300 hover:text-white transition';
+        }
+
+        function setPaused(paused) {
+            if (state.finished) return;
+            state.paused = paused;
+            state.running = !paused;
+            if (paused) {
+                showModal('modal-pause');
+            } else {
+                hideModal('modal-pause');
+            }
+        }
+
+        function quitToStartMenu() {
+            state.paused = false;
+            state.running = false;
+            state.countdownActive = false;
+            hideCountdownDisplay();
+            stopTutorial(false);
+            hideModal('modal-pause');
+            hideModal('modal-finish');
+            hideModal('modal-help');
+            document.getElementById('btn-close-menu').classList.add('hidden');
+            loadCourse(state.courseIndex, false);
+            showModal('modal-menu');
+        }
+
+        // Course Cards
+        document.querySelectorAll('.course-card').forEach(card => {
+            card.addEventListener('click', () => {
+                loadCourse(Number(card.dataset.course), false);
+            });
+        });
+
+        // Menu & Modal Controls
+        document.getElementById('btn-start-race').addEventListener('click', () => {
+            sound.resume();
+            hideModal('modal-menu');
+            document.getElementById('btn-close-menu').classList.remove('hidden');
+            stopTutorial(false);
+            loadCourse(state.courseIndex, true, true);
+            updateMarkRings();
+        });
+
+        document.getElementById('btn-start-tutorial').addEventListener('click', startTutorial);
+        document.getElementById('btn-tut-skip').addEventListener('click', () => stopTutorial(true));
+        document.getElementById('btn-tut-finish').addEventListener('click', () => stopTutorial(true));
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            if (!state.finished && document.getElementById('modal-menu').classList.contains('hidden')) {
+                setPaused(!state.paused);
+            }
+        });
+        document.getElementById('btn-pause-resume').addEventListener('click', () => setPaused(false));
+        document.getElementById('btn-pause-restart').addEventListener('click', () => {
+            sound.resume();
+            setPaused(false);
+            stopTutorial(false);
+            loadCourse(state.courseIndex, true, true);
+            updateMarkRings();
+        });
+        document.getElementById('btn-pause-quit').addEventListener('click', quitToStartMenu);
+
+        document.getElementById('btn-courses').addEventListener('click', () => {
+            state.running = false;
+            state.paused = false;
+            state.countdownActive = false;
+            hideCountdownDisplay();
+            hideModal('modal-pause');
+            showModal('modal-menu');
+        });
+        document.getElementById('btn-close-menu').addEventListener('click', () => {
+            hideModal('modal-menu');
+            if (!state.finished) state.running = true;
+        });
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            sound.resume();
+            stopTutorial(false);
+            loadCourse(state.courseIndex, true, true);
+            updateMarkRings();
+        });
+
+        document.getElementById('btn-sound').addEventListener('click', (e) => {
+            sound.resume();
+            state.soundEnabled = !state.soundEnabled;
+            e.currentTarget.textContent = state.soundEnabled ? '🔊' : '🔇';
+        });
+
+        document.getElementById('btn-help').addEventListener('click', () => showModal('modal-help'));
+        document.getElementById('btn-close-help').addEventListener('click', () => hideModal('modal-help'));
+        document.getElementById('btn-help-ok').addEventListener('click', () => hideModal('modal-help'));
+
+        document.getElementById('btn-finish-courses').addEventListener('click', () => {
+            hideModal('modal-finish');
+            showModal('modal-menu');
+        });
+        document.getElementById('btn-finish-replay').addEventListener('click', () => {
+            sound.resume();
+            hideModal('modal-finish');
+            loadCourse(state.courseIndex, true, true);
+            updateMarkRings();
+        });
+
+        // Sail Trim Slider & Auto-Trim Toggle
+        document.getElementById('trim-slider').addEventListener('input', (e) => {
+            playerBoat.sailTrim = Number(e.target.value) / 100;
+            if (state.autoTrim) toggleAutoTrim(false);
+        });
+        document.getElementById('btn-autotrim').addEventListener('click', () => {
+            toggleAutoTrim();
+        });
+
+        // Camera Presets, Dynamic Cinematic Toggle & Wide Zoom Buttons
+        function setCamMode(mode) {
+            state.camMode = mode;
+            const dynBtn = document.getElementById('btn-cam-dyn');
+            if (dynBtn) {
+                dynBtn.classList.toggle('cam-active', mode === 'dynamic');
+            }
+        }
+
+        document.getElementById('btn-cam-dyn').addEventListener('click', () => {
+            setCamMode(state.camMode === 'dynamic' ? 'manual' : 'dynamic');
+        });
+        document.getElementById('btn-cam-reset').addEventListener('click', () => {
+            setCamMode('manual');
+            state.camYaw = Math.PI * 0.25;
+            state.camPitch = 0.62;
+            state.camDist = 86;
+        });
+        document.getElementById('btn-cam-wide').addEventListener('click', () => {
+            setCamMode('manual');
+            state.camPitch = 0.78;
+            state.camDist = 340;
+        });
+        document.getElementById('btn-zoom-in').addEventListener('click', () => {
+            state.camDist = Math.max(38, state.camDist - 32);
+        });
+        document.getElementById('btn-zoom-out').addEventListener('click', () => {
+            state.camDist = Math.min(340, state.camDist + 38);
+        });
+
+        // Bind Hold Buttons (Works cleanly for both Mouse & Touch)
+        function bindHoldButton(id, keyName) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const start = (e) => {
+                e.preventDefault();
+                sound.resume();
+                state.touch[keyName] = true;
+                el.classList.add('pressed');
+            };
+            const end = (e) => {
+                e.preventDefault();
+                state.touch[keyName] = false;
+                el.classList.remove('pressed');
+            };
+            el.addEventListener('mousedown', start);
+            el.addEventListener('mouseup', end);
+            el.addEventListener('mouseleave', end);
+            el.addEventListener('touchstart', start, { passive: false });
+            el.addEventListener('touchend', end, { passive: false });
+            el.addEventListener('touchcancel', end, { passive: false });
+        }
+
+        bindHoldButton('btn-steer-left', 'left');
+        bindHoldButton('btn-steer-right', 'right');
+        bindHoldButton('btn-steer-left-mob', 'left');
+        bindHoldButton('btn-steer-right-mob', 'right');
+        bindHoldButton('btn-trim-in-mob', 'trimIn');
+        bindHoldButton('btn-trim-out-mob', 'trimOut');
+
+        // Keyboard Listeners
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'escape' || k === 'p') {
+                if (!state.finished && document.getElementById('modal-menu').classList.contains('hidden')) {
+                    setPaused(!state.paused);
+                }
+                return;
+            }
+            if (k === 'a' || k === 'arrowleft') state.keys.left = true;
+            if (k === 'd' || k === 'arrowright') state.keys.right = true;
+            if (k === 'w' || k === 'arrowup') state.keys.trimIn = true;
+            if (k === 's' || k === 'arrowdown') state.keys.trimOut = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            const k = e.key.toLowerCase();
+            if (k === 'a' || k === 'arrowleft') state.keys.left = false;
+            if (k === 'd' || k === 'arrowright') state.keys.right = false;
+            if (k === 'w' || k === 'arrowup') state.keys.trimIn = false;
+            if (k === 's' || k === 'arrowdown') state.keys.trimOut = false;
+        });
+
+        // Mouse Drag Orbit & Wheel Zoom on 3D Canvas
+        container.addEventListener('mousedown', (e) => {
+            sound.resume();
+            if (state.camMode === 'dynamic') setCamMode('manual');
+            state.isDragging = true;
+            state.lastPointer.x = e.clientX;
+            state.lastPointer.y = e.clientY;
+        });
+        window.addEventListener('mouseup', () => {
+            state.isDragging = false;
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (!state.isDragging) return;
+            const dx = e.clientX - state.lastPointer.x;
+            const dy = e.clientY - state.lastPointer.y;
+            state.lastPointer.x = e.clientX;
+            state.lastPointer.y = e.clientY;
+            state.camYaw -= dx * 0.0065;
+            state.camPitch = Math.max(0.28, Math.min(1.28, state.camPitch + dy * 0.0055));
+        });
+        container.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            state.camDist = Math.max(38, Math.min(340, state.camDist + e.deltaY * 0.14));
+        }, { passive: false });
+
+        // Touch Drag Orbit & 2-Finger Pinch-to-Zoom on Mobile
+        container.addEventListener('touchstart', (e) => {
+            sound.resume();
+            if (e.touches.length === 1) {
+                if (state.camMode === 'dynamic') setCamMode('manual');
+                state.isDragging = true;
+                state.lastPointer.x = e.touches[0].clientX;
+                state.lastPointer.y = e.touches[0].clientY;
+            } else if (e.touches.length === 2) {
+                state.isDragging = false;
+                state.pinchStartDist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+            }
+        }, { passive: true });
+
+        container.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 1 && state.isDragging) {
+                const dx = e.touches[0].clientX - state.lastPointer.x;
+                const dy = e.touches[0].clientY - state.lastPointer.y;
+                state.lastPointer.x = e.touches[0].clientX;
+                state.lastPointer.y = e.touches[0].clientY;
+                state.camYaw -= dx * 0.007;
+                state.camPitch = Math.max(0.28, Math.min(1.28, state.camPitch + dy * 0.006));
+            } else if (e.touches.length === 2) {
+                const dist = Math.hypot(
+                    e.touches[0].clientX - e.touches[1].clientX,
+                    e.touches[0].clientY - e.touches[1].clientY
+                );
+                const delta = state.pinchStartDist - dist;
+                state.pinchStartDist = dist;
+                state.camDist = Math.max(38, Math.min(340, state.camDist + delta * 0.65));
+            }
+        }, { passive: true });
+
+        container.addEventListener('touchend', () => {
+            state.isDragging = false;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            syncTutorialPlacement();
+        });
+
+        // =========================================================================
+        // 14. MAIN ANIMATION LOOP
+        // =========================================================================
+        toggleAutoTrim(true);
+        setCamMode('dynamic');
+        loadCourse(0, false);
+        let lastFrameTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+            if (!state.paused) {
+                state.simTime += dt;
+            }
+
+            const course = COURSES[state.courseIndex];
+
+            // Keep wind direction & current direction constant throughout the entire round (gentle speed gusts only)
+            state.windDir = course.windBaseDir;
+            state.windSpeed = course.windSpeed + Math.sin(state.simTime * 0.31) * 1.6;
+
+            // Update Ocean Shader Uniforms
+            oceanUniforms.uTime.value = state.simTime;
+            const curMag = Math.hypot(course.currentBase.x, course.currentBase.z);
+            oceanUniforms.uCurrentDir.value.set(course.currentBase.x, course.currentBase.z);
+            oceanUniforms.uCurrentSpeed.value = curMag;
+            oceanUniforms.uWindDir.value.set(Math.sin(state.windDir), -Math.cos(state.windDir));
+            oceanUniforms.uWindSpeed.value = state.windSpeed;
+
+            // Animate floating wind gust streamlines around the player
+            const wDirX = Math.sin(state.windDir);
+            const wDirZ = -Math.cos(state.windDir);
+            for (let i = 0; i < windStreaks.length; i++) {
+                const ws = windStreaks[i];
+                const u = ws.userData;
+                if (!state.paused) {
+                    u.ox += wDirX * state.windSpeed * dt * 1.15;
+                    u.oz += wDirZ * state.windSpeed * dt * 1.15;
+                }
+                const relX = u.ox - playerBoat.x;
+                const relZ = u.oz - playerBoat.z;
+                if (relX > 95) u.ox -= 190;
+                if (relX < -95) u.ox += 190;
+                if (relZ > 95) u.oz -= 190;
+                if (relZ < -95) u.oz += 190;
+                ws.position.set(u.ox, u.oy + Math.sin(state.simTime * 1.6 + u.phase) * 0.7, u.oz);
+                ws.rotation.y = state.windDir;
+            }
+
+            // Animate Lighthouses & Bobbing Mark Buoys
+            if (!state.paused) {
+                lighthouses.forEach(beam => {
+                    beam.rotation.y += dt * 0.9;
+                });
+            }
+            markObjects.forEach((mo, idx) => {
+                const waveBob = Math.sin(state.simTime * 2.3 + idx * 1.7) * 0.25;
+                const yPos = waveBob + mo.yOffset;
+                mo.group.position.set(mo.x, yPos, mo.z);
+                mo.group.rotation.x = mo.tiltX;
+                mo.group.rotation.z = mo.tiltZ;
+                // Keep the glowing rounding arc anchored on the ocean surface even when the pylon bobs or submerges
+                mo.ring.position.set(mo.anchorX - mo.x, 0.48 - yPos, mo.anchorZ - mo.z);
+                mo.flag.rotation.y = state.windDir + Math.sin(state.simTime * 7.5 + idx) * 0.18;
+            });
+
+            // Handle Pre-Race 3-2-1-SAIL! Countdown
+            if (state.running && !state.paused && state.countdownActive) {
+                state.countdownVal -= dt;
+                const curInt = Math.ceil(state.countdownVal);
+                if (curInt > 0 && curInt < state.countdownLastInt) {
+                    state.countdownLastInt = curInt;
+                    triggerCountdownDisplay(String(curInt), course.name, false);
+                    sound.playChime(440, 440, 0.16);
+                }
+                if (state.countdownVal <= 0) {
+                    state.countdownActive = false;
+                    state.countdownGoTimer = 0.95;
+                    triggerCountdownDisplay('SAIL!', 'Go!', true);
+                    sound.playChime(587, 880, 0.34);
+                    showCoachTip("Race underway! Follow the gold arrow around the outside of each pylon.", "bg-sky-400", 3.5);
+                }
+                // Gently bob boats and animate luffing sails on the start line while waiting for the gun
+                boats.forEach(b => {
+                    const waveBob = Math.sin(state.simTime * 2.4 + b.x * 0.08 + b.z * 0.08) * 0.22;
+                    b.root.position.set(b.x, waveBob, b.z);
+                    b.windex.rotation.y = wrapAngle(state.windDir - b.heading);
+                    updateSailGeometry(b.mainSail, 0.28, 0.45, 1, state.simTime);
+                    updateSailGeometry(b.jibSail, 0.25, 0.50, 1, state.simTime + 0.8);
+                });
+            } else if (state.running && !state.paused) {
+                // Hide the "SAIL!" banner cleanly after brief display
+                if (state.countdownGoTimer > 0) {
+                    state.countdownGoTimer -= dt;
+                    if (state.countdownGoTimer <= 0) hideCountdownDisplay();
+                }
+
+                if (!state.finished) {
+                    state.raceTime += dt;
+                }
+                boats.forEach(b => updateBoatPhysics(b, dt, course));
+                resolveBoatCollisions();
+                updateBuoyPhysics(dt);
+                updateTutorial(dt);
+            } else if (!state.paused) {
+                // Gentle idle wave bobbing & flapping sails while on the start menu
+                boats.forEach(b => {
+                    const waveBob = Math.sin(state.simTime * 2.2 + b.x * 0.08) * 0.20;
+                    b.root.position.set(b.x, waveBob, b.z);
+                    updateSailGeometry(b.mainSail, 0.25, 0.35, 1, state.simTime);
+                    updateSailGeometry(b.jibSail, 0.22, 0.40, 1, state.simTime + 0.8);
+                });
+            }
+
+            // Fade out Coaching Banner when timer expires
+            if (state.coachTimer > 0) {
+                state.coachTimer -= dt;
+                if (state.coachTimer <= 0) {
+                    const banner = document.getElementById('coach-banner');
+                    banner.classList.remove('opacity-100', 'translate-y-0');
+                    banner.classList.add('opacity-0', 'translate-y-2');
+                }
+            }
+
+            // Camera Controller: Victory Swoop & Spiral, Dynamic Cinematic Follow, or Manual Isometric Orbit
+            if (state.finished) {
+                // Swoop down closer to the player's yacht and continuously orbit while spiraling in and out
+                state.finishCamTime += dt;
+                const ft = state.finishCamTime;
+                const swoopLerp = 1 - Math.exp(-dt * 2.1);
+
+                state.camYaw = wrapAngle(state.camYaw + dt * 0.42);
+                const targetPitch = 0.26 + Math.sin(ft * 0.55) * 0.08;
+                const targetDist = 42 + Math.sin(ft * 0.62) * 16; // Smoothly spirals in (~26) and out (~58) repeatedly
+                state.camPitch += (targetPitch - state.camPitch) * swoopLerp;
+                state.camDist += (targetDist - state.camDist) * swoopLerp;
+                state.camTarget.lerp(new THREE.Vector3(playerBoat.x, 4.2, playerBoat.z), Math.min(1, dt * 3.5));
+            } else if (state.camMode === 'dynamic') {
+                // Dynamic Cinematic Camera: follows within a 100° arc (±50°) behind the player's boat while biasing toward the next target
+                const targetIdx = Math.min(playerBoat.currentMark, course.marks.length - 1);
+                const m = course.marks[targetIdx];
+                const aimX = m.isFinish ? m.x : m.x + m.outsideDir.x * 14.0;
+                const aimZ = m.isFinish ? m.z : m.z + m.outsideDir.z * 14.0;
+                const dx = aimX - playerBoat.x;
+                const dz = aimZ - playerBoat.z;
+                const distToTarget = Math.hypot(dx, dz) || 1;
+                const targetBearing = Math.atan2(dx, dz);
+
+                // Behind ship is heading + PI; bias toward targetBearing + PI but clamp within ±50° (100° total cone behind boat)
+                const behindHeading = wrapAngle(playerBoat.heading + Math.PI);
+                const behindTarget = wrapAngle(targetBearing + Math.PI);
+                const maxHalfArc = (50 * Math.PI) / 180; // 50° left/right = 100° wide range behind the boat
+                const targetBias = wrapAngle(behindTarget - behindHeading) * 0.42;
+                const cinematicSway = Math.sin(state.simTime * 0.26) * 0.16;
+                const clampedOffset = Math.max(-maxHalfArc, Math.min(maxHalfArc, targetBias + cinematicSway));
+                const desiredYaw = wrapAngle(behindHeading + clampedOffset);
+
+                const desiredPitch = 0.42 + Math.sin(state.simTime * 0.21) * 0.05;
+                const desiredDist = Math.min(130, 74 + Math.min(34, distToTarget * 0.14) + Math.sin(state.simTime * 0.18) * 8);
+
+                const camSmooth = 1 - Math.exp(-dt * 2.4);
+                state.camYaw = wrapAngle(state.camYaw + wrapAngle(desiredYaw - state.camYaw) * camSmooth);
+                state.camPitch += (desiredPitch - state.camPitch) * camSmooth;
+                state.camDist += (desiredDist - state.camDist) * camSmooth;
+
+                // Look slightly ahead along the ship-to-target vector so both ship & target pylon stay in frame
+                const lookLead = Math.min(24, distToTarget * 0.22);
+                const desiredTarget = new THREE.Vector3(
+                    playerBoat.x + (dx / distToTarget) * lookLead,
+                    2.6,
+                    playerBoat.z + (dz / distToTarget) * lookLead
+                );
+                state.camTarget.lerp(desiredTarget, Math.min(1, dt * 3.8));
+            } else {
+                // Smooth Isometric Follow Camera keeping Player Boat in Focus
+                state.camTarget.lerp(new THREE.Vector3(playerBoat.x, 2.0, playerBoat.z), Math.min(1, dt * 5.0));
+            }
+
+            const horizDist = Math.cos(state.camPitch) * state.camDist;
+            camera.position.set(
+                state.camTarget.x + Math.sin(state.camYaw) * horizDist,
+                state.camTarget.y + Math.sin(state.camPitch) * state.camDist,
+                state.camTarget.z + Math.cos(state.camYaw) * horizDist
+            );
+            camera.lookAt(state.camTarget);
+
+            // Keep Directional Sun Shadow Frustum centered on Player
+            sunLight.position.set(state.camTarget.x + 160, 220, state.camTarget.z + 110);
+            sunLight.target.position.copy(state.camTarget);
+
+            // Update Audio & HUD
+            sound.update(playerBoat.speed, playerBoat.luffAmount, state.windSpeed);
+            updateHUD();
+
+            renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animate);
+    }
+    </script>
+</body>
+</html>
