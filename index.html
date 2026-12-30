@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apps &amp; Experiments</title>
+  <style>
+    :root {
+      --bg: #f4f4f2;
+      --surface: #ffffff;
+      --surface-muted: #e9e9e5;
+      --text: #181818;
+      --text-muted: #6e6e6a;
+      --border: #d8d8d3;
+      --accent: #181818;
+      --accent-text: #f4f4f2;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141414;
+        --surface: #1c1c1c;
+        --surface-muted: #242424;
+        --text: #ededeb;
+        --text-muted: #8c8c88;
+        --border: #2e2e2c;
+        --accent: #ededeb;
+        --accent-text: #141414;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-weight: 300;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      padding: clamp(20px, 4vw, 48px);
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      font-size: clamp(1.4rem, 2.5vw, 1.85rem);
+      font-weight: 300;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .count {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    /* Filter Bar */
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 28px;
+    }
+
+    .filter-btn {
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 400;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .filter-btn:hover {
+      color: var(--text);
+      border-color: var(--text);
+    }
+
+    .filter-btn.active {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: var(--accent);
+    }
+
+    /* Responsive Grid */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 24px;
+    }
+
+    /* Card */
+    .card {
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .card:hover {
+      border-color: var(--text);
+      transform: translateY(-2px);
+    }
+
+    /* Media Preview Frame */
+    .preview {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .preview img,
+    .preview video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* Clean fallback if no screenshot/video is uploaded yet */
+    .preview-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background-image: radial-gradient(var(--border) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+
+    .card-body {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+
+    .card-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 400;
+      letter-spacing: 0.02em;
+    }
+
+    .card-desc {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Apps &amp; Games</h1>
+      <span class="count" id="app-count"></span>
+    </header>
+
+    <nav class="filters" id="filter-bar" aria-label="Filter by category"></nav>
+    <main class="grid" id="app-grid"></main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ADD NEW APPS HERE
+    // Copy one { ... } block, paste it at the top or bottom, and update the fields.
+    // - file:    Path to your HTML file (e.g., "apps/my-game.html")
+    // - preview: Optional path to .png, .jpg, .webp, .gif, .mp4, or .webm
+    //            (leave as "" if you haven't captured a preview yet)
+    // =========================================================================
+    const APPS = [
+      {
+        title: "Trajectory",
+        file: "apps/trajectory.html",
+        preview: "previews/trajectory.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "3D orbital space racer with figure-eight planetary paths and collectible diamonds."
+      },
+      {
+        title: "Reckless F1",
+        file: "apps/reckless-f1.html",
+        preview: "previews/reckless-f1.png",
+        tag: "Game",
+        year: "2026",
+        description: "Top-down circuit racer across six tracks with configurable lap counts."
+      },
+      {
+        title: "Life Subaquatic",
+        file: "apps/life-subaquatic.html",
+        preview: "previews/life-subaquatic.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Isometric 3D yellow-submarine rescue arcade game."
+      },
+      {
+        title: "GTR.STUDIO",
+        file: "apps/gtr-studio.html",
+        preview: "previews/gtr-studio.png",
+        tag: "Tool",
+        year: "2026",
+        description: "Interactive fretboard maps, chord voicings, bebop metronome, and chromatic tuner."
+      },
+      {
+        title: "Portfolio Calculator",
+        file: "apps/wealth-calculator.html",
+        preview: "",
+        tag: "Tool",
+        year: "2026",
+        description: "Inflation-adjusted investment return and projection calculator."
+      }
+    ];
+
+    // =========================================================================
+    // GRID RENDERING (No need to edit below this line)
+    // =========================================================================
+    const gridEl = document.getElementById("app-grid");
+    const filterEl = document.getElementById("filter-bar");
+    const countEl = document.getElementById("app-count");
+    let activeTag = "All";
+
+    function isVideo(path) {
+      return /\.(mp4|webm|ogg)$/i.test(path);
+    }
+
+    function createPreviewElement(app) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "preview";
+
+      const fallback = document.createElement("div");
+      fallback.className = "preview-fallback";
+      fallback.textContent = app.tag || "HTML App";
+      wrapper.appendChild(fallback);
+
+      if (!app.preview) return wrapper;
+
+      if (isVideo(app.preview)) {
+        const video = document.createElement("video");
+        video.src = app.preview;
+        video.autoplay = true;
+        video.loop = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.onloadeddata = () => fallback.remove();
+        video.onerror = () => video.remove();
+        wrapper.appendChild(video);
+      } else {
+        const img = document.createElement("img");
+        img.src = app.preview;
+        img.alt = `${app.title} preview`;
+        img.loading = "lazy";
+        img.onload = () => fallback.remove();
+        img.onerror = () => img.remove();
+        wrapper.appendChild(img);
+      }
+
+      return wrapper;
+    }
+
+    function renderGrid() {
+      const filtered = activeTag === "All"
+        ? APPS
+        : APPS.filter(app => app.tag === activeTag);
+
+      countEl.textContent = `${filtered.length}${filtered.length === 1 ? "Item" : "Items"}`;
+      gridEl.innerHTML = "";
+
+      filtered.forEach(app => {
+        const card = document.createElement("a");
+        card.className = "card";
+        card.href = app.file;
+
+        card.appendChild(createPreviewElement(app));
+
+        const body = document.createElement("div");
+        body.className = "card-body";
+        body.innerHTML = `
+          <div class="card-meta">
+            <span>${app.tag || "App"}</span>
+            <span>${app.year
