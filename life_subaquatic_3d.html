@@ -1,0 +1,2901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LIFE SUBAQUATIC</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #87CEEB;
+            overflow: hidden;
+            font-family: 'Futura', 'Century Gothic', 'Trebuchet MS', sans-serif;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #webgl-canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #hud-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+    </style>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+<div id="game-container">
+    <canvas id="webgl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+</div>
+
+<script>
+window.onload = function () {
+    // =========================================================================
+    // 1. LOGICAL COORDINATES & GAME STATE
+    // =========================================================================
+    const webglCanvas = document.getElementById('webgl-canvas');
+    const hudCanvas = document.getElementById('hud-canvas');
+    const hudCtx = hudCanvas.getContext('2d');
+
+    // Logical playfield dimensions (fixed height for consistent physics across screens)
+    const LOGICAL_H = 720;
+    const initialW = window.innerWidth || 1280;
+    const initialH = window.innerHeight || 720;
+    let WIDTH = Math.max(320, Math.round(LOGICAL_H * (initialW / initialH)));
+    let HEIGHT = LOGICAL_H;
+    let WATER_LINE = HEIGHT * 0.20;
+
+    const GRAVITY = 0.15;
+    let waterCurrent = 0;
+    let currentAmp = 0;
+    let time = 0;
+
+    // Game State
+    let gameState = 'START'; // START, PLAYING, PAUSED, DEAD, GAME_OVER, EXITING
+    let lives = 3;
+    let currentRound = 1;
+    let totalJuggled = 0;
+    let swimmersLost = 0;
+    let roundTimeLeft = 1800; // 30 seconds at 60fps
+    let roundTimeElapsed = 0;
+    let dropTimer = 0;
+    let crabSpawnedThisRound = false;
+    let gameOverTimeout = null;
+    let respawnTimeout = null;
+
+    // Entity Arrays
+    let player = null;
+    let bubbles = [];
+    let enemies = [];
+    let predators = [];
+    let enemyCrabs = [];
+    let clouds = [];
+    let seagulls = [];
+    let fishes = [];
+    let seaPlants = [];
+    let lightBeams = [];
+    let particles = [];
+    let waterParticles = [];
+
+    // Randomized wave components for the distant ocean horizon
+    const horizonWaves = [];
+    for (let i = 0; i < 6; i++) {
+        horizonWaves.push({
+            freq: 0.0028 + Math.random() * 0.0085,
+            amp: 2.0 + Math.random() * 4.2,
+            phase: Math.random() * Math.PI * 2,
+            speed: (Math.random() > 0.5 ? 1 : -1) * (0.006 + Math.random() * 0.012)
+        });
+    }
+
+    // Input State
+    const keys = {
+        a: false,
+        d: false,
+        w: false,
+        k: false,
+        l: false,
+        space: false,
+        jumpImpulse: false,
+        shootImpulse: false
+    };
+    let isMouseDown = false;
+    let lastShootTime = 0;
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, ORTHOGRAPHIC ISOMETRIC CAMERA & LIGHTING (~10% DIMMER)
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB);
+
+    const renderer = new THREE.WebGLRenderer({
+        canvas: webglCanvas,
+        antialias: true,
+        powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    // Orthographic Isometric Camera (front & slightly above, tilted gently downward)
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2200);
+
+    // Lighting tuned ~10% dimmer for rich underwater mood and contrast
+    const ambientLight = new THREE.AmbientLight(0xc8e4fa, 0.55);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xb2e4f8, 0xbf9962, 0.43);
+    scene.add(hemiLight);
+
+    // Primary shadow-casting light positioned above and to the right of the camera
+    const sunLight = new THREE.DirectionalLight(0xfff9e2, 0.76);
+    sunLight.position.set(340, 480, 420);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 50;
+    sunLight.shadow.camera.far = 1700;
+    sunLight.shadow.camera.left = -850;
+    sunLight.shadow.camera.right = 850;
+    sunLight.shadow.camera.top = 560;
+    sunLight.shadow.camera.bottom = -560;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.04;
+    sunLight.shadow.radius = 3.5;
+    scene.add(sunLight);
+
+    // Gentle upward bounce light from the sandy seabed
+    const sandBounceLight = new THREE.DirectionalLight(0xf5d698, 0.21);
+    sandBounceLight.position.set(-100, -350, 200);
+    scene.add(sandBounceLight);
+
+    // Helper to enable self-shadowing and cross-object shadowing on all meshes in a group
+    function enableShadows(object3D, cast = true, receive = true) {
+        object3D.traverse((child) => {
+            if (child.isMesh) {
+                child.castShadow = cast;
+                child.receiveShadow = receive;
+            }
+        });
+    }
+
+    // Coordinate conversion helpers: Logical (x, y) -> 3D (wx, wy, wz)
+    function toWorldX(x) { return x - WIDTH / 2; }
+    function toWorldY(y) { return HEIGHT / 2 - y; }
+
+    function getFrontSeabedY(x) {
+        return HEIGHT - 42 + Math.sin(x * 0.02) * 8 + Math.cos(x * 0.01) * 5;
+    }
+    function getBackSeabedY(x) {
+        return HEIGHT - 58 + Math.sin((x + 100) * 0.02) * 8 + Math.cos((x + 100) * 0.01) * 5;
+    }
+    function getSeabedWorldYAt(logicalX, worldZ) {
+        const depthT = Math.max(0, Math.min(1, (-worldZ) / 170));
+        const frontY = getFrontSeabedY(logicalX);
+        const backY = getBackSeabedY(logicalX);
+        const blendedY = frontY * (1 - depthT) + backY * depthT;
+        const zRipple = Math.sin(worldZ * 0.04 + logicalX * 0.015) * 4;
+        return toWorldY(blendedY) + zRipple;
+    }
+    function getSurfaceY(x, t) {
+        return WATER_LINE + Math.sin(x * 0.02 + t * 0.05) * 8;
+    }
+    function getHorizonWaveOffset(worldX, t) {
+        let offset = 0;
+        for (const w of horizonWaves) {
+            offset += Math.sin(worldX * w.freq + w.phase + t * w.speed) * w.amp;
+        }
+        return offset;
+    }
+
+    // =========================================================================
+    // 3. PROCEDURAL TEXTURES & SHARED GEOMETRIES
+    // =========================================================================
+    // Ocean backdrop texture: lighter misty cyan just above the water top, fading into deep ocean
+    function createOceanBackdropTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 512;
+        const g = c.getContext('2d');
+        const grad = g.createLinearGradient(0, 0, 0, 512);
+        grad.addColorStop(0.00, '#8fe1f7');
+        grad.addColorStop(0.035, '#59c7ea');
+        grad.addColorStop(0.085, '#29a9d9');
+        grad.addColorStop(0.16, '#138ec2');
+        grad.addColorStop(0.44, '#096796');
+        grad.addColorStop(0.78, '#054a70');
+        grad.addColorStop(1.00, '#033452');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 512);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
+    function createSkyBackdropTexture() {
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 256;
+        const g = c.getContext('2d');
+        const grad = g.createLinearGradient(0, 0, 0, 256);
+        grad.addColorStop(0.0, '#5cadde');
+        grad.addColorStop(0.68, '#93d2f0');
+        grad.addColorStop(1.0, '#bfe8fa');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 256);
+        const tex = new THREE.CanvasTexture(c);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
+    function createSandTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const g = c.getContext('2d');
+        g.fillStyle = '#e8d090';
+        g.fillRect(0, 0, 256, 256);
+        for (let i = 0; i < 1800; i++) {
+            const x = Math.random() * 256;
+            const y = Math.random() * 256;
+            const r = 0.8 + Math.random() * 1.8;
+            g.fillStyle = Math.random() > 0.5 ? 'rgba(195, 152, 76, 0.35)' : 'rgba(255, 246, 215, 0.32)';
+            g.beginPath();
+            g.arc(x, y, r, 0, Math.PI * 2);
+            g.fill();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(8, 3);
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
+    // Amorphous rounded-end light shaft texture (soft organic capsule fading at both ends)
+    function createAmorphousLightBeamTexture() {
+        const c = document.createElement('canvas');
+        c.width = 160;
+        c.height = 320;
+        const g = c.getContext('2d');
+
+        const drawOrganicBlob = (cx, cy, rx, ry, alphaTop, alphaBot) => {
+            g.save();
+            g.translate(cx, cy);
+            g.scale(1, ry / rx);
+            const rg = g.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+            rg.addColorStop(0.0, `rgba(215, 248, 255, ${alphaTop})`);
+            rg.addColorStop(0.45, `rgba(175, 235, 255, ${alphaBot})`);
+            rg.addColorStop(0.82, `rgba(140, 220, 255, ${alphaBot * 0.25})`);
+            rg.addColorStop(1.0, 'rgba(140, 220, 255, 0.0)');
+            g.fillStyle = rg;
+            g.beginPath();
+            g.arc(0, 0, rx, 0, Math.PI * 2);
+            g.fill();
+            g.restore();
+        };
+
+        drawOrganicBlob(80, 155, 48, 148, 0.36, 0.20);
+        drawOrganicBlob(71, 142, 34, 126, 0.22, 0.12);
+        drawOrganicBlob(90, 168, 32, 122, 0.20, 0.10);
+
+        drawOrganicBlob(78, 32, 46, 28, 0.44, 0.22);
+        drawOrganicBlob(86, 38, 34, 22, 0.28, 0.12);
+
+        drawOrganicBlob(82, 286, 52, 26, 0.34, 0.18);
+        drawOrganicBlob(72, 280, 38, 20, 0.22, 0.10);
+
+        return new THREE.CanvasTexture(c);
+    }
+
+    // Soft amorphous elliptical caustic pool texture for surface entry & seabed impact
+    function createAmorphousCapTexture() {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext('2d');
+
+        const drawLobe = (cx, cy, r, a) => {
+            const rg = g.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
+            rg.addColorStop(0.0, `rgba(225, 250, 255, ${a})`);
+            rg.addColorStop(0.5, `rgba(170, 235, 255, ${a * 0.45})`);
+            rg.addColorStop(1.0, 'rgba(140, 220, 255, 0.0)');
+            g.fillStyle = rg;
+            g.beginPath();
+            g.arc(cx, cy, r, 0, Math.PI * 2);
+            g.fill();
+        };
+
+        drawLobe(64, 64, 52, 0.52);
+        drawLobe(50, 58, 36, 0.30);
+        drawLobe(78, 70, 34, 0.28);
+        drawLobe(66, 50, 30, 0.22);
+
+        return new THREE.CanvasTexture(c);
+    }
+
+    function createPreserverTexture(stripeColor, segments) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 64;
+        const g = c.getContext('2d');
+        const segW = c.width / segments;
+        for (let i = 0; i < segments; i++) {
+            g.fillStyle = (i % 2 === 0) ? stripeColor : '#FFFFFF';
+            g.fillRect(i * segW, 0, segW + 1, 64);
+        }
+        g.strokeStyle = 'rgba(0,0,0,0.12)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.moveTo(0, 32);
+        g.lineTo(256, 32);
+        g.stroke();
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
+    function createKoopaShellTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 128;
+        const g = c.getContext('2d');
+        g.fillStyle = '#249c24';
+        g.fillRect(0, 0, 256, 128);
+        g.strokeStyle = '#0e520e';
+        g.lineWidth = 5;
+        for (let y = 24; y < 128; y += 36) {
+            g.beginPath();
+            g.moveTo(0, y);
+            g.lineTo(256, y);
+            g.stroke();
+        }
+        for (let x = 0; x < 256; x += 42) {
+            g.beginPath();
+            g.moveTo(x, 0);
+            g.lineTo(x, 128);
+            g.stroke();
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.encoding = THREE.sRGBEncoding;
+        return tex;
+    }
+
+    const oceanBackdropTex = createOceanBackdropTexture();
+    const skyBackdropTex = createSkyBackdropTexture();
+    const sandTex = createSandTexture();
+    const lightBeamTex = createAmorphousLightBeamTexture();
+    const lightCapTex = createAmorphousCapTexture();
+    const koopaShellTex = createKoopaShellTexture();
+
+    // Shared reusable geometries & materials for particles & bubbles
+    const sharedParticleGeo = new THREE.SphereGeometry(1, 8, 8);
+    const sharedBubbleGeo = new THREE.SphereGeometry(1, 16, 16);
+    const sharedBubbleMat = new THREE.MeshPhongMaterial({
+        color: 0xdff6ff,
+        emissive: 0x337799,
+        emissiveIntensity: 0.22,
+        specular: 0xffffff,
+        shininess: 140,
+        transparent: true,
+        opacity: 0.62
+    });
+    const sharedBubbleGlintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+    // =========================================================================
+    // 4. 3D ENVIRONMENT (SKY, LOWERED WAVY HORIZON, WATER SURFACE, SEABED, LIGHT SHAFTS)
+    // =========================================================================
+    let skyBackdropMesh, oceanBackdropMesh, oceanBackdropGeo, oceanBackdropBaseY;
+    let waterSurfaceMesh, waterSurfaceGeo;
+    let seabedMesh, seabedGeo;
+
+    const OCEAN_BG_HEIGHT = HEIGHT + 520;
+
+    function buildEnvironment() {
+        // Sky backdrop plane (lowered slightly so it seamlessly meets the lowered horizon)
+        const skyGeo = new THREE.PlaneGeometry(3800, 1100);
+        const skyMat = new THREE.MeshBasicMaterial({ map: skyBackdropTex, depthWrite: false });
+        skyBackdropMesh = new THREE.Mesh(skyGeo, skyMat);
+        skyBackdropMesh.position.set(0, toWorldY(WATER_LINE) + 465, -280);
+        scene.add(skyBackdropMesh);
+
+        // Deep Ocean backdrop plane with segmented top edge for a lowered wavy randomized horizon
+        oceanBackdropGeo = new THREE.PlaneGeometry(3800, OCEAN_BG_HEIGHT, 140, 12);
+        const pos = oceanBackdropGeo.attributes.position;
+        oceanBackdropBaseY = new Float32Array(pos.count);
+        for (let i = 0; i < pos.count; i++) {
+            oceanBackdropBaseY[i] = pos.getY(i);
+        }
+        const oceanBgMat = new THREE.MeshBasicMaterial({
+            map: oceanBackdropTex,
+            depthWrite: false
+        });
+        oceanBackdropMesh = new THREE.Mesh(oceanBackdropGeo, oceanBgMat);
+        // Lowered closer to the top of the light water surface (compensating for the downward camera tilt)
+        const horizonTopWorldY = toWorldY(WATER_LINE) - 18;
+        oceanBackdropMesh.position.set(0, horizonTopWorldY - OCEAN_BG_HEIGHT / 2, -260);
+        scene.add(oceanBackdropMesh);
+        updateOceanHorizon();
+
+        // 3D Animated Water Surface Plane
+        waterSurfaceGeo = new THREE.PlaneGeometry(2600, 360, 72, 12);
+        waterSurfaceGeo.rotateX(-Math.PI / 2);
+        const waterSurfaceMat = new THREE.MeshPhongMaterial({
+            color: 0x22b4e0,
+            emissive: 0x064060,
+            emissiveIntensity: 0.20,
+            specular: 0xffffff,
+            shininess: 105,
+            transparent: true,
+            opacity: 0.52,
+            side: THREE.DoubleSide
+        });
+        waterSurfaceMesh = new THREE.Mesh(waterSurfaceGeo, waterSurfaceMat);
+        waterSurfaceMesh.position.set(0, toWorldY(WATER_LINE), -50);
+        waterSurfaceMesh.receiveShadow = true;
+        scene.add(waterSurfaceMesh);
+
+        // 3D Undulating Sandy Seabed Terrain (extended depth so distant seaweed sits rooted in sand)
+        seabedGeo = new THREE.PlaneGeometry(2600, 460, 80, 16);
+        seabedGeo.rotateX(-Math.PI / 2);
+        const seabedMat = new THREE.MeshStandardMaterial({
+            map: sandTex,
+            color: 0xebd396,
+            roughness: 0.90,
+            metalness: 0.02
+        });
+        seabedMesh = new THREE.Mesh(seabedGeo, seabedMat);
+        seabedMesh.position.set(0, 0, -100);
+        seabedMesh.receiveShadow = true;
+        scene.add(seabedMesh);
+
+        // Solid sand skirt underneath the seabed
+        const skirtGeo = new THREE.BoxGeometry(2600, 260, 460);
+        const skirtMat = new THREE.MeshStandardMaterial({
+            color: 0xb88f42,
+            roughness: 0.95
+        });
+        const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+        skirtMesh.position.set(0, toWorldY(HEIGHT) - 98, -100);
+        skirtMesh.receiveShadow = true;
+        scene.add(skirtMesh);
+
+        updateSeabedGeometry();
+    }
+
+    function updateOceanHorizon() {
+        if (!oceanBackdropGeo || !oceanBackdropBaseY) return;
+        const pos = oceanBackdropGeo.attributes.position;
+        const halfH = OCEAN_BG_HEIGHT / 2;
+        for (let i = 0; i < pos.count; i++) {
+            const baseY = oceanBackdropBaseY[i];
+            const topFactor = Math.max(0, (baseY + halfH) / OCEAN_BG_HEIGHT);
+            if (topFactor > 0.72) {
+                const influence = Math.pow((topFactor - 0.72) / 0.28, 1.5);
+                const wx = pos.getX(i);
+                const wave = getHorizonWaveOffset(wx, time);
+                pos.setY(i, baseY + wave * influence);
+            }
+        }
+        pos.needsUpdate = true;
+    }
+
+    function updateSeabedGeometry() {
+        if (!seabedGeo || !Number.isFinite(WIDTH) || WIDTH <= 0) return;
+        const pos = seabedGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+            const localX = pos.getX(i);
+            const localZ = pos.getZ(i);
+            const logicalX = localX + WIDTH / 2;
+            const worldZ = localZ - 100;
+            const finalY = getSeabedWorldYAt(logicalX, worldZ);
+            pos.setY(i, Number.isFinite(finalY) ? finalY : toWorldY(HEIGHT - 45));
+        }
+        pos.needsUpdate = true;
+        seabedGeo.computeVertexNormals();
+        seabedGeo.computeBoundingSphere();
+    }
+
+    function updateWaterSurface() {
+        if (!waterSurfaceGeo || !Number.isFinite(WIDTH) || WIDTH <= 0) return;
+        const pos = waterSurfaceGeo.attributes.position;
+        const baseWorldY = toWorldY(WATER_LINE);
+        for (let i = 0; i < pos.count; i++) {
+            const localX = pos.getX(i);
+            const localZ = pos.getZ(i);
+            const logicalX = localX + WIDTH / 2;
+            const surfY = getSurfaceY(logicalX, time);
+            const zWave = Math.sin(localZ * 0.045 - time * 0.04 + localX * 0.01) * 5;
+            const finalY = (toWorldY(surfY) - baseWorldY) + zWave;
+            pos.setY(i, Number.isFinite(finalY) ? finalY : 0);
+        }
+        pos.needsUpdate = true;
+        waterSurfaceGeo.computeVertexNormals();
+    }
+
+    // Volumetric 3D Light Shafts with amorphous rounded caps on surface and seabed
+    function buildLightBeams() {
+        lightBeams.forEach(b => {
+            scene.remove(b.mesh);
+            scene.remove(b.topCap);
+            scene.remove(b.botCap);
+        });
+        lightBeams = [];
+
+        const capGeo = new THREE.PlaneGeometry(1, 1);
+        capGeo.rotateX(-Math.PI / 2);
+
+        for (let i = 0; i < 14; i++) {
+            const w = 48 + Math.random() * 68;
+            const geo = new THREE.PlaneGeometry(w, 1);
+            const baseOpacity = 0.16 + Math.random() * 0.14;
+            const mat = new THREE.MeshBasicMaterial({
+                map: lightBeamTex,
+                transparent: true,
+                opacity: baseOpacity,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            scene.add(mesh);
+
+            const topCapMat = new THREE.MeshBasicMaterial({
+                map: lightCapTex,
+                transparent: true,
+                opacity: baseOpacity * 0.95,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            const topCap = new THREE.Mesh(capGeo, topCapMat);
+            topCap.scale.set(w * 0.95, 1, w * 0.65);
+            scene.add(topCap);
+
+            const botCapMat = new THREE.MeshBasicMaterial({
+                map: lightCapTex,
+                transparent: true,
+                opacity: baseOpacity * 0.85,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                side: THREE.DoubleSide
+            });
+            const botCap = new THREE.Mesh(capGeo, botCapMat);
+            botCap.scale.set(w * 1.15, 1, w * 0.72);
+            scene.add(botCap);
+
+            const startX = (Math.random() - 0.5) * (WIDTH + 400);
+            const zPos = -115 + Math.random() * 120;
+
+            lightBeams.push({
+                mesh,
+                topCap,
+                botCap,
+                width: w,
+                zPos,
+                baseX: startX,
+                baseTilt: 0.16 + Math.random() * 0.11,
+                speed: 0.16 + Math.random() * 0.30,
+                phase: Math.random() * Math.PI * 2,
+                baseOpacity
+            });
+        }
+    }
+
+    function updateLightBeams() {
+        const span = WIDTH + 500;
+        for (const b of lightBeams) {
+            b.baseX += b.speed;
+            if (b.baseX > span / 2) b.baseX = -span / 2;
+
+            const topWorldX = b.baseX + Math.sin(time * 0.015 + b.phase) * 18;
+            const tilt = -(b.baseTilt - waterCurrent * 0.34 + Math.sin(time * 0.02 + b.phase) * 0.03);
+
+            const topLogicalX = topWorldX + WIDTH / 2;
+            const zSurfWave = Math.sin((b.zPos + 50) * 0.045 - time * 0.04 + topWorldX * 0.01) * 5;
+            const topY = toWorldY(getSurfaceY(topLogicalX, time)) + zSurfWave;
+
+            const approxH = HEIGHT - WATER_LINE - 45;
+            const botWorldX = topWorldX + Math.sin(tilt) * approxH;
+            const botLogicalX = botWorldX + WIDTH / 2;
+            const botY = getSeabedWorldYAt(botLogicalX, b.zPos) + 2;
+
+            const dx = botWorldX - topWorldX;
+            const dy = topY - botY;
+            const beamLen = Math.max(80, Math.sqrt(dx * dx + dy * dy));
+            const exactAngle = Math.atan2(dx, dy);
+
+            b.mesh.position.set((topWorldX + botWorldX) / 2, (topY + botY) / 2, b.zPos);
+            b.mesh.scale.set(1, beamLen, 1);
+            b.mesh.rotation.z = exactAngle;
+
+            const shimmer = 0.76 + 0.24 * Math.sin(time * 0.03 + b.phase);
+            b.mesh.material.opacity = b.baseOpacity * shimmer;
+
+            b.topCap.position.set(topWorldX, topY + 1.5, b.zPos);
+            b.topCap.rotation.y = Math.sin(time * 0.02 + b.phase) * 0.35;
+            b.topCap.material.opacity = b.baseOpacity * 0.9 * shimmer;
+
+            b.botCap.position.set(botWorldX, botY + 1.8, b.zPos);
+            b.botCap.rotation.y = Math.cos(time * 0.018 + b.phase) * 0.4;
+            b.botCap.material.opacity = b.baseOpacity * 0.85 * shimmer;
+        }
+    }
+
+    // =========================================================================
+    // 5. 3D SCENERY CLASSES (CLOUDS, SEAGULLS, MULTI-SHADE SEAWEED, TROPICAL FISH)
+    // =========================================================================
+    class Cloud3D {
+        constructor(x, y, speed, scale, opacity) {
+            this.x = x;
+            this.y = y;
+            this.speed = speed;
+            this.scale = scale;
+            this.z = -90 - Math.random() * 100;
+
+            this.group = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: Math.min(0.95, opacity + 0.3)
+            });
+            const puffs = [
+                { x: -24, y: -2, z: 0, r: 18 },
+                { x: 0, y: 8, z: 4, r: 26 },
+                { x: 26, y: 0, z: -2, r: 21 },
+                { x: -10, y: 4, z: -8, r: 20 },
+                { x: 14, y: -4, z: 7, r: 17 }
+            ];
+            for (const p of puffs) {
+                const m = new THREE.Mesh(new THREE.SphereGeometry(p.r, 12, 10), mat);
+                m.position.set(p.x, p.y, p.z);
+                m.scale.set(1.15, 0.85, 0.9);
+                this.group.add(m);
+            }
+            this.group.scale.setScalar(scale);
+            scene.add(this.group);
+            this.syncMesh();
+        }
+        update() {
+            this.x += this.speed;
+            if (this.x > WIDTH + 160) this.x = -160;
+            this.syncMesh();
+        }
+        syncMesh() {
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y), this.z);
+        }
+    }
+
+    class Seagull3D {
+        constructor(x, speed, scale) {
+            this.x = x;
+            this.speed = speed;
+            this.scale = scale;
+            this.heightOffset = 22 + Math.random() * 44;
+            this.flapPhase = Math.random() * Math.PI * 2;
+            this.z = -30 - Math.random() * 70;
+
+            this.group = new THREE.Group();
+            const whiteMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+            const tipMat = new THREE.MeshLambertMaterial({ color: 0x3a3a42 });
+            const beakMat = new THREE.MeshLambertMaterial({ color: 0xffa500 });
+
+            const body = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), whiteMat);
+            body.scale.set(2.0, 0.85, 0.9);
+            this.group.add(body);
+
+            const beak = new THREE.Mesh(new THREE.ConeGeometry(1.8, 5, 6), beakMat);
+            beak.rotation.z = -Math.PI / 2;
+            beak.position.set(11, 0, 0);
+            this.group.add(beak);
+
+            this.leftWing = new THREE.Group();
+            const lwInner = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 13), whiteMat);
+            lwInner.position.set(0, 0, 6.5);
+            const lwTip = new THREE.Mesh(new THREE.BoxGeometry(4, 1.0, 5), tipMat);
+            lwTip.position.set(-0.5, 0, 14.5);
+            this.leftWing.add(lwInner, lwTip);
+            this.group.add(this.leftWing);
+
+            this.rightWing = new THREE.Group();
+            const rwInner = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 13), whiteMat);
+            rwInner.position.set(0, 0, -6.5);
+            const rwTip = new THREE.Mesh(new THREE.BoxGeometry(4, 1.0, 5), tipMat);
+            rwTip.position.set(-0.5, 0, -14.5);
+            this.rightWing.add(rwInner, rwTip);
+            this.group.add(this.rightWing);
+
+            this.group.scale.setScalar(scale * 1.15);
+            scene.add(this.group);
+        }
+        update() {
+            this.x += this.speed;
+            this.y = Math.max(30, WATER_LINE - this.heightOffset);
+            if (this.x > WIDTH + 80) this.x = -80;
+
+            const flap = Math.sin(time * 0.14 + this.flapPhase) * 0.65;
+            this.leftWing.rotation.x = flap;
+            this.rightWing.rotation.x = -flap;
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y) + Math.sin(time * 0.14 + this.flapPhase) * 3, this.z);
+        }
+    }
+
+    // Seaweed plants in varying shades of green, with distant plants darkened by depth
+    const SEAWEED_GREENS = [
+        0x2e8b57, // Sea green
+        0x3fa34d, // Lush kelp green
+        0x56b847, // Bright leaf green
+        0x207556, // Deep jade green
+        0x6ca83b, // Olive-lime kelp
+        0x1f6e3d, // Forest kelp
+        0x35967a  // Teal-tinted sea grass
+    ];
+
+    class SeaPlant3D {
+        constructor(x, baseHeight, thickness, z) {
+            this.x = x;
+            this.baseHeight = baseHeight;
+            this.swayPhase = Math.random() * Math.PI * 2;
+            this.z = z;
+
+            // Depth-of-field darkening: near plants (z ~ -25) stay vivid green,
+            // distant plants (z ~ -220) blend into darker deep-ocean blue-green
+            const depthT = Math.max(0, Math.min(1, (z - (-220)) / ((-25) - (-220))));
+            const baseGreen = new THREE.Color(SEAWEED_GREENS[Math.floor(Math.random() * SEAWEED_GREENS.length)]);
+            // Slight individual variation in hue/lightness
+            baseGreen.offsetHSL((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.08);
+            const farDepthColor = new THREE.Color(0x052838);
+            const finalColor = farDepthColor.clone().lerp(baseGreen, 0.25 + depthT * 0.75);
+
+            this.group = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({
+                color: finalColor,
+                transparent: depthT < 0.5,
+                opacity: 0.62 + depthT * 0.38
+            });
+
+            this.segments = [];
+            const numSegs = 5;
+            const segH = baseHeight / numSegs;
+            let parent = this.group;
+            for (let i = 0; i < numSegs; i++) {
+                const pivot = new THREE.Group();
+                if (i > 0) pivot.position.y = segH;
+                const rTop = Math.max(1.2, thickness * (1 - (i + 1) / (numSegs + 1)));
+                const rBot = Math.max(1.5, thickness * (1 - i / (numSegs + 1)));
+                const segMesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 6), mat);
+                segMesh.position.y = segH / 2;
+                pivot.add(segMesh);
+
+                if (i > 0 && i < numSegs) {
+                    const leaf = new THREE.Mesh(new THREE.SphereGeometry(rBot * 1.35, 6, 5), mat);
+                    leaf.scale.set(2.3, 0.5, 0.4);
+                    leaf.position.set((i % 2 === 0 ? 1 : -1) * rBot * 1.5, segH * 0.6, 0);
+                    leaf.rotation.z = (i % 2 === 0 ? 0.42 : -0.42);
+                    pivot.add(leaf);
+                }
+
+                parent.add(pivot);
+                this.segments.push(pivot);
+                parent = pivot;
+            }
+            // Only closer plants cast shadows so distant background silhouettes stay clean & subtle
+            enableShadows(this.group, depthT > 0.45, true);
+            scene.add(this.group);
+        }
+        update() {
+            const logicalX = ((this.x % (WIDTH + 280)) + (WIDTH + 280)) % (WIDTH + 280) - 140;
+            const worldY = getSeabedWorldYAt(logicalX, this.z) - 4;
+            this.group.position.set(toWorldX(logicalX), worldY, this.z);
+
+            const sway = -(waterCurrent * 0.22 + Math.sin(time * 0.025 + this.swayPhase) * 0.14);
+            for (let i = 0; i < this.segments.length; i++) {
+                this.segments[i].rotation.z = sway * (0.4 + i * 0.22);
+            }
+        }
+    }
+
+    // Vibrant tropical fish color palettes
+    const TROPICAL_PALETTES = [
+        { body: 0xff6b1a, tail: 0xffa630, stripe: 0xffffff }, // Clownfish orange & white
+        { body: 0xffe026, tail: 0xffa800, stripe: 0x222222 }, // Yellow tang / butterflyfish
+        { body: 0x1e96ff, tail: 0xffd926, stripe: 0x102854 }, // Blue regal tang
+        { body: 0xff4da6, tail: 0xffb3d9, stripe: 0xffe066 }, // Reef coral pink
+        { body: 0x00d9c0, tail: 0x4df5ff, stripe: 0x0a5e66 }, // Tropical turquoise
+        { body: 0x52e052, tail: 0xc2ff47, stripe: 0x1c7838 }, // Parrotfish lime
+        { body: 0xff3b3b, tail: 0xffcc33, stripe: 0xffffff }  // Flame angelfish red
+    ];
+
+    class Fish3D {
+        constructor(x, depthPercent, speed, scale, direction, z, palette) {
+            this.x = x;
+            this.depthPercent = depthPercent;
+            this.speed = speed * direction;
+            this.scale = scale;
+            this.direction = direction;
+            this.wobblePhase = Math.random() * Math.PI * 2;
+            this.z = z;
+
+            // Depth-of-field brightness: closer fish (z near -25) shine in vivid tropical hues,
+            // distant fish (z near -195) fade into dimmer deep-ocean blue
+            const depthT = Math.max(0, Math.min(1, (z - (-195)) / ((-25) - (-195))));
+            const deepOcean = new THREE.Color(0x0b3c58);
+
+            const bodyColor = deepOcean.clone().lerp(new THREE.Color(palette.body), 0.22 + depthT * 0.78);
+            const tailColor = deepOcean.clone().lerp(new THREE.Color(palette.tail), 0.22 + depthT * 0.78);
+            const stripeColor = deepOcean.clone().lerp(new THREE.Color(palette.stripe), 0.18 + depthT * 0.82);
+
+            this.group = new THREE.Group();
+            const bodyMat = new THREE.MeshPhongMaterial({
+                color: bodyColor,
+                emissive: bodyColor,
+                emissiveIntensity: 0.08 + depthT * 0.18,
+                shininess: 35 + depthT * 85,
+                transparent: true,
+                opacity: 0.45 + depthT * 0.55
+            });
+            const tailMat = new THREE.MeshPhongMaterial({
+                color: tailColor,
+                emissive: tailColor,
+                emissiveIntensity: 0.08 + depthT * 0.16,
+                shininess: 30 + depthT * 70,
+                transparent: true,
+                opacity: 0.45 + depthT * 0.55
+            });
+            const stripeMat = new THREE.MeshPhongMaterial({
+                color: stripeColor,
+                emissive: stripeColor,
+                emissiveIntensity: 0.06 + depthT * 0.12,
+                shininess: 40,
+                transparent: true,
+                opacity: 0.45 + depthT * 0.55
+            });
+
+            const body = new THREE.Mesh(new THREE.SphereGeometry(7, 10, 8), bodyMat);
+            body.scale.set(1.45, 0.68, 0.42);
+            this.group.add(body);
+
+            // Tropical vertical stripe accent across body
+            const stripe = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.5, 3.0, 10), stripeMat);
+            stripe.rotation.z = Math.PI / 2;
+            stripe.scale.set(1.0, 1.0, 0.65);
+            stripe.position.set(1.2, 0, 0);
+            this.group.add(stripe);
+
+            // Little dorsal fin
+            const dorsal = new THREE.Mesh(new THREE.ConeGeometry(2.6, 4.5, 4), tailMat);
+            dorsal.position.set(-0.5, 5.2, 0);
+            dorsal.rotation.z = 0.45;
+            dorsal.scale.set(1.2, 1, 0.25);
+            this.group.add(dorsal);
+
+            this.tail = new THREE.Mesh(new THREE.ConeGeometry(4.8, 7.5, 4), tailMat);
+            this.tail.rotation.z = -Math.PI / 2;
+            this.tail.position.set(-10.5, 0, 0);
+            this.tail.scale.set(1, 1, 0.3);
+            this.group.add(this.tail);
+
+            this.group.scale.setScalar(scale * (0.85 + depthT * 0.35));
+            this.group.rotation.y = direction === 1 ? 0 : Math.PI;
+            scene.add(this.group);
+        }
+        update() {
+            this.x += this.speed + (waterCurrent * 0.5);
+            const yBase = WATER_LINE + 55 + this.depthPercent * (HEIGHT - WATER_LINE - 120);
+            this.y = yBase + Math.sin(time * 0.05 + this.wobblePhase) * 5 * this.scale;
+
+            if (this.direction === 1 && this.x > WIDTH + 120) this.x = -120;
+            if (this.direction === -1 && this.x < -120) this.x = WIDTH + 120;
+
+            this.tail.rotation.y = Math.sin(time * 0.25 + this.wobblePhase) * 0.45;
+            this.group.rotation.z = Math.cos(time * 0.05 + this.wobblePhase) * 0.12 * this.direction;
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y), this.z);
+        }
+    }
+
+    // =========================================================================
+    // 6. 3D PARTICLES & BUBBLES
+    // =========================================================================
+    class Particle3D {
+        constructor(x, y, r = 173, g = 216, b = 230, z = 0) {
+            this.x = x;
+            this.y = y;
+            this.z = z + (Math.random() - 0.5) * 14;
+            this.vx = (Math.random() - 0.5) * 4;
+            this.vy = (Math.random() - 1) * 4 - 1;
+            this.vz = (Math.random() - 0.5) * 2.5;
+            this.radius = 1.6 + Math.random() * 2.2;
+            this.life = 1.0;
+            this.decay = 0.02 + Math.random() * 0.04;
+            this.active = true;
+
+            this.mat = new THREE.MeshBasicMaterial({
+                color: new THREE.Color(r / 255, g / 255, b / 255),
+                transparent: true,
+                opacity: 1.0
+            });
+            this.mesh = new THREE.Mesh(sharedParticleGeo, this.mat);
+            this.mesh.scale.setScalar(this.radius);
+            this.mesh.position.set(toWorldX(this.x), toWorldY(this.y), this.z);
+            scene.add(this.mesh);
+        }
+        update() {
+            this.vy += GRAVITY;
+            this.x += this.vx;
+            this.y += this.vy;
+            this.z += this.vz;
+            this.life -= this.decay;
+            if (this.life <= 0) {
+                this.dispose();
+                return;
+            }
+            this.mat.opacity = this.life;
+            this.mesh.scale.setScalar(this.radius * (0.4 + 0.6 * this.life));
+            this.mesh.position.set(toWorldX(this.x), toWorldY(this.y), this.z);
+        }
+        dispose() {
+            if (!this.active) return;
+            this.active = false;
+            scene.remove(this.mesh);
+            this.mat.dispose();
+        }
+    }
+
+    class WaterParticle3D extends Particle3D {
+        constructor(x, y) {
+            super(x, y, 240, 250, 255, (Math.random() - 0.5) * 50);
+            this.vx = (Math.random() - 0.5) * 3;
+            this.vy = -1.2 - Math.random() * 2.5;
+            this.radius = 1.5 + Math.random() * 1.8;
+            this.decay = 0.018 + Math.random() * 0.02;
+        }
+        update() {
+            this.vy += GRAVITY * 0.8;
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life -= this.decay;
+            if ((this.vy > 0 && this.y >= getSurfaceY(this.x, time)) || this.life <= 0) {
+                this.dispose();
+                return;
+            }
+            this.mat.opacity = this.life;
+            this.mesh.position.set(toWorldX(this.x), toWorldY(this.y), this.z);
+        }
+    }
+
+    class Bubble3D {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.radius = 7.5;
+            this.vy = -3.5;
+            this.active = true;
+            this.wobblePhase = Math.random() * Math.PI * 2;
+
+            this.group = new THREE.Group();
+            const mainSphere = new THREE.Mesh(sharedBubbleGeo, sharedBubbleMat);
+            mainSphere.scale.setScalar(this.radius);
+            this.group.add(mainSphere);
+
+            const glint = new THREE.Mesh(sharedBubbleGeo, sharedBubbleGlintMat);
+            glint.scale.setScalar(2.0);
+            glint.position.set(-2.6, 2.6, 5.2);
+            this.group.add(glint);
+
+            this.mini1 = new THREE.Mesh(sharedBubbleGeo, sharedBubbleMat);
+            this.mini1.scale.setScalar(3.2);
+            this.mini1.position.set(-2, -11, 1);
+            this.group.add(this.mini1);
+
+            this.mini2 = new THREE.Mesh(sharedBubbleGeo, sharedBubbleMat);
+            this.mini2.scale.setScalar(2.1);
+            this.mini2.position.set(2.5, -18, -1);
+            this.group.add(this.mini2);
+
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y), 0);
+            scene.add(this.group);
+        }
+        update() {
+            this.y += this.vy;
+            this.x += waterCurrent;
+            this.x += Math.sin(time * 0.1 + this.wobblePhase) * 0.6;
+
+            this.mini1.position.x = Math.sin(time * 0.18 + this.wobblePhase) * 3;
+            this.mini2.position.x = Math.cos(time * 0.15 + this.wobblePhase) * 3.5;
+
+            if (this.y < getSurfaceY(this.x, time)) {
+                this.pop();
+                return;
+            }
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y), 0);
+        }
+        pop() {
+            if (!this.active) return;
+            for (let i = 0; i < 5; i++) {
+                particles.push(new Particle3D(this.x, this.y, 210, 240, 255, 0));
+            }
+            this.dispose();
+        }
+        dispose() {
+            if (!this.active) return;
+            this.active = false;
+            scene.remove(this.group);
+        }
+    }
+
+    // =========================================================================
+    // 7. DETAILED 3D CHARACTER MODELS
+    // =========================================================================
+
+    // --- PLAYER SUBMARINE (Warmer Orange & 10% Less Bright) ---
+    class PlayerSubmarine3D {
+        constructor() {
+            this.scale = 0.9;
+            this.width = 80 * this.scale;
+            this.height = 45 * this.scale;
+            this.x = WIDTH / 2 - this.width / 2;
+            this.y = getFrontSeabedY(WIDTH / 2) - this.height - 10;
+            this.vx = 0;
+            this.vy = 0;
+            this.speed = 5.5;
+            this.jumpForce = -5.5;
+            this.isJumping = false;
+            this.rotation = 0;
+            this.invulnerable = 0;
+            this.facing = 1;
+            this.currentYaw = 0;
+            this.exploded = false;
+            this.autoTimer = 0;
+            this.targetX = WIDTH / 2;
+            this.targetY = HEIGHT / 2;
+
+            this.group = new THREE.Group();
+            this.modelGroup = new THREE.Group();
+            this.group.add(this.modelGroup);
+            this.buildModel();
+            enableShadows(this.group, true, true);
+            scene.add(this.group);
+            this.syncMesh();
+        }
+
+        buildModel() {
+            const hullOrangeMat = new THREE.MeshPhongMaterial({ color: 0xe69512, shininess: 68, specular: 0xe2c088 });
+            const deepOrangeMat = new THREE.MeshPhongMaterial({ color: 0xd45f08, shininess: 62, specular: 0xdfa06e });
+            const redMat = new THREE.MeshPhongMaterial({ color: 0xc21818, shininess: 60 });
+            const greyMat = new THREE.MeshPhongMaterial({ color: 0x6f747c, shininess: 82 });
+            const darkMat = new THREE.MeshPhongMaterial({ color: 0x262930, shininess: 55 });
+            const glassMat = new THREE.MeshPhongMaterial({ color: 0x7dc2de, emissive: 0x1e5c7a, emissiveIntensity: 0.22, shininess: 130, specular: 0xeef8ff });
+            const rimMat = new THREE.MeshPhongMaterial({ color: 0x4075a3, shininess: 75 });
+            const whiteMat = new THREE.MeshBasicMaterial({ color: 0xf2f8ff });
+
+            const hullCenter = -8;
+            const hull = new THREE.Mesh(new THREE.SphereGeometry(21, 24, 18), hullOrangeMat);
+            hull.scale.set(1.85, 1.0, 0.92);
+            hull.position.set(hullCenter, 0, 0);
+            this.modelGroup.add(hull);
+
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(19.6, 20, 16, -Math.PI / 2, Math.PI, 0, Math.PI), deepOrangeMat);
+            nose.scale.set(1.15, 0.98, 0.90);
+            nose.position.set(hullCenter + 19, 0, 0);
+            this.modelGroup.add(nose);
+
+            const tower = new THREE.Mesh(new THREE.CylinderGeometry(11, 15, 14, 18), hullOrangeMat);
+            tower.scale.set(1.25, 1, 0.78);
+            tower.position.set(-2, 20, 0);
+            this.modelGroup.add(tower);
+
+            const hatch = new THREE.Mesh(new THREE.SphereGeometry(11.5, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), deepOrangeMat);
+            hatch.scale.set(1.25, 0.52, 0.8);
+            hatch.position.set(-2, 26.5, 0);
+            this.modelGroup.add(hatch);
+
+            const periStem = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.0, 18, 12), greyMat);
+            periStem.position.set(0, 36, 0);
+            this.modelGroup.add(periStem);
+
+            const periTop = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 11, 12), greyMat);
+            periTop.rotation.z = Math.PI / 2;
+            periTop.position.set(4.5, 43.5, 0);
+            this.modelGroup.add(periTop);
+
+            const periHousing = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.8, 3.5, 14), darkMat);
+            periHousing.rotation.z = Math.PI / 2;
+            periHousing.position.set(10.5, 43.5, 0);
+            this.modelGroup.add(periHousing);
+
+            const periLens = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 1.2, 14), glassMat);
+            periLens.rotation.z = Math.PI / 2;
+            periLens.position.set(12.2, 43.5, 0);
+            this.modelGroup.add(periLens);
+
+            const portholeXs = [hullCenter - 14, hullCenter, hullCenter + 14];
+            for (const side of [1, -1]) {
+                for (const px of portholeXs) {
+                    const rim = new THREE.Mesh(new THREE.TorusGeometry(5.2, 1.1, 10, 18), rimMat);
+                    rim.position.set(px, 2, side * 18.2);
+                    this.modelGroup.add(rim);
+
+                    const glass = new THREE.Mesh(new THREE.SphereGeometry(4.8, 12, 10), glassMat);
+                    glass.scale.set(1, 1, 0.35);
+                    glass.position.set(px, 2, side * 18.0);
+                    this.modelGroup.add(glass);
+
+                    const glint = new THREE.Mesh(new THREE.SphereGeometry(1.3, 8, 8), whiteMat);
+                    glint.position.set(px - 1.5, 3.8, side * 19.3);
+                    this.modelGroup.add(glint);
+                }
+            }
+
+            const finGeo = new THREE.BoxGeometry(16, 15, 3);
+            const topFin = new THREE.Mesh(finGeo, redMat);
+            topFin.position.set(hullCenter - 32, 11, 0);
+            topFin.rotation.z = 0.45;
+            this.modelGroup.add(topFin);
+
+            const botFin = new THREE.Mesh(finGeo, redMat);
+            botFin.position.set(hullCenter - 32, -11, 0);
+            botFin.rotation.z = -0.45;
+            this.modelGroup.add(botFin);
+
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.0, 12, 10), greyMat);
+            shaft.rotation.z = Math.PI / 2;
+            shaft.position.set(hullCenter - 40, 0, 0);
+            this.modelGroup.add(shaft);
+
+            this.propellerGroup = new THREE.Group();
+            this.propellerGroup.position.set(hullCenter - 46, 0, 0);
+            const hub = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 10), greyMat);
+            this.propellerGroup.add(hub);
+            for (let i = 0; i < 3; i++) {
+                const blade = new THREE.Mesh(new THREE.SphereGeometry(5, 10, 8), redMat);
+                blade.scale.set(0.45, 2.5, 0.85);
+                const holder = new THREE.Group();
+                holder.rotation.x = (i * Math.PI * 2) / 3;
+                blade.position.y = 10;
+                holder.add(blade);
+                this.propellerGroup.add(holder);
+            }
+            this.modelGroup.add(this.propellerGroup);
+        }
+
+        reset() {
+            this.scale = 0.9;
+            this.width = 80 * this.scale;
+            this.height = 45 * this.scale;
+            this.rotation = 0;
+            this.vy = 0;
+            this.isJumping = false;
+            this.invulnerable = 120;
+            this.currentYaw = this.facing === 1 ? 0 : Math.PI;
+            this.exploded = false;
+            this.group.visible = true;
+            this.syncMesh();
+        }
+
+        update() {
+            if (this.invulnerable > 0) this.invulnerable--;
+
+            let targetFacing = this.facing;
+
+            if (gameState === 'START') {
+                if (this.autoTimer <= 0) {
+                    this.targetX = 100 + Math.random() * (WIDTH - 200);
+                    this.targetY = WATER_LINE + 70 + Math.random() * (HEIGHT - WATER_LINE - 180);
+                    this.autoTimer = 60 + Math.random() * 120;
+                    if (Math.random() < 0.25) {
+                        const sp = this.getShootPos();
+                        bubbles.push(new Bubble3D(sp.x, sp.y));
+                    }
+                }
+                this.autoTimer--;
+
+                const dx = this.targetX - this.x;
+                const dy = this.targetY - this.y;
+
+                if (dx > 30) { this.vx = this.speed * 0.42; targetFacing = 1; }
+                else if (dx < -30) { this.vx = -this.speed * 0.42; targetFacing = -1; }
+                else {
+                    this.vx *= 0.9;
+                    if (Math.abs(this.vx) < 0.4) this.vx = 0;
+                }
+
+                if (dy < -20 && !this.isJumping && Math.random() < 0.1) {
+                    this.vy = this.jumpForce * 0.8;
+                    this.isJumping = true;
+                    this.emitJumpParticles();
+                }
+            } else {
+                if (keys.a) { this.vx = -this.speed; targetFacing = -1; }
+                else if (keys.d) { this.vx = this.speed; targetFacing = 1; }
+                else {
+                    this.vx *= 0.9;
+                    if (Math.abs(this.vx) < 0.5) this.vx = 0;
+                }
+
+                if (keys.jumpImpulse) {
+                    this.vy = this.jumpForce * 0.8;
+                    this.isJumping = true;
+                    this.emitJumpParticles();
+                    keys.jumpImpulse = false;
+                }
+            }
+
+            if (targetFacing !== this.facing) {
+                this.facing = targetFacing;
+            }
+
+            const targetYaw = this.facing === 1 ? 0 : Math.PI;
+            const yawDiff = targetYaw - this.currentYaw;
+            this.currentYaw += yawDiff * 0.18;
+
+            this.x += this.vx;
+            if (this.x < 0) this.x = 0;
+            if (this.x + this.width > WIDTH) this.x = WIDTH - this.width;
+
+            if (Math.abs(this.vx) > 0.5) {
+                const cosYaw = Math.cos(this.currentYaw);
+                for (let i = 0; i < 2; i++) {
+                    const tailX = this.x + this.width / 2 - (52 * cosYaw * this.scale);
+                    const tailY = this.y + this.height / 2 + (Math.random() - 0.5) * 14;
+                    const p = new Particle3D(tailX, tailY, 255, 255, 255, (Math.random() - 0.5) * 8);
+                    p.vy = (Math.random() - 0.5) * 1.5;
+                    p.vx = -this.facing * (1.2 + Math.random() * 2);
+                    p.decay = 0.045 + Math.random() * 0.04;
+                    p.radius = 1.4 + Math.random() * 1.4;
+                    particles.push(p);
+                }
+            }
+
+            this.vy += GRAVITY;
+            this.y += this.vy;
+
+            const surfaceLimit = getSurfaceY(this.x + this.width / 2, time) + 22;
+            if (this.y < surfaceLimit) {
+                this.y = surfaceLimit;
+                this.vy = 0;
+            }
+
+            const centerX = this.x + this.width / 2;
+            const floorY = getFrontSeabedY(centerX);
+            const floorOffset = 10;
+            if (this.y + this.height > floorY - floorOffset) {
+                this.y = floorY - floorOffset - this.height;
+                this.vy = 0;
+                this.isJumping = false;
+            }
+
+            this.propellerGroup.rotation.x += 0.25 + Math.abs(this.vx) * 0.12;
+            this.syncMesh();
+        }
+
+        emitJumpParticles() {
+            for (let i = 0; i < 5; i++) {
+                const thrustX = this.x + this.width / 2 + (Math.random() - 0.5) * 32;
+                const thrustY = this.y + this.height / 2 + 16 * this.scale;
+                const p = new Particle3D(thrustX, thrustY, 255, 255, 255, (Math.random() - 0.5) * 10);
+                p.vy = 2.2 + Math.random() * 3.0;
+                p.vx = (Math.random() - 0.5) * 1.5;
+                p.decay = 0.045 + Math.random() * 0.04;
+                p.radius = 1.5 + Math.random() * 1.6;
+                particles.push(p);
+            }
+        }
+
+        getShootPos() {
+            const subBob = Math.sin(time * 0.05) * 5;
+            return {
+                x: this.x + this.width / 2,
+                y: this.y + this.height / 2 + subBob - 22 * this.scale
+            };
+        }
+
+        getHitbox() {
+            return { x: this.x + 10, y: this.y + 10, width: this.width - 20, height: this.height - 10 };
+        }
+
+        syncMesh() {
+            const subBob = Math.sin(time * 0.05) * 5;
+            const cx = this.x + this.width / 2;
+            const cy = this.y + this.height / 2 + subBob;
+            this.group.position.set(toWorldX(cx), toWorldY(cy), 0);
+            this.group.scale.setScalar(Math.max(0.001, this.scale));
+            this.group.rotation.z = -this.rotation;
+
+            const bobPitch = Math.cos(time * 0.05) * 0.055;
+            const bobRoll = Math.sin(time * 0.04) * 0.09 + (this.vx * 0.015);
+            const bobYaw = Math.sin(time * 0.032) * 0.06;
+            const velocityPitch = Math.max(-0.24, Math.min(0.24, -this.vy * 0.045));
+
+            this.modelGroup.rotation.y = this.currentYaw + bobYaw;
+            this.modelGroup.rotation.x = bobRoll;
+            this.modelGroup.rotation.z = (velocityPitch + bobPitch) * Math.cos(this.currentYaw);
+
+            if (this.invulnerable > 0 && Math.floor(time / 6) % 2 === 0) {
+                this.group.visible = false;
+            } else {
+                this.group.visible = this.scale > 0.01;
+            }
+        }
+
+        dispose() {
+            scene.remove(this.group);
+        }
+    }
+
+    // --- LOZENGE SWIMMER & ROTATING LIFE PRESERVER ---
+    class Swimmer3D {
+        constructor(targetX) {
+            this.targetX = targetX;
+            this.x = 0;
+            this.y = 0;
+            this.preserverY = 0;
+            this.scale = 1.25;
+            this.radius = 20 * this.scale;
+            this.vy = 0;
+            this.state = 'ENTERING';
+            this.fallTimer = 0;
+            this.flapTimer = 0;
+            this.ignorePredatorTimer = 0;
+            this.predatorHits = 0;
+            this.animOffset = Math.random() * Math.PI * 2;
+            this.predator = null;
+            this.demoVx = 1;
+
+            this.preserverSpin = Math.random() * Math.PI * 2;
+            this.preserverSpinSpeed = (Math.random() > 0.5 ? 1 : -1) * (0.006 + Math.random() * 0.005);
+
+            const skins = ['#FFD1AA', '#F1C27D', '#E0AC69', '#C68642', '#8D5524', '#D2B48C', '#CD853F'];
+            this.skinColor = skins[Math.floor(Math.random() * skins.length)];
+
+            const trunkHue = 150 + Math.floor(Math.random() * 180);
+            this.trunksColor = `hsl(${trunkHue}, 80%, 50%)`;
+
+            const stripeColors = ['#E00000', '#FF4500', '#1E90FF', '#32CD32', '#FF1493', '#8A2BE2', '#FFD700'];
+            this.stripeColor = stripeColors[Math.floor(Math.random() * stripeColors.length)];
+            this.stripeSegments = [6, 8, 10, 12][Math.floor(Math.random() * 4)];
+
+            this.capColor = `hsl(${Math.random() * 360}, 90%, 60%)`;
+
+            this.buildPreserver();
+            this.buildSwimmer();
+        }
+
+        buildPreserver() {
+            this.preserverGroup = new THREE.Group();
+            const tex = createPreserverTexture(this.stripeColor, this.stripeSegments);
+            const mat = new THREE.MeshPhongMaterial({
+                map: tex,
+                shininess: 70,
+                specular: 0xeeeeee
+            });
+            this.preserverTorus = new THREE.Mesh(new THREE.TorusGeometry(22.5, 6.2, 16, 36), mat);
+            this.preserverTorus.rotation.x = Math.PI / 2;
+            this.preserverGroup.add(this.preserverTorus);
+            this.preserverGroup.scale.setScalar(this.scale);
+            enableShadows(this.preserverGroup, true, true);
+            scene.add(this.preserverGroup);
+        }
+
+        buildSwimmer() {
+            this.bodyGroup = new THREE.Group();
+            const skinMat = new THREE.MeshPhongMaterial({ color: this.skinColor, shininess: 40 });
+            const trunksMat = new THREE.MeshPhongMaterial({ color: this.trunksColor, shininess: 45 });
+            const capMat = new THREE.MeshPhongMaterial({ color: this.capColor, shininess: 75 });
+            const darkMat = new THREE.MeshPhongMaterial({ color: 0x1a1a1a, shininess: 50 });
+            const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const lensMat = new THREE.MeshPhongMaterial({ color: 0x00c8ff, transparent: true, opacity: 0.72, shininess: 140, specular: 0xffffff });
+            const snorkelMat = new THREE.MeshPhongMaterial({ color: 0x00bfff, shininess: 80 });
+            const tipMat = new THREE.MeshPhongMaterial({ color: 0xff4500, shininess: 60 });
+
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(13.5, 13.5, 16, 20), skinMat);
+            torso.position.y = 8;
+            this.bodyGroup.add(torso);
+
+            const trunksCyl = new THREE.Mesh(new THREE.CylinderGeometry(13.6, 13.4, 5, 20), trunksMat);
+            trunksCyl.position.y = -2;
+            this.bodyGroup.add(trunksCyl);
+
+            const trunksCap = new THREE.Mesh(new THREE.SphereGeometry(13.4, 20, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), trunksMat);
+            trunksCap.position.y = -4.2;
+            trunksCap.scale.set(1, 0.7, 1);
+            this.bodyGroup.add(trunksCap);
+
+            const capDome = new THREE.Mesh(new THREE.SphereGeometry(13.8, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+            capDome.position.y = 15.8;
+            capDome.scale.set(1, 0.9, 1);
+            this.bodyGroup.add(capDome);
+
+            const capRim = new THREE.Mesh(new THREE.TorusGeometry(13.6, 1.3, 8, 24), capMat);
+            capRim.rotation.x = Math.PI / 2;
+            capRim.position.y = 15.8;
+            this.bodyGroup.add(capRim);
+
+            const strap = new THREE.Mesh(new THREE.TorusGeometry(13.7, 1.2, 8, 24), darkMat);
+            strap.rotation.x = Math.PI / 2;
+            strap.position.y = 10.5;
+            this.bodyGroup.add(strap);
+
+            for (const sx of [-4.5, 4.5]) {
+                const sclera = new THREE.Mesh(new THREE.SphereGeometry(3.4, 12, 10), whiteMat);
+                sclera.position.set(sx, 10.5, 12.2);
+                sclera.scale.set(1, 1, 0.6);
+                this.bodyGroup.add(sclera);
+
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(1.7, 10, 8), darkMat);
+                pupil.position.set(sx, 10.5, 13.7);
+                this.bodyGroup.add(pupil);
+
+                const rim = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.85, 8, 16), darkMat);
+                rim.position.set(sx, 10.5, 13.4);
+                this.bodyGroup.add(rim);
+
+                const lens = new THREE.Mesh(new THREE.SphereGeometry(4.1, 12, 10), lensMat);
+                lens.position.set(sx, 10.5, 13.4);
+                lens.scale.set(1, 1, 0.4);
+                this.bodyGroup.add(lens);
+
+                const glint = new THREE.Mesh(new THREE.SphereGeometry(1.0, 6, 6), whiteMat);
+                glint.position.set(sx - 1.4, 12.0, 15.1);
+                this.bodyGroup.add(glint);
+            }
+
+            this.smileMesh = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.7, 8, 12, Math.PI), darkMat);
+            this.smileMesh.rotation.z = Math.PI;
+            this.smileMesh.position.set(0, 4.5, 13.4);
+            this.bodyGroup.add(this.smileMesh);
+
+            this.openMouthMesh = new THREE.Mesh(new THREE.SphereGeometry(2.8, 10, 10), darkMat);
+            this.openMouthMesh.scale.set(1, 1.15, 0.5);
+            this.openMouthMesh.position.set(0, 3.8, 13.2);
+            this.openMouthMesh.visible = false;
+            this.bodyGroup.add(this.openMouthMesh);
+
+            const snkHoriz = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 10, 8), snorkelMat);
+            snkHoriz.rotation.z = Math.PI / 2;
+            snkHoriz.position.set(7.5, 4.0, 12.5);
+            this.bodyGroup.add(snkHoriz);
+
+            const snkVert = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 31, 8), snorkelMat);
+            snkVert.position.set(12.2, 19.2, 11.5);
+            this.bodyGroup.add(snkVert);
+
+            const snkTip = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.6, 3.8, 8), tipMat);
+            snkTip.position.set(12.2, 35.8, 11.5);
+            this.bodyGroup.add(snkTip);
+
+            const legGeo = new THREE.CylinderGeometry(3.0, 2.7, 13, 10);
+            const footGeo = new THREE.SphereGeometry(3.0, 8, 8);
+
+            this.leftLeg = new THREE.Group();
+            this.leftLeg.position.set(-6, -8, 0);
+            const llMesh = new THREE.Mesh(legGeo, skinMat);
+            llMesh.position.y = -6.5;
+            const lfMesh = new THREE.Mesh(footGeo, skinMat);
+            lfMesh.position.y = -13;
+            this.leftLeg.add(llMesh, lfMesh);
+            this.bodyGroup.add(this.leftLeg);
+
+            this.rightLeg = new THREE.Group();
+            this.rightLeg.position.set(6, -8, 0);
+            const rlMesh = new THREE.Mesh(legGeo, skinMat);
+            rlMesh.position.y = -6.5;
+            const rfMesh = new THREE.Mesh(footGeo, skinMat);
+            rfMesh.position.y = -13;
+            this.rightLeg.add(rlMesh, rfMesh);
+            this.bodyGroup.add(this.rightLeg);
+
+            const armGeo = new THREE.CylinderGeometry(2.2, 2.0, 12, 8);
+            const handGeo = new THREE.SphereGeometry(2.3, 8, 8);
+
+            this.leftArm = new THREE.Group();
+            this.leftArm.position.set(-13, 5, 0);
+            const laMesh = new THREE.Mesh(armGeo, skinMat);
+            laMesh.position.y = -6;
+            const lhMesh = new THREE.Mesh(handGeo, skinMat);
+            lhMesh.position.y = -12;
+            this.leftArm.add(laMesh, lhMesh);
+            this.bodyGroup.add(this.leftArm);
+
+            this.rightArm = new THREE.Group();
+            this.rightArm.position.set(13, 5, 0);
+            const raMesh = new THREE.Mesh(armGeo, skinMat);
+            raMesh.position.y = -6;
+            const rhMesh = new THREE.Mesh(handGeo, skinMat);
+            rhMesh.position.y = -12;
+            this.rightArm.add(raMesh, rhMesh);
+            this.bodyGroup.add(this.rightArm);
+
+            this.bodyGroup.scale.setScalar(this.scale);
+            enableShadows(this.bodyGroup, true, true);
+            scene.add(this.bodyGroup);
+        }
+
+        update() {
+            const surfaceY = getSurfaceY(this.x, time);
+            this.preserverY = surfaceY;
+            this.preserverSpin += this.preserverSpinSpeed;
+
+            if (this.flapTimer > 0) this.flapTimer--;
+            if (this.ignorePredatorTimer > 0) this.ignorePredatorTimer--;
+
+            if (this.state === 'DEMO') {
+                this.y = surfaceY;
+                this.x += this.demoVx;
+                if (this.demoVx > 0 && this.x > WIDTH + 100) this.x = -100;
+                if (this.demoVx < 0 && this.x < -100) this.x = WIDTH + 100;
+            } else if (this.state === 'ENTERING') {
+                this.y = surfaceY;
+                this.x += 2.5;
+                if (this.x >= this.targetX) this.x = this.targetX;
+            } else if (this.state === 'WAITING') {
+                this.y = surfaceY;
+                this.fallTimer--;
+                if (this.fallTimer <= 0) {
+                    this.state = 'FALLING';
+                    this.vy = 0.5;
+                }
+            } else if (this.state === 'FALLING') {
+                this.vy += GRAVITY * 0.12;
+                this.y += this.vy;
+                const floorY = getFrontSeabedY(this.x);
+                if (this.y + this.radius >= floorY) {
+                    this.y = floorY - this.radius;
+                    this.state = 'DYING';
+                    this.vy = 0;
+                }
+            } else if (this.state === 'RISING') {
+                this.vy += GRAVITY * 0.12;
+                this.y += this.vy;
+                if (this.y <= surfaceY) {
+                    this.y = surfaceY;
+                    this.state = 'SAVED';
+                    this.vy = 0;
+                    totalJuggled++;
+                    if (totalJuggled % 75 === 0) lives++;
+                } else if (this.vy > 0) {
+                    this.state = 'FALLING';
+                }
+            } else if (this.state === 'DYING') {
+                this.y += 0.2;
+                const floorY = getFrontSeabedY(this.x);
+                if (this.y > floorY + 34) {
+                    this.state = 'DEAD_FULLY';
+                    handleSwimmerLost();
+                }
+            } else if (this.state === 'SAVED') {
+                this.y = surfaceY;
+            } else if (this.state === 'EXITING') {
+                this.x += 3.5;
+                this.y = surfaceY;
+            } else if (this.state === 'CAPTURED') {
+                const hitBox = this.predator.getHitbox ? this.predator.getHitbox() : this.predator.getBackHitbox();
+                if (this.predator.type === 'OCTOPUS') {
+                    this.x = this.predator.x - (32 * this.predator.direction);
+                    this.y = this.predator.y + 15;
+                } else {
+                    this.x = hitBox.x + hitBox.width / 2;
+                    this.y = hitBox.y - 6;
+                }
+                if (!this.predator.active) {
+                    this.state = 'DEAD_FULLY';
+                    handleSwimmerLost();
+                }
+            } else if (this.state === 'CAPTURED_CRAB') {
+                this.x = this.predator.x + this.predator.width / 2;
+                this.y = this.predator.y - this.radius + 8;
+                if (!this.predator.active) {
+                    this.state = 'DEAD_FULLY';
+                    handleSwimmerLost();
+                }
+            }
+
+            this.syncMesh();
+        }
+
+        hit() {
+            if (this.state === 'FALLING' || this.state === 'RISING' || this.state === 'DYING') {
+                this.state = 'RISING';
+                this.vy = -2.52;
+                this.flapTimer = 15;
+            } else if (this.state === 'CAPTURED' || this.state === 'CAPTURED_CRAB') {
+                this.predatorHits++;
+                this.flapTimer = 15;
+                if (this.predatorHits >= 3) {
+                    if (this.state === 'CAPTURED_CRAB') {
+                        this.y -= 20;
+                        this.vy = -3;
+                    } else {
+                        this.y += 40;
+                        this.vy = 1;
+                    }
+                    this.state = 'FALLING';
+                    this.predator = null;
+                    this.ignorePredatorTimer = 60;
+                    this.predatorHits = 0;
+                }
+            }
+        }
+
+        syncMesh() {
+            const slope = Math.cos(this.x * 0.02 + time * 0.05) * 0.12;
+            this.preserverGroup.position.set(toWorldX(this.x), toWorldY(this.preserverY), 0);
+            this.preserverGroup.rotation.z = -slope;
+            this.preserverTorus.rotation.z = this.preserverSpin;
+
+            if (this.state === 'DEAD_FULLY') {
+                this.bodyGroup.visible = false;
+                return;
+            }
+            this.bodyGroup.visible = true;
+
+            const isRising = this.state === 'RISING';
+            const isFalling = this.state === 'FALLING';
+            const isCaptured = this.state === 'CAPTURED';
+            const isCapturedCrab = this.state === 'CAPTURED_CRAB';
+            const isRidingTurtle = isCaptured && this.predator && this.predator.type === 'TURTLE';
+            const isCaughtByOctopus = isCaptured && this.predator && this.predator.type === 'OCTOPUS';
+            const isFrantic = isFalling || isRising || this.state === 'DYING' || isCaughtByOctopus || isCapturedCrab;
+            const isFlapping = this.flapTimer > 0;
+
+            this.smileMesh.visible = !isFrantic;
+            this.openMouthMesh.visible = isFrantic;
+
+            this.bodyGroup.position.set(toWorldX(this.x), toWorldY(this.y), 0);
+            if (isRidingTurtle) {
+                this.bodyGroup.rotation.z = this.predator.direction === 1 ? -Math.PI / 2 : Math.PI / 2;
+                this.bodyGroup.rotation.y = Math.sin(time * 0.06 + this.animOffset) * 0.15;
+                this.bodyGroup.rotation.x = 0;
+            } else if (isCaughtByOctopus) {
+                this.bodyGroup.rotation.z = Math.sin(time * 0.15 + this.animOffset) * 0.55;
+                this.bodyGroup.rotation.y = Math.cos(time * 0.12 + this.animOffset) * 0.35;
+                this.bodyGroup.rotation.x = Math.sin(time * 0.10 + this.animOffset) * 0.18;
+            } else if (isFalling || isRising) {
+                this.bodyGroup.rotation.y = Math.sin(time * 0.055 + this.animOffset) * 0.32;
+                this.bodyGroup.rotation.x = Math.cos(time * 0.045 + this.animOffset) * 0.12;
+                this.bodyGroup.rotation.z = Math.sin(time * 0.04 + this.animOffset) * 0.10;
+            } else {
+                this.bodyGroup.rotation.y = Math.sin(time * 0.032 + this.animOffset) * 0.24;
+                this.bodyGroup.rotation.x = Math.cos(time * 0.042 + this.animOffset) * 0.08;
+                this.bodyGroup.rotation.z = -slope * 0.7;
+            }
+
+            const t = time * 0.15 + this.animOffset;
+            const franticWave = Math.sin(time * 0.45 + this.animOffset);
+            const calmWave = Math.sin(t);
+
+            if (isRidingTurtle) {
+                this.leftLeg.rotation.z = 0;
+                this.rightLeg.rotation.z = 0;
+                this.leftArm.rotation.z = 0.08;
+                this.rightArm.rotation.z = -0.08;
+            } else if (isFlapping) {
+                this.leftLeg.rotation.z = -0.55;
+                this.rightLeg.rotation.z = 0.55;
+                this.leftArm.rotation.z = -2.2;
+                this.rightArm.rotation.z = 2.2;
+            } else if (isRising) {
+                this.leftLeg.rotation.z = -0.08;
+                this.rightLeg.rotation.z = 0.08;
+                this.leftArm.rotation.z = -0.45;
+                this.rightArm.rotation.z = 0.45;
+            } else {
+                const wave = isFrantic ? franticWave : calmWave * 0.55;
+                this.leftLeg.rotation.z = -0.15 - wave * 0.45;
+                this.rightLeg.rotation.z = 0.15 + wave * 0.45;
+                this.leftArm.rotation.z = -0.9 - wave * 0.65;
+                this.rightArm.rotation.z = 0.9 + wave * 0.65;
+            }
+        }
+
+        dispose() {
+            scene.remove(this.preserverGroup);
+            scene.remove(this.bodyGroup);
+        }
+    }
+
+    // --- KOOPA-STYLE SEA TURTLE ---
+    class SeaTurtle3D {
+        constructor() {
+            this.type = 'TURTLE';
+            this.direction = Math.random() > 0.5 ? 1 : -1;
+            this.x = this.direction === 1 ? -200 : WIDTH + 200;
+            this.depthPercent = Math.random();
+            this.vx = this.direction * (1 + Math.random() * 1.5) * 0.85;
+            this.scale = (1.2 + Math.random() * 0.4) * 0.86;
+            this.active = true;
+            this.wobblePhase = Math.random() * Math.PI * 2;
+            this.y = WATER_LINE + 120;
+
+            this.group = new THREE.Group();
+            this.buildModel();
+            this.group.scale.setScalar(this.scale);
+            enableShadows(this.group, true, true);
+            scene.add(this.group);
+        }
+
+        buildModel() {
+            const yellowMat = new THREE.MeshPhongMaterial({ color: 0xffd700, shininess: 65 });
+            const shellMat = new THREE.MeshPhongMaterial({ map: koopaShellTex, shininess: 80, specular: 0xccffcc });
+            const rimMat = new THREE.MeshPhongMaterial({ color: 0xfff8dc, shininess: 50 });
+            const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const blackMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+
+            const shell = new THREE.Mesh(new THREE.SphereGeometry(29, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
+            shell.scale.set(1.08, 0.95, 0.88);
+            shell.position.y = -3;
+            this.group.add(shell);
+
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(29.5, 4.2, 10, 26), rimMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.scale.set(1.06, 0.88, 1);
+            rim.position.y = -3.5;
+            this.group.add(rim);
+
+            const belly = new THREE.Mesh(new THREE.SphereGeometry(26, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), rimMat);
+            belly.scale.set(1.05, 0.35, 0.85);
+            belly.position.y = -4;
+            this.group.add(belly);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(12.5, 16, 14), yellowMat);
+            head.scale.set(1.2, 0.9, 0.88);
+            head.position.set(36, 0, 0);
+            this.group.add(head);
+
+            for (const sz of [1, -1]) {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(4.3, 10, 10), whiteMat);
+                eye.position.set(42, 4, sz * 6.5);
+                this.group.add(eye);
+
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 8), blackMat);
+                pupil.position.set(45.2, 4.2, sz * 7.5);
+                this.group.add(pupil);
+            }
+
+            this.flippers = [];
+            const flipConfigs = [
+                { x: 14, y: -6, z: 19, len: 18, isFront: true },
+                { x: 14, y: -6, z: -19, len: 18, isFront: true },
+                { x: -18, y: -6, z: 16, len: 13, isFront: false },
+                { x: -18, y: -6, z: -16, len: 13, isFront: false }
+            ];
+            for (const fc of flipConfigs) {
+                const pivot = new THREE.Group();
+                pivot.position.set(fc.x, fc.y, fc.z);
+                const mesh = new THREE.Mesh(new THREE.SphereGeometry(fc.len * 0.55, 10, 8), yellowMat);
+                mesh.scale.set(1.5, 0.38, 0.7);
+                mesh.position.set(-fc.len * 0.35, -2, Math.sign(fc.z) * 4);
+                pivot.add(mesh);
+                this.group.add(pivot);
+                this.flippers.push({ pivot, isFront: fc.isFront, side: Math.sign(fc.z) });
+            }
+        }
+
+        update() {
+            this.x += this.vx;
+            const availableDepth = (HEIGHT - WATER_LINE) * 0.85;
+            const yBase = WATER_LINE + 35 + this.depthPercent * (availableDepth - 85);
+            const bobAngle = time * 0.015 + this.wobblePhase;
+            this.y = yBase + Math.sin(bobAngle) * 25;
+
+            if (this.direction === 1 && this.x > WIDTH + 300) { this.dispose(); return; }
+            if (this.direction === -1 && this.x < -300) { this.dispose(); return; }
+
+            const swimAnim = Math.sin(time * 0.1 + this.wobblePhase);
+            for (const f of this.flippers) {
+                if (f.isFront) {
+                    f.pivot.rotation.z = -0.35 + swimAnim * 0.45;
+                } else {
+                    f.pivot.rotation.z = 0.25 - swimAnim * 0.35;
+                }
+            }
+
+            const baseYaw = this.direction === 1 ? 0 : Math.PI;
+            this.group.rotation.y = baseYaw + Math.sin(time * 0.03 + this.wobblePhase) * 0.12;
+            this.group.rotation.z = -Math.cos(bobAngle) * 0.16 * this.direction;
+            this.group.rotation.x = Math.sin(time * 0.05 + this.wobblePhase) * 0.10;
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y), 0);
+        }
+
+        getBackHitbox() {
+            return { x: this.x - (30 * this.scale), y: this.y - (20 * this.scale), width: 60 * this.scale, height: 20 * this.scale };
+        }
+        getCollisionBox() {
+            return { x: this.x - 35 * this.scale, y: this.y - 15 * this.scale, width: 70 * this.scale, height: 30 * this.scale };
+        }
+        dispose() {
+            if (!this.active) return;
+            this.active = false;
+            scene.remove(this.group);
+        }
+    }
+
+    // --- REMODELED CARTOONY OCTOPUS WITH FLOPPY TENTACLES & BIG EYES ---
+    class Octopus3D {
+        constructor() {
+            this.type = 'OCTOPUS';
+            this.direction = Math.random() > 0.5 ? 1 : -1;
+            this.x = this.direction === 1 ? -200 : WIDTH + 200;
+            this.depthPercent = Math.random();
+            this.vx = this.direction * (1 + Math.random() * 1.5) * 0.8;
+            this.scale = (1.2 + Math.random() * 0.4) * 0.86;
+            this.active = true;
+            this.wobblePhase = Math.random() * Math.PI * 2;
+            this.y = WATER_LINE + 120;
+
+            this.group = new THREE.Group();
+            this.buildModel();
+            this.group.scale.setScalar(this.scale);
+            enableShadows(this.group, true, true);
+            scene.add(this.group);
+        }
+
+        buildModel() {
+            const octoMat = new THREE.MeshPhongMaterial({ color: 0x9e7a9e, shininess: 65, specular: 0xe3cce3 });
+            const suctionMat = new THREE.MeshPhongMaterial({ color: 0xc9adc9, shininess: 40 });
+            const whiteMat = new THREE.MeshPhongMaterial({ color: 0xffffff, shininess: 110, specular: 0xffffff });
+            const blackMat = new THREE.MeshBasicMaterial({ color: 0x151518 });
+            const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+            // Bulbous cartoony mantle / head dome tilted gently back
+            const mantle = new THREE.Mesh(new THREE.SphereGeometry(22, 22, 18), octoMat);
+            mantle.scale.set(1.08, 1.18, 0.96);
+            mantle.position.set(6, 12, 0);
+            mantle.rotation.z = 0.22;
+            this.group.add(mantle);
+
+            // Soft lower face / body skirt where the floppy tentacles emerge
+            const bodyBase = new THREE.Mesh(new THREE.SphereGeometry(18.5, 20, 14), octoMat);
+            bodyBase.scale.set(1.02, 0.72, 0.98);
+            bodyBase.position.set(8, -6, 0);
+            this.group.add(bodyBase);
+
+            // Big expressive cartoony eyes positioned prominently on the front
+            for (const sz of [1, -1]) {
+                // Eyeball (large glossy oval)
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(8.6, 16, 14), whiteMat);
+                eye.scale.set(0.72, 1.18, 0.82);
+                eye.position.set(22, 4.5, sz * 8.4);
+                this.group.add(eye);
+
+                // Subtle cartoony brow ridge above each eye
+                const brow = new THREE.Mesh(new THREE.TorusGeometry(6.8, 1.8, 8, 14, Math.PI), octoMat);
+                brow.rotation.y = Math.PI / 2;
+                brow.position.set(21.5, 11.5, sz * 8.4);
+                this.group.add(brow);
+
+                // Big dark pupil
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(4.2, 12, 10), blackMat);
+                pupil.position.set(26.5, 4.2, sz * 10.6);
+                this.group.add(pupil);
+
+                // Large + small cartoon catchlight glints
+                const glintBig = new THREE.Mesh(new THREE.SphereGeometry(1.7, 8, 8), glintMat);
+                glintBig.position.set(28.5, 7.2, sz * 11.5);
+                this.group.add(glintBig);
+
+                const glintSmall = new THREE.Mesh(new THREE.SphereGeometry(0.9, 6, 6), glintMat);
+                glintSmall.position.set(28.8, 2.2, sz * 12.1);
+                this.group.add(glintSmall);
+            }
+
+            // Cute cartoony smile
+            const smile = new THREE.Mesh(new THREE.TorusGeometry(5.2, 1.2, 8, 14, Math.PI), blackMat);
+            smile.rotation.z = Math.PI;
+            smile.rotation.y = Math.PI / 2;
+            smile.position.set(25.5, -6.5, 0);
+            this.group.add(smile);
+
+            // 6 Floppy, articulated hierarchical tentacles emerging radially from the octopus body base
+            this.tentacles = [];
+            const tentacleConfigs = [
+                { angleY: 0.42,  baseX: 10,  baseY: -12, baseZ: 13,  length: 54, phase: 0.0 },
+                { angleY: 0.14,  baseX: 4,   baseY: -13, baseZ: 8,   length: 62, phase: 1.1 },
+                { angleY: -0.14, baseX: 4,   baseY: -13, baseZ: -8,  length: 62, phase: 2.2 },
+                { angleY: -0.42, baseX: 10,  baseY: -12, baseZ: -13, length: 54, phase: 3.3 },
+                { angleY: 0.72,  baseX: -4,  baseY: -10, baseZ: 11,  length: 58, phase: 4.4 },
+                { angleY: -0.72, baseX: -4,  baseY: -10, baseZ: -11, length: 58, phase: 5.5 }
+            ];
+
+            for (const cfg of tentacleConfigs) {
+                const root = new THREE.Group();
+                root.position.set(cfg.baseX, cfg.baseY, cfg.baseZ);
+                root.rotation.y = cfg.angleY;
+                this.group.add(root);
+
+                const joints = [];
+                const numSegs = 7;
+                const segLen = cfg.length / numSegs;
+                let parent = root;
+
+                for (let s = 0; s < numSegs; s++) {
+                    const t = s / (numSegs - 1);
+                    const joint = new THREE.Group();
+                    if (s > 0) joint.position.set(-segLen, 0, 0);
+
+                    const rStart = 5.6 * (1 - t * 0.72);
+                    const rEnd = 5.6 * (1 - Math.min(1, (s + 1) / (numSegs - 1)) * 0.72);
+
+                    // Tapered fleshy tentacle segment oriented along -X (trailing back & flopping down)
+                    const segCyl = new THREE.Mesh(
+                        new THREE.CylinderGeometry(rEnd, rStart, segLen * 1.08, 10),
+                        octoMat
+                    );
+                    segCyl.rotation.z = Math.PI / 2;
+                    segCyl.position.x = -segLen * 0.5;
+                    joint.add(segCyl);
+
+                    // Smooth rounded joint sphere so bending looks seamless & cartoony
+                    const cap = new THREE.Mesh(new THREE.SphereGeometry(rStart * 0.98, 10, 8), octoMat);
+                    joint.add(cap);
+
+                    // Cute little suction cup on the underside of each segment
+                    if (s < numSegs - 1) {
+                        const cup = new THREE.Mesh(new THREE.SphereGeometry(rStart * 0.42, 8, 6), suctionMat);
+                        cup.scale.set(1.0, 0.55, 1.0);
+                        cup.position.set(-segLen * 0.5, -rStart * 0.82, 0);
+                        joint.add(cup);
+                    }
+
+                    parent.add(joint);
+                    joints.push(joint);
+                    parent = joint;
+                }
+
+                this.tentacles.push({ root, joints, cfg });
+            }
+        }
+
+        update() {
+            this.x += this.vx;
+            const availableDepth = (HEIGHT - WATER_LINE) * 0.85;
+            const yBase = WATER_LINE + 35 + this.depthPercent * (availableDepth - 85);
+            const bobAngle = time * 0.02 + this.wobblePhase;
+            this.y = yBase + Math.sin(bobAngle) * 30;
+
+            if (this.direction === 1 && this.x > WIDTH + 300) { this.dispose(); return; }
+            if (this.direction === -1 && this.x < -300) { this.dispose(); return; }
+
+            // Animate floppy, undulating tentacles with curled tips
+            for (const tent of this.tentacles) {
+                const { joints, cfg } = tent;
+                for (let s = 0; s < joints.length; s++) {
+                    const progress = s / (joints.length - 1);
+                    const flopWave = Math.sin(time * 0.11 + cfg.phase - s * 0.65 + this.wobblePhase);
+                    const swayWave = Math.cos(time * 0.08 + cfg.phase - s * 0.5 + this.wobblePhase);
+
+                    // First joint droops slightly down/back from the body; outer joints flop & curl playfully
+                    const baseDroop = s === 0 ? 0.28 : (s >= joints.length - 2 ? -0.18 : 0.04);
+                    joints[s].rotation.z = baseDroop + flopWave * (0.18 + progress * 0.28);
+                    joints[s].rotation.y = swayWave * (0.10 + progress * 0.16);
+                }
+            }
+
+            const baseYaw = this.direction === 1 ? 0 : Math.PI;
+            this.group.rotation.y = baseYaw + Math.sin(time * 0.035 + this.wobblePhase) * 0.16;
+            this.group.rotation.z = -Math.cos(bobAngle) * 0.18 * this.direction;
+            this.group.rotation.x = Math.sin(time * 0.045 + this.wobblePhase) * 0.12;
+            this.group.position.set(toWorldX(this.x), toWorldY(this.y), 0);
+        }
+
+        getHitbox() {
+            const width = 54 * this.scale;
+            const height = 38 * this.scale;
+            const hitY = this.y + 5 * this.scale;
+            if (this.direction === 1) {
+                return { x: this.x - 58 * this.scale, y: hitY, width, height };
+            } else {
+                return { x: this.x + 4 * this.scale, y: hitY, width, height };
+            }
+        }
+        getCollisionBox() {
+            const width = 72 * this.scale;
+            const height = 52 * this.scale;
+            const hitY = this.y - 20 * this.scale;
+            if (this.direction === 1) {
+                return { x: this.x - 46 * this.scale, y: hitY, width, height };
+            } else {
+                return { x: this.x - 26 * this.scale, y: hitY, width, height };
+            }
+        }
+        dispose() {
+            if (!this.active) return;
+            this.active = false;
+            scene.remove(this.group);
+        }
+    }
+
+    // --- SCAVENGER CRAB ---
+    class EnemyCrab3D {
+        constructor() {
+            this.type = 'CRAB';
+            this.direction = Math.random() > 0.5 ? 1 : -1;
+            this.scale = 0.85;
+            this.width = 56 * this.scale;
+            this.height = 40 * this.scale;
+            this.x = this.direction === 1 ? -this.width - 50 : WIDTH + 50;
+            this.vx = this.direction * (1.5 + Math.random() * 1.5);
+            this.y = getFrontSeabedY(this.x + this.width / 2) - this.height;
+            this.animTimer = 0;
+            this.active = true;
+
+            this.group = new THREE.Group();
+            this.buildModel();
+            this.group.scale.setScalar(this.scale);
+            enableShadows(this.group, true, true);
+            scene.add(this.group);
+        }
+
+        buildModel() {
+            const redMat = new THREE.MeshPhongMaterial({ color: 0xdd1818, shininess: 75, specular: 0xffaaaa });
+            const darkRedMat = new THREE.MeshPhongMaterial({ color: 0x990808, shininess: 50 });
+            const goldMat = new THREE.MeshPhongMaterial({ color: 0xffd700, shininess: 70 });
+            const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const greenMat = new THREE.MeshBasicMaterial({ color: 0x008000 });
+            const blackMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            const greyMat = new THREE.MeshPhongMaterial({ color: 0x666666, shininess: 80 });
+
+            const body = new THREE.Mesh(new THREE.SphereGeometry(22, 18, 14), redMat);
+            body.scale.set(1.15, 0.72, 0.82);
+            this.group.add(body);
+
+            const belly = new THREE.Mesh(new THREE.SphereGeometry(18, 14, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), goldMat);
+            belly.scale.set(1.05, 0.45, 0.78);
+            belly.position.y = -6;
+            this.group.add(belly);
+
+            const teeth = new THREE.Mesh(new THREE.BoxGeometry(16, 4.5, 3), whiteMat);
+            teeth.position.set(0, -6, 16.5);
+            this.group.add(teeth);
+
+            for (const sx of [-8, 8]) {
+                const stalk = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.2, 16, 8), redMat);
+                stalk.position.set(sx, 16, 6);
+                this.group.add(stalk);
+
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(5.5, 12, 10), whiteMat);
+                eye.position.set(sx, 24, 6);
+                this.group.add(eye);
+
+                const iris = new THREE.Mesh(new THREE.SphereGeometry(2.8, 8, 8), greenMat);
+                iris.position.set(sx, 24, 10.6);
+                this.group.add(iris);
+
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 8), blackMat);
+                pupil.position.set(sx, 24, 12.2);
+                this.group.add(pupil);
+            }
+
+            const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.2, 14, 8), greyMat);
+            nozzle.position.set(0, 20, 0);
+            this.group.add(nozzle);
+
+            this.claws = [];
+            for (const sx of [-1, 1]) {
+                const clawPivot = new THREE.Group();
+                clawPivot.position.set(sx * 28, 10, 6);
+                const pincerTop = new THREE.Mesh(new THREE.SphereGeometry(11, 12, 10), redMat);
+                pincerTop.scale.set(1.2, 0.65, 0.65);
+                pincerTop.position.set(sx * 4, 4, 0);
+                pincerTop.rotation.z = sx * 0.35;
+
+                const pincerBot = new THREE.Mesh(new THREE.SphereGeometry(9, 10, 8), goldMat);
+                pincerBot.scale.set(1.1, 0.5, 0.55);
+                pincerBot.position.set(sx * 4, -4, 0);
+                pincerBot.rotation.z = -sx * 0.35;
+
+                clawPivot.add(pincerTop, pincerBot);
+                this.group.add(clawPivot);
+                this.claws.push({ pivot: clawPivot, side: sx });
+            }
+
+            this.legs = [];
+            for (const sx of [-1, 1]) {
+                for (const idx of [0, 1]) {
+                    const legPivot = new THREE.Group();
+                    legPivot.position.set(sx * (14 + idx * 5), -8, (idx === 0 ? 6 : -6));
+                    const legMesh = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.0, 16, 8), idx === 0 ? redMat : darkRedMat);
+                    legMesh.position.set(sx * 4, -7, 0);
+                    legMesh.rotation.z = sx * 0.4;
+                    legPivot.add(legMesh);
+                    this.group.add(legPivot);
+                    this.legs.push({ pivot: legPivot, side: sx, idx });
+                }
+            }
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y = getFrontSeabedY(this.x + this.width / 2) - this.height;
+            this.animTimer += 0.25;
+
+            if (this.direction === 1 && this.x > WIDTH + 100) { this.dispose(); return; }
+            if (this.direction === -1 && this.x < -100) { this.dispose(); return; }
+
+            const wobble = Math.sin(this.animTimer);
+            for (const c of this.claws) {
+                c.pivot.position.y = 10 + c.side * wobble * 5;
+                c.pivot.rotation.z = c.side * wobble * 0.2;
+            }
+            for (const l of this.legs) {
+                l.pivot.rotation.z = (l.idx === 0 ? wobble : -wobble) * 0.35;
+            }
+
+            this.group.rotation.z = wobble * 0.09;
+            this.group.rotation.y = Math.cos(this.animTimer * 0.5) * 0.14;
+
+            const cx = this.x + this.width / 2;
+            const cy = this.y + this.height / 2;
+            this.group.position.set(toWorldX(cx), toWorldY(cy), 0);
+        }
+
+        getHitbox() {
+            return { x: this.x + 5, y: this.y + 5, width: this.width - 10, height: this.height - 5 };
+        }
+        getTopHitbox() {
+            return { x: this.x + 5, y: this.y - 15, width: this.width - 10, height: 25 };
+        }
+        dispose() {
+            if (!this.active) return;
+            this.active = false;
+            scene.remove(this.group);
+        }
+    }
+
+    // =========================================================================
+    // 8. COLLISION & GAME LOGIC HELPERS
+    // =========================================================================
+    function circleRectCollide(circle, rect) {
+        let testX = circle.x;
+        let testY = circle.y;
+        if (circle.x < rect.x) testX = rect.x;
+        else if (circle.x > rect.x + rect.width) testX = rect.x + rect.width;
+        if (circle.y < rect.y) testY = rect.y;
+        else if (circle.y > rect.y + rect.height) testY = rect.y + rect.height;
+
+        const distX = circle.x - testX;
+        const distY = circle.y - testY;
+        return Math.sqrt(distX * distX + distY * distY) <= circle.radius;
+    }
+
+    function rectRectCollide(r1, r2) {
+        return r1.x < r2.x + r2.width &&
+               r1.x + r1.width > r2.x &&
+               r1.y < r2.y + r2.height &&
+               r1.y + r1.height > r2.y;
+    }
+
+    function clearArray(arr) {
+        arr.forEach(item => { if (item && item.dispose) item.dispose(); });
+        arr.length = 0;
+    }
+
+    function loseLife() {
+        if (gameState !== 'PLAYING') return;
+        lives--;
+        if (lives <= 0) {
+            gameState = 'GAME_OVER';
+            clearTimeout(gameOverTimeout);
+            gameOverTimeout = setTimeout(() => {
+                if (gameState === 'GAME_OVER') {
+                    resetToStartScreen();
+                }
+            }, 4000);
+        } else {
+            gameState = 'DEAD';
+            clearTimeout(respawnTimeout);
+            respawnTimeout = setTimeout(() => {
+                if (lives > 0 && gameState === 'DEAD') {
+                    player.reset();
+                    gameState = 'PLAYING';
+                }
+            }, 1500);
+        }
+    }
+
+    function handleSwimmerLost() {
+        if (gameState !== 'PLAYING') return;
+        swimmersLost++;
+        if (swimmersLost >= 5) {
+            swimmersLost = 0;
+            loseLife();
+        }
+    }
+
+    function resetToStartScreen() {
+        clearTimeout(gameOverTimeout);
+        clearTimeout(respawnTimeout);
+        gameState = 'START';
+        clearArray(bubbles);
+        clearArray(waterParticles);
+        clearArray(predators);
+        clearArray(enemyCrabs);
+        clearArray(enemies);
+        if (player) player.dispose();
+
+        player = new PlayerSubmarine3D();
+        player.y = HEIGHT / 2;
+        player.syncMesh();
+
+        for (let i = 0; i < 4; i++) {
+            const s = new Swimmer3D(Math.random() * WIDTH);
+            s.state = 'DEMO';
+            s.x = Math.random() * WIDTH;
+            s.demoVx = (Math.random() > 0.5 ? 1 : -1) * (0.5 + Math.random() * 1.5);
+            s.syncMesh();
+            enemies.push(s);
+        }
+    }
+
+    function startFromMenu() {
+        clearTimeout(gameOverTimeout);
+        clearTimeout(respawnTimeout);
+        currentRound = 1;
+        lives = 3;
+        totalJuggled = 0;
+        swimmersLost = 0;
+        clearArray(particles);
+        clearArray(waterParticles);
+        startLevel();
+    }
+
+    function startLevel() {
+        if (!player || gameState === 'GAME_OVER' || gameState === 'START') {
+            if (player) player.dispose();
+            player = new PlayerSubmarine3D();
+            clearArray(bubbles);
+            clearArray(predators);
+            clearArray(enemyCrabs);
+        }
+        clearArray(enemies);
+        roundTimeLeft = 1800; // 30s
+        roundTimeElapsed = 0;
+        dropTimer = 0;
+        crabSpawnedThisRound = false;
+
+        if (currentRound <= 3) {
+            currentAmp = 0;
+        } else {
+            const maxLimit = Math.min((currentRound - 3) * 0.15, 0.8);
+            currentAmp = Math.random() * maxLimit;
+        }
+
+        const numEnemies = Math.min(currentRound, 12);
+        const segmentWidth = WIDTH / numEnemies;
+        const dropSpread = Math.max(150, 600 - Math.floor((currentRound - 1) / 5) * 150);
+        const firstDropIdx = Math.floor(Math.random() * numEnemies);
+
+        for (let i = 0; i < numEnemies; i++) {
+            const targetX = i * segmentWidth + Math.random() * (segmentWidth * 0.6) + (segmentWidth * 0.2);
+            const s = new Swimmer3D(targetX);
+            s.x = -80 * (numEnemies - i) - 60;
+            s.fallTimer = (i === firstDropIdx) ? 0 : (60 + Math.random() * dropSpread);
+            s.syncMesh();
+            enemies.push(s);
+        }
+
+        gameState = 'PLAYING';
+    }
+
+    // =========================================================================
+    // 9. INPUT HANDLING & RESPONSIVE RESIZE
+    // =========================================================================
+    function handleResize() {
+        const w = window.innerWidth || webglCanvas.clientWidth || 1280;
+        const h = window.innerHeight || webglCanvas.clientHeight || 720;
+        if (w <= 0 || h <= 0) return;
+
+        const aspect = Math.max(0.25, Math.min(4.0, w / h));
+        WIDTH = Math.max(320, Math.round(LOGICAL_H * aspect));
+        HEIGHT = LOGICAL_H;
+        WATER_LINE = HEIGHT * 0.20;
+
+        renderer.setSize(w, h);
+        hudCanvas.width = w;
+        hudCanvas.height = h;
+
+        const frustumH = HEIGHT * 1.02;
+        const frustumW = frustumH * aspect;
+        camera.left = -frustumW / 2;
+        camera.right = frustumW / 2;
+        camera.top = frustumH / 2;
+        camera.bottom = -frustumH / 2;
+        camera.near = 1;
+        camera.far = 2200;
+        camera.position.set(WIDTH * 0.035, HEIGHT * 0.13, 560);
+        camera.lookAt(0, 0, 0);
+        camera.updateProjectionMatrix();
+
+        if (seabedGeo) updateSeabedGeometry();
+        if (player) {
+            if (player.x + player.width > WIDTH) player.x = Math.max(0, WIDTH - player.width);
+            if (!player.isJumping) {
+                player.y = getFrontSeabedY(player.x + player.width / 2) - player.height - 10;
+            }
+        }
+    }
+
+    window.addEventListener('resize', handleResize);
+
+    window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'a' || e.code === 'ArrowLeft') keys.a = true;
+        if (key === 'd' || e.code === 'ArrowRight') keys.d = true;
+
+        if (key === 'w') { if (!keys.w) keys.jumpImpulse = true; keys.w = true; }
+        if (key === 'k') { if (!keys.k) keys.jumpImpulse = true; keys.k = true; }
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (!keys.space) keys.jumpImpulse = true;
+            keys.space = true;
+        }
+        if (key === 'l') { if (!keys.l) keys.shootImpulse = true; keys.l = true; }
+
+        if (key === 'q') {
+            resetToStartScreen();
+        }
+        if (key === 'p') {
+            if (gameState === 'PLAYING') gameState = 'PAUSED';
+            else if (gameState === 'PAUSED') gameState = 'PLAYING';
+        }
+
+        if (gameState === 'START' && (key === 'l' || e.code === 'Space')) {
+            startFromMenu();
+        }
+    });
+
+    window.addEventListener('keyup', (e) => {
+        const key = e.key.toLowerCase();
+        if (key === 'a' || e.code === 'ArrowLeft') keys.a = false;
+        if (key === 'd' || e.code === 'ArrowRight') keys.d = false;
+        if (key === 'w') keys.w = false;
+        if (key === 'k') keys.k = false;
+        if (key === 'l') keys.l = false;
+        if (e.code === 'Space') keys.space = false;
+    });
+
+    window.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        if (!isMouseDown) keys.shootImpulse = true;
+        isMouseDown = true;
+
+        if (gameState === 'START') {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            const btnW = 320;
+            const btnH = 60;
+            const btnX = w / 2 - btnW / 2;
+            const btnY = h / 2 + 10;
+            if (e.clientX >= btnX && e.clientX <= btnX + btnW && e.clientY >= btnY && e.clientY <= btnY + btnH) {
+                startFromMenu();
+            }
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        isMouseDown = false;
+    });
+
+    window.addEventListener('touchstart', () => {
+        if (gameState === 'START') {
+            startFromMenu();
+        } else if (gameState === 'PLAYING') {
+            keys.shootImpulse = true;
+        }
+    }, { passive: true });
+
+    // =========================================================================
+    // 10. INITIALIZATION
+    // =========================================================================
+    function initScene() {
+        buildEnvironment();
+        buildLightBeams();
+
+        for (let i = 0; i < 7; i++) {
+            const scale = 0.55 + Math.random() * 1.1;
+            const speed = (0.05 + Math.random() * 0.25) * 1.2;
+            const opacity = 0.35 + Math.random() * 0.45;
+            clouds.push(new Cloud3D(Math.random() * WIDTH, 18 + Math.random() * 60, speed, scale, opacity));
+        }
+
+        for (let i = 0; i < 8; i++) {
+            seagulls.push(new Seagull3D(Math.random() * WIDTH, 1.0 + Math.random() * 1.4, 0.55 + Math.random() * 0.45));
+        }
+
+        // Foreground & mid-ground lush seaweed in varying shades of green
+        for (let i = 0; i < 38; i++) {
+            seaPlants.push(new SeaPlant3D(
+                Math.random() * (WIDTH + 280),
+                60 + Math.random() * 105,
+                3 + Math.random() * 4.8,
+                -28 - Math.random() * 82
+            ));
+        }
+        // Distant background seaweed silhouettes (darker based on Z distance from camera)
+        for (let i = 0; i < 28; i++) {
+            seaPlants.push(new SeaPlant3D(
+                Math.random() * (WIDTH + 280),
+                75 + Math.random() * 120,
+                3.2 + Math.random() * 4.5,
+                -115 - Math.random() * 100
+            ));
+        }
+
+        // Schools of tropical fish across varying depths
+        for (let s = 0; s < 7; s++) {
+            const schoolX = Math.random() * WIDTH;
+            const schoolDepth = Math.random();
+            const schoolDir = Math.random() > 0.5 ? 1 : -1;
+            const schoolSpeed = 0.5 + Math.random() * 1.5;
+            const schoolZ = -30 - (s / 6) * 155 - Math.random() * 10;
+            const schoolPalette = TROPICAL_PALETTES[s % TROPICAL_PALETTES.length];
+            const count = 6 + Math.floor(Math.random() * 8);
+            for (let i = 0; i < count; i++) {
+                const indDepth = Math.max(0.05, Math.min(0.95, schoolDepth + (Math.random() * 0.1 - 0.05)));
+                // Occasionally mix a second tropical accent fish into the school
+                const palette = Math.random() < 0.8 ? schoolPalette : TROPICAL_PALETTES[Math.floor(Math.random() * TROPICAL_PALETTES.length)];
+                fishes.push(new Fish3D(
+                    schoolX + (Math.random() * 150 - 75),
+                    indDepth,
+                    schoolSpeed + (Math.random() * 0.2 - 0.1),
+                    0.55 + Math.random() * 0.45,
+                    schoolDir,
+                    schoolZ + (Math.random() * 22 - 11),
+                    palette
+                ));
+            }
+        }
+
+        handleResize();
+        resetToStartScreen();
+    }
+
+    // =========================================================================
+    // 11. MAIN UPDATE LOOP
+    // =========================================================================
+    function update() {
+        if (gameState === 'PAUSED') return;
+
+        time++;
+        waterCurrent = Math.sin(time * 0.002) * currentAmp;
+
+        if (gameState === 'START') {
+            currentAmp = 0.2;
+        }
+
+        updateOceanHorizon();
+        updateWaterSurface();
+        updateLightBeams();
+
+        if (gameState === 'PLAYING') {
+            roundTimeElapsed++;
+            const isEnteringPhase = enemies.some(e => e.state === 'ENTERING');
+            if (isEnteringPhase) {
+                if (enemies.every(e => e.x >= e.targetX)) {
+                    enemies.forEach(e => e.state = 'WAITING');
+                }
+            } else {
+                if (roundTimeLeft > 0) {
+                    roundTimeLeft--;
+                } else {
+                    if (!crabSpawnedThisRound && enemyCrabs.length < 1 && Math.random() < 0.008) {
+                        enemyCrabs.push(new EnemyCrab3D());
+                        crabSpawnedThisRound = true;
+                    }
+                    if (dropTimer > 0) {
+                        dropTimer--;
+                    } else {
+                        const savedEnemies = enemies.filter(e => e.state === 'SAVED');
+                        if (savedEnemies.length > 0) {
+                            const toDrop = savedEnemies[Math.floor(Math.random() * savedEnemies.length)];
+                            toDrop.state = 'FALLING';
+                            toDrop.vy = 0;
+                            dropTimer = 240 + Math.random() * 240;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (gameState === 'PLAYING' || gameState === 'EXITING' || gameState === 'DEAD' || gameState === 'START') {
+            if (Math.random() < 0.45) {
+                const px = Math.random() * WIDTH;
+                const phase = (px * 0.02 + time * 0.05) % (Math.PI * 2);
+                if (phase > 4.3 && phase < 5.1) {
+                    waterParticles.push(new WaterParticle3D(px, getSurfaceY(px, time)));
+                }
+            }
+        }
+
+        if (gameState === 'PLAYING' && currentRound > 2) {
+            let allowedPredators = 0;
+            if (roundTimeElapsed > 900) allowedPredators = 1;
+            if (roundTimeElapsed > 2700) allowedPredators = 2;
+            const spawnChance = 0.005 + (currentRound * 0.001);
+            if (currentRound > 5) allowedPredators += Math.floor((currentRound - 5) / 3);
+
+            if (predators.length < allowedPredators && Math.random() < spawnChance) {
+                predators.push(Math.random() < 0.5 ? new SeaTurtle3D() : new Octopus3D());
+            }
+        } else if (gameState === 'START') {
+            if (predators.length < 2 && Math.random() < 0.005) {
+                predators.push(Math.random() < 0.5 ? new SeaTurtle3D() : new Octopus3D());
+            }
+            if (enemyCrabs.length < 1 && Math.random() < 0.0025) {
+                enemyCrabs.push(new EnemyCrab3D());
+            }
+        }
+
+        predators.forEach(p => {
+            p.update();
+            if (!p.active) return;
+
+            if (gameState === 'PLAYING' && player && player.invulnerable <= 0) {
+                if (rectRectCollide(player.getHitbox(), p.getCollisionBox())) {
+                    loseLife();
+                }
+            }
+
+            let isFull = enemies.some(sw => sw.state === 'CAPTURED' && sw.predator === p);
+            enemies.forEach(e => {
+                if (e.state !== 'DEMO' && !isFull) {
+                    const hitBox = p.getHitbox ? p.getHitbox() : p.getBackHitbox();
+                    const isTouchingSand = (e.state === 'DYING') || (e.y + e.radius >= getFrontSeabedY(e.x) - 2);
+                    if ((e.state === 'FALLING' || e.state === 'RISING') && !isTouchingSand && e.ignorePredatorTimer <= 0 && circleRectCollide(e, hitBox)) {
+                        e.state = 'CAPTURED';
+                        e.predator = p;
+                        isFull = true;
+                        for (let i = 0; i < 4; i++) particles.push(new Particle3D(e.x, e.y));
+                    }
+                }
+            });
+        });
+        predators = predators.filter(p => p.active);
+
+        enemyCrabs.forEach(c => {
+            c.update();
+            if (!c.active) return;
+
+            if (gameState === 'PLAYING' && player && player.invulnerable <= 0 && rectRectCollide(player.getHitbox(), c.getHitbox())) {
+                loseLife();
+            }
+
+            let isFull = enemies.some(sw => sw.state === 'CAPTURED_CRAB' && sw.predator === c);
+            enemies.forEach(e => {
+                if (e.state !== 'DEMO' && !isFull) {
+                    const isTouchingSand = (e.state === 'DYING') || (e.y + e.radius >= getFrontSeabedY(e.x) - 2);
+                    if (e.state === 'FALLING' && !isTouchingSand && e.ignorePredatorTimer <= 0 && circleRectCollide(e, c.getTopHitbox())) {
+                        if (e.vy > 0 && e.y < c.y + 10) {
+                            e.state = 'CAPTURED_CRAB';
+                            e.predator = c;
+                            isFull = true;
+                            for (let i = 0; i < 4; i++) particles.push(new Particle3D(e.x, e.y));
+                        }
+                    }
+                }
+            });
+        });
+        enemyCrabs = enemyCrabs.filter(c => c.active);
+
+        if (gameState === 'GAME_OVER') return;
+
+        if (gameState === 'START') {
+            if (player) player.update();
+        } else if (gameState !== 'DEAD') {
+            if (keys.shootImpulse) {
+                if (time - lastShootTime >= 15) {
+                    const sp = player.getShootPos();
+                    bubbles.push(new Bubble3D(sp.x, sp.y));
+                    lastShootTime = time;
+
+                    enemies.forEach(e => {
+                        if (e.state !== 'DEMO' && (e.state === 'FALLING' || e.state === 'RISING' || e.state === 'DYING' || e.state === 'CAPTURED' || e.state === 'CAPTURED_CRAB') && circleRectCollide(e, player.getHitbox())) {
+                            e.hit();
+                            for (let i = 0; i < 3; i++) particles.push(new Particle3D(e.x, e.y));
+                        }
+                    });
+                }
+                keys.shootImpulse = false;
+            }
+            if (player) player.update();
+        } else if (gameState === 'DEAD' && player) {
+            player.rotation += (6 * Math.PI) / 90;
+            if (player.scale > 0) {
+                player.scale -= 0.9 / 90;
+                if (player.scale <= 0) {
+                    player.scale = 0;
+                    if (!player.exploded) {
+                        player.exploded = true;
+                        const ex = player.x + player.width / 2;
+                        const ey = player.y + player.height / 2;
+                        for (let i = 0; i < 42; i++) {
+                            const p = new Particle3D(ex, ey, 255, 69 + Math.floor(Math.random() * 80), 0, 0);
+                            p.vx = (Math.random() - 0.5) * 12;
+                            p.vy = (Math.random() - 0.5) * 12;
+                            p.vz = (Math.random() - 0.5) * 10;
+                            p.radius = 2.2 + Math.random() * 4.0;
+                            p.decay = 0.015 + Math.random() * 0.02;
+                            particles.push(p);
+                        }
+                    }
+                } else {
+                    player.width = 80 * player.scale;
+                    player.height = 45 * player.scale;
+                }
+                player.syncMesh();
+            }
+        }
+
+        clouds.forEach(c => c.update());
+        seagulls.forEach(sg => sg.update());
+        fishes.forEach(f => f.update());
+        seaPlants.forEach(sp => sp.update());
+
+        particles.forEach(p => p.update());
+        particles = particles.filter(p => p.active);
+
+        waterParticles.forEach(p => p.update());
+        waterParticles = waterParticles.filter(p => p.active);
+
+        const isCurrentlyEntering = enemies.some(e => e.state === 'ENTERING');
+        bubbles.forEach(b => {
+            if (isCurrentlyEntering && b.active && gameState === 'PLAYING') {
+                b.pop();
+            } else {
+                b.update();
+            }
+        });
+        bubbles = bubbles.filter(b => b.active);
+
+        if (gameState !== 'START') {
+            predators.forEach(p => {
+                const hitBox = p.getHitbox ? p.getHitbox() : p.getBackHitbox();
+                const hasSwimmer = enemies.some(e => e.state === 'CAPTURED' && e.predator === p);
+                if (!hasSwimmer) {
+                    bubbles.forEach(b => {
+                        if (b.active && circleRectCollide(b, hitBox)) b.pop();
+                    });
+                }
+            });
+            enemyCrabs.forEach(c => {
+                const hitBox = c.getHitbox();
+                const hasSwimmer = enemies.some(e => e.state === 'CAPTURED_CRAB' && e.predator === c);
+                if (!hasSwimmer) {
+                    bubbles.forEach(b => {
+                        if (b.active && circleRectCollide(b, hitBox)) b.pop();
+                    });
+                }
+            });
+            bubbles = bubbles.filter(b => b.active);
+        }
+
+        enemies.forEach(e => {
+            e.update();
+            if (e.state !== 'DEMO') {
+                bubbles.forEach(b => {
+                    if (b.active && (e.state === 'FALLING' || e.state === 'RISING' || e.state === 'DYING' || e.state === 'CAPTURED' || e.state === 'CAPTURED_CRAB')) {
+                        const dx = b.x - e.x;
+                        const dy = b.y - e.y;
+                        if (Math.sqrt(dx * dx + dy * dy) < b.radius + e.radius) {
+                            b.pop();
+                            e.hit();
+                        }
+                    }
+                });
+            }
+        });
+        bubbles = bubbles.filter(b => b.active);
+
+        if (gameState === 'PLAYING' || gameState === 'EXITING') {
+            const activeEnemies = enemies.filter(e => e.state !== 'SAVED' && e.state !== 'DEAD_FULLY' && e.state !== 'EXITING' && e.state !== 'DEMO');
+            if (activeEnemies.length === 0 && gameState === 'PLAYING' && !enemies.some(e => e.state === 'ENTERING')) {
+                gameState = 'EXITING';
+                enemies.forEach(e => e.state = 'EXITING');
+            } else if (gameState === 'EXITING') {
+                if (enemies.every(e => e.x > WIDTH + 100)) {
+                    currentRound++;
+                    startLevel();
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // 12. 2D HUD OVERLAY (WAVY FUTURA TYPOGRAPHY & MINI SUB LIFE ICONS)
+    // =========================================================================
+    function drawWavyText(ctx, text, x, y, t) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            const yOff = Math.sin(t * 0.1 + i * 0.5) * 4;
+            ctx.fillText(ch, x, y + yOff);
+            x += ctx.measureText(ch).width;
+        }
+        ctx.restore();
+    }
+
+    function drawCenteredWavyText(ctx, text, cx, y, t) {
+        ctx.save();
+        ctx.textAlign = 'left';
+        const totalW = ctx.measureText(text).width;
+        let x = cx - totalW / 2;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            const yOff = Math.sin(t * 0.1 + i * 0.5) * 4;
+            ctx.fillText(ch, x, y + yOff);
+            x += ctx.measureText(ch).width;
+        }
+        ctx.restore();
+    }
+
+    function drawLifeIcon(ctx, x, y) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(0.42, 0.42);
+
+        ctx.fillStyle = '#666';
+        ctx.fillRect(-50, -3, 10, 6);
+
+        ctx.fillStyle = '#C01818';
+        ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-42, -18); ctx.lineTo(-20, -10); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-42, 18); ctx.lineTo(-20, 10); ctx.fill();
+
+        ctx.fillStyle = '#E69512';
+        ctx.beginPath(); ctx.ellipse(-15, 0, 35, 20, 0, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = '#D45F08';
+        ctx.beginPath(); ctx.ellipse(0, 0, 19.5, 19.5, 0, -Math.PI / 2, Math.PI / 2); ctx.fill();
+
+        ctx.fillStyle = '#D45F08';
+        ctx.beginPath(); ctx.ellipse(-20, -18, 14, 6, 0, Math.PI, 0); ctx.fill();
+
+        ctx.fillStyle = '#70757D';
+        ctx.fillRect(-3, -42, 6, 24);
+        ctx.fillRect(-3, -42, 14, 6);
+        ctx.fillStyle = '#2B2E35'; ctx.fillRect(7, -43, 4, 8);
+        ctx.fillStyle = '#9FD0E6'; ctx.fillRect(9, -42, 2, 6);
+
+        ctx.fillStyle = '#7DC2DE';
+        ctx.strokeStyle = '#4075A3';
+        ctx.lineWidth = 1.5;
+        for (let i = -1; i <= 1; i++) {
+            const px = -15 + i * 14;
+            ctx.beginPath(); ctx.ellipse(px, 5, 5, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.fillStyle = 'white';
+            ctx.beginPath(); ctx.ellipse(px - 1.5, 3.5, 1.5, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#7DC2DE';
+        }
+        ctx.restore();
+    }
+
+    function drawHUD() {
+        const w = hudCanvas.width;
+        const h = hudCanvas.height;
+        hudCtx.clearRect(0, 0, w, h);
+
+        hudCtx.fillStyle = 'white';
+        hudCtx.font = 'bold 24px Futura, "Century Gothic", sans-serif';
+        hudCtx.shadowColor = 'rgba(0,0,0,0.8)';
+        hudCtx.shadowBlur = 4;
+
+        if (gameState !== 'START') {
+            drawWavyText(hudCtx, `ROUND: ${currentRound}`, 20, 38, time);
+            drawWavyText(hudCtx, `SAVED: ${totalJuggled}`, 20, 68, time);
+            drawWavyText(hudCtx, `LOST: ${swimmersLost} / 5`, 20, 98, time);
+
+            for (let i = 0; i < lives; i++) {
+                const bob = Math.sin(time * 0.05 + i) * 4;
+                drawLifeIcon(hudCtx, w - 42 - (i * 52), 34 + bob);
+            }
+
+            const secondsLeft = Math.ceil(roundTimeLeft / 60);
+            const mins = Math.floor(secondsLeft / 60);
+            const secs = secondsLeft % 60;
+            const timeStr = `TIME: ${mins}:${secs.toString().padStart(2, '0')}`;
+            const tw = hudCtx.measureText(timeStr).width;
+            hudCtx.fillStyle = roundTimeLeft <= 600 ? '#FF4040' : 'white';
+            drawWavyText(hudCtx, timeStr, w - 20 - tw, 78, time);
+        }
+
+        hudCtx.shadowBlur = 0;
+
+        if (gameState === 'START') {
+            hudCtx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+            hudCtx.fillRect(0, 0, w, h);
+
+            hudCtx.fillStyle = '#FFA500';
+            hudCtx.font = `bold ${Math.min(82, Math.floor(w * 0.075))}px Futura, "Century Gothic", sans-serif`;
+            hudCtx.shadowColor = 'black';
+            hudCtx.shadowBlur = 6;
+            hudCtx.shadowOffsetX = 4;
+            hudCtx.shadowOffsetY = 4;
+            drawCenteredWavyText(hudCtx, 'LIFE SUBAQUATIC', w / 2, h / 2 - 48, time);
+
+            hudCtx.shadowOffsetX = 0;
+            hudCtx.shadowOffsetY = 0;
+            hudCtx.shadowBlur = 4;
+
+            hudCtx.fillStyle = '#FFDD00';
+            hudCtx.font = 'bold 32px Futura, "Century Gothic", sans-serif';
+            drawCenteredWavyText(hudCtx, 'START GAME', w / 2, h / 2 + 48, time);
+
+            hudCtx.fillStyle = 'white';
+            hudCtx.font = '20px Futura, "Century Gothic", sans-serif';
+            drawCenteredWavyText(hudCtx, 'A/D = Move  |  W/Space/K = Jump  |  L/Click = Shoot Bubble  |  P = Pause  |  Q = Quit', w / 2, h * (4 / 5), time);
+        } else if (gameState === 'PAUSED') {
+            hudCtx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+            hudCtx.fillRect(0, 0, w, h);
+
+            hudCtx.fillStyle = '#FFFFFF';
+            hudCtx.font = 'bold 60px Futura, "Century Gothic", sans-serif';
+            hudCtx.shadowColor = 'black';
+            hudCtx.shadowBlur = 10;
+            drawCenteredWavyText(hudCtx, 'PAUSED', w / 2, h / 2, time);
+
+            hudCtx.shadowBlur = 0;
+            hudCtx.font = 'bold 24px Futura, "Century Gothic", sans-serif';
+            drawCenteredWavyText(hudCtx, 'Press P to Resume', w / 2, h / 2 + 44, time);
+        } else if (gameState === 'GAME_OVER') {
+            hudCtx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+            hudCtx.fillRect(0, 0, w, h);
+
+            hudCtx.fillStyle = '#FF2020';
+            hudCtx.font = 'bold 64px Futura, "Century Gothic", sans-serif';
+            hudCtx.shadowColor = 'black';
+            hudCtx.shadowBlur = 8;
+            drawCenteredWavyText(hudCtx, 'GAME OVER', w / 2, h / 2 - 28, time);
+
+            hudCtx.fillStyle = 'white';
+            hudCtx.font = 'bold 26px Futura, "Century Gothic", sans-serif';
+            drawCenteredWavyText(hudCtx, `ROUNDS SURVIVED: ${currentRound - 1}`, w / 2, h / 2 + 28, time);
+        }
+    }
+
+    // =========================================================================
+    // 13. ANIMATION LOOP
+    // =========================================================================
+    function animate() {
+        requestAnimationFrame(animate);
+        try {
+            if (window.innerWidth > 0 && window.innerHeight > 0 &&
+                (hudCanvas.width !== window.innerWidth || hudCanvas.height !== window.innerHeight)) {
+                handleResize();
+            }
+            update();
+            renderer.render(scene, camera);
+            drawHUD();
+        } catch (err) {
+            console.error('Frame error:', err);
+        }
+    }
+
+    initScene();
+    animate();
+};
+</script>
+</body>
+</html>

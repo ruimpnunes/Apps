@@ -220,12 +220,84 @@
     // =========================================================================
     const APPS = [
       {
+        title: "Lunar Lander",
+        file: "apps/LunarlanderlevelsFinal.html",
+        preview: "previews/trajectory.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Land the Module before your fuel runs out"
+      },
+      {
+        title: "Marbles",
+        file: "apps/Marbles.html",
+        preview: "previews/Marbles.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Roll to the goal"
+      },
+      {
+        title: "Paper Panic",
+        file: "apps/PaperPanic.html",
+        preview: "previews/trajectory.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Load Paper Rolls"
+      },
+      {
+        title: "Planetary",
+        file: "apps/Planetary.html",
+        preview: "previews/Planetary.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Launcher"
+      },
+      {
+        title: "sail",
+        file: "apps/Sail.html",
+        preview: "previews/Sail.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Sail Sim."
+      },
+      {
+        title: "Reckless Racing",
+        file: "apps/recklessracing3d.html",
+        preview: "previews/recklessracing.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Racer."
+      },
+      {
+        title: "Life Subaquatic",
+        file: "apps/life_subaquatic_3d.html",
+        preview: "previews/trajectory.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Save the swimmers."
+      },
+      {
+        title: "Battlezone",
+        file: "apps/battlezone.html",
+        preview: "previews/trajectory.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Tank Battle"
+      },
+      {
         title: "Trajectory",
         file: "apps/trajectory.html",
         preview: "previews/trajectory.mp4",
         tag: "Game",
         year: "2026",
         description: "3D orbital space racer with figure-eight planetary paths and collectible diamonds."
+      },
+      {
+        title: "Byrdz",
+        file: "apps/byrddefendermobile.html",
+        preview: "previews/trajectory.mp4",
+        tag: "Game",
+        year: "2026",
+        description: "Bird egg rescue."
       },
       {
         title: "Reckless F1",
@@ -252,8 +324,16 @@
         description: "Interactive fretboard maps, chord voicings, bebop metronome, and chromatic tuner."
       },
       {
+        title: "Tune Studio",
+        file: "apps/tunestudio.html",
+        preview: "previews/gtr-studio.png",
+        tag: "Tool",
+        year: "2026",
+        description: "Interactive Jazz Standards"
+      },
+      {
         title: "Portfolio Calculator",
-        file: "apps/wealth-calculator.html",
+        file: "apps/canadian_retirement_bc_tax_planner.html",
         preview: "",
         tag: "Tool",
         year: "2026",
@@ -312,7 +392,7 @@
         ? APPS
         : APPS.filter(app => app.tag === activeTag);
 
-      countEl.textContent = `${filtered.length}${filtered.length === 1 ? "Item" : "Items"}`;
+      countEl.textContent = `${filtered.length} ${filtered.length === 1 ? "Item" : "Items"}`;
       gridEl.innerHTML = "";
 
       filtered.forEach(app => {
@@ -327,4 +407,41 @@
         body.innerHTML = `
           <div class="card-meta">
             <span>${app.tag || "App"}</span>
-            <span>${app.year
+            <span>${app.year || ""}</span>
+          </div>
+          <div class="card-title">${app.title}</div>
+          ${app.description ? `<p class="card-desc">${app.description}</p>` : ""}
+        `;
+
+        card.appendChild(body);
+        gridEl.appendChild(card);
+      });
+    }
+
+    function renderFilters() {
+      const tags = ["All", ...new Set(APPS.map(a => a.tag).filter(Boolean))];
+      filterEl.innerHTML = "";
+
+      if (tags.length <= 2) {
+        filterEl.style.display = "none";
+        return;
+      }
+
+      tags.forEach(tag => {
+        const btn = document.createElement("button");
+        btn.className = `filter-btn${tag === activeTag ? " active" : ""}`;
+        btn.textContent = tag;
+        btn.addEventListener("click", () => {
+          activeTag = tag;
+          renderFilters();
+          renderGrid();
+        });
+        filterEl.appendChild(btn);
+      });
+    }
+
+    renderFilters();
+    renderGrid();
+  </script>
+</body>
+</html>
